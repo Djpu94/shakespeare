@@ -1,0 +1,26 @@
+# Secretos y configuración local: NUNCA versionar (.mcp.json contiene tokens)
+.mcp.json
+.env
+.env.*
+.claude/settings.local.json
+
+# Skills descartadas (copia de respaldo local)
+.claude/skills-descartadas/
+
+# Rust / Tauri
+/src-tauri/target/
+/src-tauri/gen/schemas
+
+# Frontend
+node_modules/
+/dist/
+
+# Proyectos de prueba y cachés de índice
+*.skakespeare/.cache/
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
