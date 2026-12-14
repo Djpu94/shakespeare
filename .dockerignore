@@ -1,0 +1,16 @@
+# Nunca enviar secretos ni configuración local al contexto de Docker.
+.mcp.json
+.env
+.env.*
+.claude/
+
+# Artefactos y dependencias que se regeneran dentro de la imagen.
+.git/
+node_modules/
+dist/
+out/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Proyectos de prueba.
+*.skakespeare/
