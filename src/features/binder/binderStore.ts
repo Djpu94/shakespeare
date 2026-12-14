@@ -106,6 +106,10 @@ export interface BinderActions {
   removeSelection(): Promise<void>;
   restoreSelection(): Promise<void>;
   updateSelectionMetadata(patch: MetadataPatch): Promise<void>;
+  /** Como `updateSelectionMetadata`, pero sobre nodos concretos y sin tocar la selección. */
+  updateNodeMetadata(nodeIds: string[], patch: MetadataPatch): Promise<void>;
+  /** Recuento propio de un nodo tras guardarlo en el editor (sin recargar el binder). */
+  setWordCount(nodeId: string, count: number): void;
 
   upsertTaxonomyItem(kind: TaxonomyKind, item: TaxonomyItemInput): Promise<void>;
   deleteTaxonomyItem(kind: TaxonomyKind, itemId: string): Promise<void>;
@@ -432,9 +436,19 @@ export function createBinderStore(api: BinderApi): BinderStore {
       },
 
       async updateSelectionMetadata(patch) {
-        const ids = get().selectedIds;
-        if (ids.length === 0) return;
-        await run(async () => applyMutation(await api.updateMetadata(ids, patch), false));
+        await get().updateNodeMetadata(get().selectedIds, patch);
+      },
+
+      async updateNodeMetadata(nodeIds, patch) {
+        if (nodeIds.length === 0) return;
+        await run(async () => applyMutation(await api.updateMetadata(nodeIds, patch), false));
+      },
+
+      setWordCount(nodeId, count) {
+        const { snapshot, index } = get();
+        if (!snapshot || !(nodeId in index.nodes) || snapshot.wordCounts[nodeId] === count) return;
+        const next = { ...snapshot, wordCounts: { ...snapshot.wordCounts, [nodeId]: count } };
+        set({ snapshot: next, totals: aggregateWordCounts(index, next.wordCounts) });
       },
 
       async upsertTaxonomyItem(kind, item) {

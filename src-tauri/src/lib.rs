@@ -38,6 +38,8 @@ pub fn run() {
             commands::binder::delete_collection,
             commands::binder::resolve_collection,
             commands::binder::search_binder,
+            commands::document::get_binder_document,
+            commands::document::save_binder_document,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar skakespeare");

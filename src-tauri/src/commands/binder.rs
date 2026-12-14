@@ -18,7 +18,7 @@ use crate::infrastructure::fs_repo::FsProjectRepo;
 
 const STORE: FsProjectRepo = FsProjectRepo;
 
-async fn with_project<T, F>(state: State<'_, AppState>, task: F) -> AppResult<T>
+pub(super) async fn with_project<T, F>(state: State<'_, AppState>, task: F) -> AppResult<T>
 where
     T: Send + 'static,
     F: FnOnce(&mut OpenProject) -> AppResult<T> + Send + 'static,

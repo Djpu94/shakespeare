@@ -395,8 +395,19 @@ pub struct BinderDocument {
 
 impl BinderDocument {
     pub fn word_count(&self) -> u32 {
-        u32::try_from(self.body.split_whitespace().count()).unwrap_or(u32::MAX)
+        count_words(&self.body)
     }
+}
+
+/// Palabras de un texto Markdown: fragmentos separados por espacios que
+/// contienen al menos una letra o un número. Así la sintaxis suelta (`#`, `-`,
+/// `>`, `*`, `---`, `` ``` ``) no cuenta, pero «¡Hola!» o «3» sí.
+pub fn count_words(text: &str) -> u32 {
+    let words = text
+        .split_whitespace()
+        .filter(|token| token.chars().any(char::is_alphanumeric))
+        .count();
+    u32::try_from(words).unwrap_or(u32::MAX)
 }
 
 #[cfg(test)]
@@ -485,5 +496,13 @@ mod tests {
             body: "Érase una\nvez  un\tcuento.".into(),
         };
         assert_eq!(doc.word_count(), 5);
+    }
+
+    #[test]
+    fn word_count_ignores_markdown_syntax() {
+        let markdown = "# Capítulo uno\n\n- Ella *dijo*: ¡Hola!\n> cita 3\n\n---\n\n```\n";
+        // Capítulo, uno, Ella, *dijo*:, ¡Hola!, cita, 3
+        assert_eq!(count_words(markdown), 7);
+        assert_eq!(count_words("  \n\t "), 0);
     }
 }
