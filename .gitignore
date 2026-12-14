@@ -15,6 +15,9 @@
 node_modules/
 /dist/
 
+# Paquetes exportados desde Docker
+/out/
+
 # Proyectos de prueba y cachés de índice
 *.skakespeare/.cache/
 

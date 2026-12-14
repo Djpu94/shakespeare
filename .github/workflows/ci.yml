@@ -1,0 +1,149 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+  workflow_dispatch:
+
+# Un push nuevo cancela la ejecución anterior de la misma rama.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "24"
+  CARGO_TERM_COLOR: always
+  BUILDER_IMAGE: ghcr.io/${{ github.repository_owner }}/skakespeare-builder
+
+jobs:
+  # Las ramas que aún no contienen la app (p. ej. main antes de fusionar las
+  # features) solo construyen la imagen de herramientas.
+  detect:
+    name: Detectar contenido
+    runs-on: ubuntu-24.04
+    outputs:
+      app: ${{ steps.check.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        run: |
+          if [ -f package.json ] && [ -f src-tauri/Cargo.toml ]; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Sin package.json o src-tauri/Cargo.toml: se omiten los jobs de la app."
+          fi
+
+  frontend:
+    name: Frontend (typecheck, Vitest, build)
+    needs: detect
+    if: needs.detect.outputs.app == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-dist
+          path: dist/
+          retention-days: 7
+
+  rust:
+    name: Rust (cargo test, clippy, fmt)
+    needs: detect
+    if: needs.detect.outputs.app == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Dependencias de sistema de Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      # tauri::generate_context! necesita el frontend compilado en ../dist.
+      - run: npm ci --no-audit --no-fund && npm run build
+      - name: cargo fmt
+        working-directory: src-tauri
+        run: cargo fmt --check
+      - name: cargo clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+      - name: cargo test
+        working-directory: src-tauri
+        run: cargo test --all-targets
+
+  docker:
+    name: Imagen Docker y paquetes Linux
+    needs: detect
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Login en GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.BUILDER_IMAGE }}
+          tags: |
+            type=sha
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      # Imagen de herramientas: se publica en GHCR solo desde main.
+      - name: Imagen toolchain
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: toolchain
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=toolchain
+          cache-to: type=gha,scope=toolchain,mode=max
+
+      # Compilación dentro de la imagen: .deb y .AppImage como artefactos del workflow.
+      - name: Paquetes Linux en Docker
+        if: needs.detect.outputs.app == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: artifacts
+          outputs: type=local,dest=out
+          cache-from: type=gha,scope=toolchain
+      - uses: actions/upload-artifact@v7
+        if: needs.detect.outputs.app == 'true'
+        with:
+          name: linux-bundles
+          path: out/
+          retention-days: 14
