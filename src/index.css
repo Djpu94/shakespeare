@@ -127,11 +127,71 @@ textarea {
   opacity: 0.6;
 }
 
+/* ------------------------------------------------------ Scrivenings */
+
+/* Cada documento del grupo: un separador fino y una cabecera discreta que no es texto. */
+.rich-text.scrivenings > .scriv-segment + .scriv-segment {
+  margin-top: 2.5em;
+  border-top: 1px dashed var(--color-line);
+  padding-top: 0.6em;
+}
+.scriv-segment-header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75em;
+  margin-bottom: 0.6em;
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+  opacity: 0.7;
+  user-select: none;
+  cursor: text;
+}
+.scriv-segment:hover > .scriv-segment-header,
+.scriv-segment.has-focus > .scriv-segment-header {
+  opacity: 1;
+}
+.scriv-segment-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scriv-segment-words {
+  flex-shrink: 0;
+  text-transform: none;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.scriv-segment-content > * + * {
+  margin-top: 0.9em;
+}
+.scriv-segment-content > :first-child {
+  margin-top: 0;
+}
+/* Documento vacío dentro del grupo: aviso propio. */
+.scriv-segment-content > p.is-empty:only-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--color-ink-muted);
+  opacity: 0.6;
+}
+
 /* Modo foco: se atenúa todo salvo el bloque donde está el cursor. */
 [data-focus-mode] .rich-text.ProseMirror-focused > * {
   transition: opacity 0.2s ease;
 }
 [data-focus-mode] .rich-text.ProseMirror-focused > :not(.has-focus) {
+  opacity: 0.35;
+}
+/* En Scrivenings el bloque activo está dentro del segmento activo. */
+[data-focus-mode] .rich-text.ProseMirror-focused .scriv-segment-content > * {
+  transition: opacity 0.2s ease;
+}
+[data-focus-mode] .rich-text.ProseMirror-focused .scriv-segment-content > :not(.has-focus) {
   opacity: 0.35;
 }
 [data-focus-mode] .synopsis {

@@ -34,8 +34,8 @@ export function RichEditor({ nodeId, showToolbar = true }: RichEditorProps) {
   useEffect(() => {
     let cancelled = false;
     setLoad({ status: "loading" });
-    // Si este documento se acaba de cerrar en otro panel, su Ãºltimo guardado
-    // puede seguir en vuelo: se espera para no abrir una versiÃ³n anterior.
+    // Si este documento se acaba de cerrar en otro panel, su último guardado
+    // puede seguir en vuelo: se espera para no abrir una versión anterior.
     registry
       .flushNode(nodeId)
       .then(() => api.getDocument(nodeId))
@@ -49,7 +49,7 @@ export function RichEditor({ nodeId, showToolbar = true }: RichEditorProps) {
   }, [api, registry, nodeId]);
 
   if (load.status === "loading") {
-    return <p className="p-8 text-sm text-ink-muted">Abriendoâ€¦</p>;
+    return <p className="p-8 text-sm text-ink-muted">Abriendo…</p>;
   }
   if (load.status === "error") {
     return (
@@ -94,11 +94,11 @@ function LoadedEditor({ document, showToolbar }: { document: DocumentContent; sh
       }),
       content: document.body,
       contentType: "markdown",
-      // TipTap no re-renderiza este componente por cada transacciÃ³n; la barra
+      // TipTap no re-renderiza este componente por cada transacción; la barra
       // de formato se suscribe por su cuenta con `useEditorState`.
       shouldRerenderOnTransaction: false,
       editorProps: { attributes: { class: "rich-text", spellcheck: "true", lang: "es" } },
-      // Solo marca Â«sucioÂ»: ni serializa ni toca ningÃºn store.
+      // Solo marca «sucio»: ni serializa ni toca ningún store.
       onUpdate: () => saver.markDirty(),
       onBlur: () => void saver.flush(),
     },
@@ -107,7 +107,7 @@ function LoadedEditor({ document, showToolbar }: { document: DocumentContent; sh
 
   useEffect(() => {
     registry.add(saver);
-    // La lÃ­nea base es el Markdown tal como lo serializa TipTap: abrir y cerrar
+    // La línea base es el Markdown tal como lo serializa TipTap: abrir y cerrar
     // un documento sin tocarlo no lo reescribe.
     saver.attach(() => editor.getMarkdown(), editor.getMarkdown());
     ui.getState().setSaveState(nodeId, saver.saveState);

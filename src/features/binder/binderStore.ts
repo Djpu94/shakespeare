@@ -98,6 +98,11 @@ export interface BinderActions {
   commitRename(id: string, title: string): Promise<void>;
 
   createNode(kind?: BinderNodeKind): Promise<void>;
+  /**
+   * Crea un nodo en un sitio concreto sin tocar la selección ni abrir el
+   * renombrado (dividir una escena en el editor). Devuelve su id, o `null` si falló.
+   */
+  insertNode(parentId: string | null, kind: BinderNodeKind, title: string, position: number): Promise<string | null>;
   moveNodes(nodeIds: string[], parentId: string | null, position: number): Promise<void>;
   /** Suelta `draggedIds` respecto a `targetId`; ignora destinos no válidos. */
   dropOn(draggedIds: string[], targetId: string, position: DropPosition): Promise<void>;
@@ -381,6 +386,15 @@ export function createBinderStore(api: BinderApi): BinderStore {
           const created = mutation.affectedIds[0];
           if (created) set({ renamingId: created });
         });
+      },
+
+      async insertNode(parentId, kind, title, position) {
+        const created = await run(async () => {
+          const mutation = await api.createNode(parentId, kind, title, position);
+          await applyMutation(mutation, false);
+          return mutation.affectedIds[0] ?? null;
+        });
+        return created ?? null;
       },
 
       async moveNodes(nodeIds, parentId, position) {

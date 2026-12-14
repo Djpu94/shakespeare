@@ -103,4 +103,91 @@ describe("editorStore", () => {
     store.getState().reset();
     expect(store.getState()).toMatchObject({ panes: { primary: null }, focusMode: false, focusWidth: 1000 });
   });
+
+  describe("grupos (Scrivenings)", () => {
+    it("abre un grupo en el panel activo con el modo preferido y el primer documento como actual", () => {
+      const store = createEditorStore();
+      store.getState().openGroup(["e1", "e2"], { sourceId: "cap1" });
+      const s = store.getState();
+      expect(s.groups.primary).toMatchObject({ nodeIds: ["e1", "e2"], sourceId: "cap1", mode: "scrivenings" });
+      expect(s.panes.primary).toBe("e1");
+    });
+
+    it("volver a abrir el mismo grupo conserva sesión, modo y documento actual", () => {
+      const store = createEditorStore();
+      store.getState().openGroup(["e1", "e2"], { sourceId: "cap1" });
+      const { key } = store.getState().groups.primary!;
+      store.getState().setViewMode("primary", "single");
+      store.getState().setCurrent("primary", "e2");
+      store.getState().openGroup(["e1", "e2"], { sourceId: "cap1" });
+      expect(store.getState().groups.primary).toMatchObject({ key, mode: "single" });
+      expect(store.getState().panes.primary).toBe("e2");
+    });
+
+    it("el modo elegido se recuerda para los grupos siguientes", () => {
+      const storage = memoryStorage();
+      const store = createEditorStore({ storage });
+      store.getState().openGroup(["e1", "e2"]);
+      store.getState().setViewMode("primary", "single");
+      store.getState().openGroup(["aria", "e1"]);
+      expect(store.getState().groups.primary!.mode).toBe("single");
+      expect(createEditorStore({ storage }).getState().preferScrivenings).toBe(false);
+    });
+
+    it("un documento suelto sustituye al grupo", () => {
+      const store = createEditorStore();
+      store.getState().openGroup(["e1", "e2"]);
+      store.getState().open("aria");
+      expect(store.getState().groups).toEqual({});
+      expect(store.getState().panes.primary).toBe("aria");
+    });
+
+    it("un documento nunca se muestra en dos paneles: Scrivenings vacía el otro panel si se solapan", () => {
+      const store = createEditorStore();
+      store.getState().open("e2");
+      store.getState().openSplit();
+      store.getState().openGroup(["e1", "e2"], { mode: "scrivenings" });
+      expect(store.getState().panes).toEqual({ primary: null, secondary: "e1" });
+    });
+
+    it("abrir un documento que el otro panel tiene en Scrivenings lleva allí el cursor", () => {
+      const store = createEditorStore();
+      store.getState().openGroup(["e1", "e2"], { mode: "scrivenings" });
+      store.getState().openSplit();
+      store.getState().open("e2");
+      const s = store.getState();
+      expect(s.activePane).toBe("primary");
+      expect(s.panes).toEqual({ primary: "e2", secondary: null });
+      expect(s.reveal).toMatchObject({ pane: "primary", nodeId: "e2" });
+    });
+
+    it("dividir una escena la añade al grupo sin cambiar la sesión", () => {
+      const store = createEditorStore();
+      store.getState().openGroup(["e1", "e2"]);
+      const { key } = store.getState().groups.primary!;
+      store.getState().insertIntoGroup("primary", "e1", "nueva");
+      expect(store.getState().groups.primary).toMatchObject({ key, nodeIds: ["e1", "nueva", "e2"] });
+    });
+
+    it("quitar documentos borrados recarga el grupo sin ellos", () => {
+      const store = createEditorStore();
+      store.getState().openGroup(["e1", "e2"]);
+      const { key } = store.getState().groups.primary!;
+      store.getState().pruneMissing((id) => id !== "e1");
+      const s = store.getState();
+      expect(s.groups.primary!.nodeIds).toEqual(["e2"]);
+      expect(s.groups.primary!.key).not.toBe(key);
+      expect(s.panes.primary).toBe("e2");
+    });
+
+    it("cerrar el principal promueve también el grupo del secundario", () => {
+      const store = createEditorStore();
+      store.getState().open("aria");
+      store.getState().openSplit();
+      store.getState().openGroup(["e1", "e2"]);
+      store.getState().closePane("primary");
+      expect(store.getState().groups.primary?.nodeIds).toEqual(["e1", "e2"]);
+      expect(store.getState().groups.secondary).toBeUndefined();
+    });
+  });
 });
