@@ -8,3 +8,4 @@ pub mod project;
 pub mod snapshot;
 pub mod taxonomy;
 pub mod text_diff;
+pub mod writing;

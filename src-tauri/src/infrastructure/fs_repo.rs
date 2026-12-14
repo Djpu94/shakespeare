@@ -145,6 +145,10 @@ impl ProjectStore for FsProjectRepo {
         Ok(meta)
     }
 
+    fn save_meta(&self, root: &Path, meta: &ProjectMeta) -> AppResult<()> {
+        write_json(&root.join(PROJECT_FILE), meta)
+    }
+
     fn load_contents(&self, root: &Path) -> AppResult<ProjectContents> {
         let meta = self.load_meta(root)?;
         let mut warnings = Vec::new();

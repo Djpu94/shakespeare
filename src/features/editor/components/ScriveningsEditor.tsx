@@ -6,6 +6,7 @@ import { toAppError } from "../../../lib/tauri/call";
 import type { AppErrorPayload, DocumentContent } from "../../../types/backend";
 import { childrenOf } from "../../binder/binderModel";
 import { useBinderStoreApi, type BinderStore } from "../../binder/binderStore";
+import { useStatsStoreApi } from "../../stats/statsStore";
 import { DocumentAutosaver } from "../autosave";
 import { useEditorServices } from "../editorContext";
 import { useEditorStoreApi, type PaneId } from "../editorStore";
@@ -98,6 +99,7 @@ function LoadedScrivenings({
   const { api, registry } = useEditorServices();
   const ui = useEditorStoreApi();
   const binder = useBinderStoreApi();
+  const stats = useStatsStoreApi();
   const [splitError, setSplitError] = useState<string | null>(null);
 
   // Un autoguardado por documento. Viven fuera de React, como en <RichEditor>.
@@ -113,7 +115,10 @@ function LoadedScrivenings({
         nodeId,
         save: (id, body) => api.saveDocument(id, body),
         onState: (state) => ui.getState().setSaveState(nodeId, state),
-        onSaved: (result) => binder.getState().setWordCount(result.nodeId, result.wordCount),
+        onSaved: (result) => {
+          binder.getState().setWordCount(result.nodeId, result.wordCount);
+          stats.getState().recordSave(result);
+        },
         onRetired: () => registry.remove(created),
       },
       baseline,

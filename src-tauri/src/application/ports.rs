@@ -71,6 +71,8 @@ pub trait ProjectStore {
     /// Crea la carpeta del proyecto con su estructura inicial. Falla si ya existe.
     fn create(&self, root: &Path, contents: &ProjectContents) -> AppResult<()>;
     fn load_meta(&self, root: &Path) -> AppResult<ProjectMeta>;
+    /// Reescribe `project.json` (objetivos y registro de escritura).
+    fn save_meta(&self, root: &Path, meta: &ProjectMeta) -> AppResult<()>;
     fn load_contents(&self, root: &Path) -> AppResult<ProjectContents>;
     /// Huella barata del estado en disco para detectar cambios hechos fuera de la app.
     fn fingerprint(&self, root: &Path) -> AppResult<String>;
@@ -120,6 +122,9 @@ pub trait ProjectIndex {
         fingerprint: &str,
     ) -> AppResult<()>;
     fn word_counts(&self) -> AppResult<HashMap<String, u32>>;
+    /// Registra la huella de disco tras un cambio que no afecta al contenido
+    /// indexado (p. ej. `project.json`), para no reindexar en la próxima apertura.
+    fn touch_fingerprint(&mut self, fingerprint: &str) -> AppResult<()>;
     /// Registra una instantánea recién creada y la huella de disco.
     fn insert_snapshot(&mut self, meta: &SnapshotMeta, fingerprint: &str) -> AppResult<()>;
     /// Instantáneas de un nodo, de la más reciente a la más antigua.

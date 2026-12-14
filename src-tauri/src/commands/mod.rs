@@ -3,3 +3,4 @@ pub mod document;
 pub mod project;
 pub mod snapshot;
 pub mod state;
+pub mod writing;

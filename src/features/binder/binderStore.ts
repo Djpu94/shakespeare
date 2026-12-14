@@ -103,9 +103,10 @@ export interface BinderActions {
    * renombrado (dividir una escena en el editor). Devuelve su id, o `null` si falló.
    */
   insertNode(parentId: string | null, kind: BinderNodeKind, title: string, position: number): Promise<string | null>;
-  moveNodes(nodeIds: string[], parentId: string | null, position: number): Promise<void>;
+  /** `select: false`: reordenar desde Corkboard/Outliner sin cambiar lo abierto en el editor. */
+  moveNodes(nodeIds: string[], parentId: string | null, position: number, options?: MoveOptions): Promise<void>;
   /** Suelta `draggedIds` respecto a `targetId`; ignora destinos no válidos. */
-  dropOn(draggedIds: string[], targetId: string, position: DropPosition): Promise<void>;
+  dropOn(draggedIds: string[], targetId: string, position: DropPosition, options?: MoveOptions): Promise<void>;
   duplicateSelection(): Promise<void>;
   /** Supr: envía a la papelera; si todo lo seleccionado ya está en ella, borra definitivamente (con confirmación). */
   removeSelection(): Promise<void>;
@@ -125,6 +126,11 @@ export interface BinderActions {
   addSelectionToCollection(collectionId: string): Promise<void>;
   removeSelectionFromCollection(collectionId: string): Promise<void>;
   deleteCollection(collectionId: string): Promise<void>;
+}
+
+export interface MoveOptions {
+  /** Seleccionar los nodos movidos (por defecto, sí: es lo esperado al arrastrar en el binder). */
+  select?: boolean;
 }
 
 export type BinderState = BinderData & BinderActions;
@@ -397,19 +403,19 @@ export function createBinderStore(api: BinderApi): BinderStore {
         return created ?? null;
       },
 
-      async moveNodes(nodeIds, parentId, position) {
+      async moveNodes(nodeIds, parentId, position, options = {}) {
         if (nodeIds.length === 0) return;
         await run(async () => {
           const mutation = await api.moveNodes(nodeIds, parentId, position);
           if (parentId) get().setExpanded(parentId, true);
-          await applyMutation(mutation);
+          await applyMutation(mutation, options.select ?? true);
         });
       },
 
-      async dropOn(draggedIds, targetId, position) {
+      async dropOn(draggedIds, targetId, position, options) {
         const target = resolveDrop(get().index, draggedIds, targetId, position);
         if (!target) return;
-        await get().moveNodes(draggedIds, target.parentId, target.position);
+        await get().moveNodes(draggedIds, target.parentId, target.position, options);
       },
 
       async duplicateSelection() {

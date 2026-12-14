@@ -117,6 +117,10 @@ pub struct BinderNodeMeta {
     pub keyword_ids: Vec<String>,
     #[serde(default = "default_true")]
     pub include_in_compile: bool,
+    /// Objetivo de palabras del nodo (escena, capítulo o carpeta: en
+    /// contenedores se compara con el total de sus descendientes).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_words: Option<u32>,
     /// Padre original cuando el nodo está en la papelera (para restaurarlo).
     #[serde(default)]
     pub trashed_from: Option<String>,
@@ -148,6 +152,7 @@ impl BinderNodeMeta {
             status_id: None,
             keyword_ids: Vec::new(),
             include_in_compile: true,
+            target_words: None,
             trashed_from: None,
             created_at: now,
             updated_at: now,

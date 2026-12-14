@@ -131,7 +131,7 @@ describe("editorStore", () => {
       store.getState().setViewMode("primary", "single");
       store.getState().openGroup(["aria", "e1"]);
       expect(store.getState().groups.primary!.mode).toBe("single");
-      expect(createEditorStore({ storage }).getState().preferScrivenings).toBe(false);
+      expect(createEditorStore({ storage }).getState().groupMode).toBe("single");
     });
 
     it("un documento suelto sustituye al grupo", () => {
@@ -159,6 +159,28 @@ describe("editorStore", () => {
       expect(s.activePane).toBe("primary");
       expect(s.panes).toEqual({ primary: "e2", secondary: null });
       expect(s.reveal).toMatchObject({ pane: "primary", nodeId: "e2" });
+    });
+
+    it("migra la preferencia antigua de Scrivenings", () => {
+      const storage = memoryStorage({ "skakespeare.editor.prefs": '{"preferScrivenings":false}' });
+      expect(createEditorStore({ storage }).getState().groupMode).toBe("single");
+    });
+
+    it("Corkboard y Outliner no editan texto: no vacían el otro panel", () => {
+      const store = createEditorStore();
+      store.getState().open("e2");
+      store.getState().openSplit();
+      store.getState().openGroup(["e1", "e2"], { sourceId: "cap1", mode: "corkboard" });
+      expect(store.getState().panes).toEqual({ primary: "e2", secondary: "e1" });
+      expect(store.getState().groups.secondary).toMatchObject({ mode: "corkboard", items: ["cap1"] });
+    });
+
+    it("resincronizar tras reordenar en el binder conserva la sesión", () => {
+      const store = createEditorStore();
+      store.getState().openGroup(["e1", "e2"], { sourceId: "cap1" });
+      const { key } = store.getState().groups.primary!;
+      store.getState().syncGroup("primary", ["e2", "e1"]);
+      expect(store.getState().groups.primary).toMatchObject({ key, nodeIds: ["e2", "e1"] });
     });
 
     it("dividir una escena la añade al grupo sin cambiar la sesión", () => {

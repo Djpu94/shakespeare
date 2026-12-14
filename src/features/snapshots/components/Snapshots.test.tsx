@@ -42,7 +42,7 @@ async function setup() {
     saveDocument: vi.fn(async (nodeId: string, body: string): Promise<DocumentSaved> => {
       order.push(`save:${body}`);
       disk[nodeId] = body;
-      return { nodeId, wordCount: body.split(/\s+/).length, savedAt: "2026-12-14T00:00:00Z", indexWarning: null };
+      return { nodeId, wordCount: body.split(/\s+/).length, savedAt: "2026-12-14T00:00:00Z", wordDelta: 0, today: null, indexWarning: null };
     }),
   };
   const snapApi: Mocked<SnapshotApi> = {

@@ -295,6 +295,9 @@ pub struct MetadataPatch {
     pub remove_keyword_ids: Vec<String>,
     pub include_in_compile: Option<bool>,
     pub synopsis: Option<String>,
+    /// `targetWords: null` (o 0) quita el objetivo.
+    #[serde(deserialize_with = "double_option")]
+    pub target_words: Option<Option<u32>>,
 }
 
 /// Distingue "campo ausente" (`None`) de "campo a null" (`Some(None)`).
@@ -346,6 +349,9 @@ pub fn apply_metadata(
         }
         if let Some(synopsis) = &patch.synopsis {
             node.synopsis = synopsis.clone();
+        }
+        if let Some(target) = patch.target_words {
+            node.target_words = target.filter(|words| *words > 0);
         }
         node.updated_at = now;
     }

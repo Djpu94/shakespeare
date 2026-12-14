@@ -36,6 +36,8 @@ async function setup() {
         // Como el backend: solo cuentan los fragmentos con letras o números.
         wordCount: body.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length,
         savedAt: "2026-12-14T00:00:00Z",
+        wordDelta: 0,
+        today: null,
         indexWarning: null,
       }),
     ),

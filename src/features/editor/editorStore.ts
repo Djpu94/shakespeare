@@ -3,7 +3,7 @@ import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
 
 import type { SaveState } from "./autosave";
-import { sameIds, type ViewMode } from "./scrivenings/groupModel";
+import { isViewMode, sameIds, type ViewMode } from "./scrivenings/groupModel";
 
 export type { ViewMode } from "./scrivenings/groupModel";
 
@@ -31,7 +31,7 @@ export interface EditorPrefs {
   /** Panel derecho con el inspector del documento activo. */
   inspectorOpen: boolean;
   /** Modo con el que se abren carpetas y selecciones múltiples (el último elegido). */
-  preferScrivenings: boolean;
+  groupMode: ViewMode;
 }
 
 /**
@@ -43,6 +43,8 @@ export interface DocumentGroup {
   key: string;
   /** Documentos en orden de lectura. */
   nodeIds: string[];
+  /** Nodos seleccionados en el binder: de ellos salen las tarjetas y las filas del esquema. */
+  items: string[];
   /** Carpeta o documento contenedor seleccionado; `null` = selección múltiple. */
   sourceId: string | null;
   mode: ViewMode;
@@ -50,7 +52,9 @@ export interface DocumentGroup {
 
 export interface OpenGroupOptions {
   sourceId?: string | null;
-  /** Sin él se usa `preferScrivenings`. */
+  /** Por defecto `[sourceId]`, o los documentos si no hay origen. */
+  items?: string[];
+  /** Sin él se usa `groupMode`. */
   mode?: ViewMode;
   /** Documento actual (el que se ve en Single Document); por defecto el primero. */
   current?: string | null;
@@ -90,10 +94,18 @@ export interface EditorActions {
    * otro panel enseña alguno, se vacía (o, en Single Document, se activa).
    */
   openGroup(nodeIds: string[], options?: OpenGroupOptions): void;
-  /** Alterna Single Document / Scrivenings en un panel con grupo. */
-  setViewMode(pane: PaneId, mode: ViewMode): void;
+  /**
+   * Cambia el modo de vista de un panel con grupo. Por defecto se recuerda
+   * como modo para los grupos siguientes (`remember: false` al abrir una tarjeta).
+   */
+  setViewMode(pane: PaneId, mode: ViewMode, options?: { remember?: boolean }): void;
   /** El cursor pasó a otro documento del editor compuesto. */
   setCurrent(pane: PaneId, nodeId: string): void;
+  /**
+   * El binder cambió (orden, nodos nuevos): actualiza los documentos del grupo
+   * sin cambiar su sesión. Un editor Scrivenings abierto no se recarga.
+   */
+  syncGroup(pane: PaneId, nodeIds: string[]): void;
   /** Una escena nueva (al dividir) entra en el grupo tras `afterId`, sin recargar el editor. */
   insertIntoGroup(pane: PaneId, afterId: string, nodeId: string): void;
   openInPane(pane: PaneId, nodeId: string | null): void;
@@ -129,7 +141,7 @@ export const DEFAULT_PREFS: EditorPrefs = {
   focusWidth: 720,
   typewriter: true,
   inspectorOpen: false,
-  preferScrivenings: true,
+  groupMode: "scrivenings",
 };
 
 const PREFS_KEY = "skakespeare.editor.prefs";
@@ -150,8 +162,12 @@ function sanitizePrefs(raw: unknown): EditorPrefs {
         : DEFAULT_PREFS.focusWidth,
     typewriter: typeof p.typewriter === "boolean" ? p.typewriter : DEFAULT_PREFS.typewriter,
     inspectorOpen: typeof p.inspectorOpen === "boolean" ? p.inspectorOpen : DEFAULT_PREFS.inspectorOpen,
-    preferScrivenings:
-      typeof p.preferScrivenings === "boolean" ? p.preferScrivenings : DEFAULT_PREFS.preferScrivenings,
+    groupMode: isViewMode(p.groupMode)
+      ? p.groupMode
+      : // Preferencia anterior (solo Documento único / Scrivenings).
+        (p as { preferScrivenings?: unknown }).preferScrivenings === false
+        ? "single"
+        : DEFAULT_PREFS.groupMode,
   };
 }
 
@@ -189,13 +205,16 @@ export function createEditorStore({ storage = null }: EditorStoreOptions = {}): 
     let revealSeq = 0;
     const newKey = () => `g${++groupSeq}`;
 
-    /** Documentos que el panel tiene en pantalla. */
+    /** Documentos que el panel tiene abiertos en un editor con `mode`. */
+    const shownWith = (mode: ViewMode | undefined, group: DocumentGroup | undefined, current: string | null | undefined) => {
+      if (mode === "scrivenings") return group?.nodeIds ?? [];
+      // Corkboard y Outliner no editan texto: no compiten con otro panel.
+      if (mode === "corkboard" || mode === "outliner") return [];
+      return current ? [current] : [];
+    };
     const shownIn = (pane: PaneId): string[] => {
       const { panes, groups } = get();
-      const group = groups[pane];
-      if (group?.mode === "scrivenings") return group.nodeIds;
-      const id = panes[pane];
-      return id ? [id] : [];
+      return shownWith(groups[pane]?.mode, groups[pane], panes[pane]);
     };
     const isSplit = () => get().panes.secondary !== undefined;
     const withoutGroup = (pane: PaneId) => {
@@ -236,17 +255,22 @@ export function createEditorStore({ storage = null }: EditorStoreOptions = {}): 
       openGroup(nodeIds, options = {}) {
         const ids = [...new Set(nodeIds)];
         const sourceId = options.sourceId ?? null;
-        const { activePane: pane, panes, groups, preferScrivenings } = get();
+        const items = options.items ?? (sourceId ? [sourceId] : ids);
+        const { activePane: pane, panes, groups, groupMode } = get();
         const existing = groups[pane];
-        const same = existing !== undefined && existing.sourceId === sourceId && sameIds(existing.nodeIds, ids);
-        const mode = same ? existing.mode : options.mode ?? (preferScrivenings ? "scrivenings" : "single");
+        const same =
+          existing !== undefined &&
+          existing.sourceId === sourceId &&
+          sameIds(existing.nodeIds, ids) &&
+          sameIds(existing.items, items);
+        const mode = same ? existing.mode : options.mode ?? groupMode;
         const kept = same ? panes[pane] : null;
         let current: string | null = ids[0] ?? null;
         if (options.current && ids.includes(options.current)) current = options.current;
         else if (kept && ids.includes(kept)) current = kept;
 
         const otherPane = other(pane);
-        const shown = mode === "scrivenings" ? ids : current ? [current] : [];
+        const shown = shownWith(mode, { key: "", nodeIds: ids, items, sourceId, mode }, current);
         const clash = isSplit() && shown.some((id) => shownIn(otherPane).includes(id));
         if (clash && mode === "single" && current) {
           // Como al abrir un documento suelto: se va al panel que ya lo muestra.
@@ -254,7 +278,7 @@ export function createEditorStore({ storage = null }: EditorStoreOptions = {}): 
           return;
         }
 
-        const group: DocumentGroup = { key: same ? existing.key : newKey(), nodeIds: ids, sourceId, mode };
+        const group: DocumentGroup = { key: same ? existing.key : newKey(), nodeIds: ids, items, sourceId, mode };
         const nextPanes = { ...panes, [pane]: current };
         const nextGroups = { ...groups, [pane]: group };
         if (clash) {
@@ -264,18 +288,31 @@ export function createEditorStore({ storage = null }: EditorStoreOptions = {}): 
         set({ panes: nextPanes, groups: nextGroups });
       },
 
-      setViewMode(pane, mode) {
+      setViewMode(pane, mode, { remember = true } = {}) {
         const { groups, panes } = get();
         const group = groups[pane];
         if (!group || group.mode === mode) return;
-        const nextGroups = { ...groups, [pane]: { ...group, mode } };
+        const next = { ...group, mode };
+        const nextGroups = { ...groups, [pane]: next };
         const nextPanes = { ...panes, [pane]: panes[pane] ?? group.nodeIds[0] ?? null };
         const otherPane = other(pane);
-        if (mode === "scrivenings" && isSplit() && group.nodeIds.some((id) => shownIn(otherPane).includes(id))) {
+        const shown = shownWith(mode, next, nextPanes[pane]);
+        if (isSplit() && shown.some((id) => shownIn(otherPane).includes(id))) {
           nextPanes[otherPane] = null;
           delete nextGroups[otherPane];
         }
-        set({ groups: nextGroups, panes: nextPanes, activePane: pane, preferScrivenings: mode === "scrivenings" });
+        set({ groups: nextGroups, panes: nextPanes, activePane: pane, ...(remember ? { groupMode: mode } : {}) });
+      },
+
+      syncGroup(pane, nodeIds) {
+        const { groups, panes } = get();
+        const group = groups[pane];
+        if (!group || sameIds(group.nodeIds, nodeIds)) return;
+        const current = panes[pane];
+        set({
+          groups: { ...groups, [pane]: { ...group, nodeIds } },
+          ...(current && !nodeIds.includes(current) ? { panes: { ...panes, [pane]: nodeIds[0] ?? null } } : {}),
+        });
       },
 
       setCurrent(pane, nodeId) {
@@ -290,7 +327,10 @@ export function createEditorStore({ storage = null }: EditorStoreOptions = {}): 
         const at = group.nodeIds.indexOf(afterId);
         const nodeIds = [...group.nodeIds];
         nodeIds.splice(at === -1 ? nodeIds.length : at + 1, 0, nodeId);
-        set({ groups: { ...get().groups, [pane]: { ...group, nodeIds } } });
+        // En una selección múltiple el nodo nuevo no cuelga de ningún elemento:
+        // se añade como elemento para que sobreviva a la próxima resincronización.
+        const items = group.sourceId ? group.items : [...group.items, nodeId];
+        set({ groups: { ...get().groups, [pane]: { ...group, nodeIds, items } } });
       },
 
       openInPane(pane, nodeId) {
@@ -396,8 +436,8 @@ export function createEditorStore({ storage = null }: EditorStoreOptions = {}): 
       },
 
       reset() {
-        const { orientation, splitRatio, focusWidth, typewriter, inspectorOpen, preferScrivenings } = get();
-        set(initialData({ orientation, splitRatio, focusWidth, typewriter, inspectorOpen, preferScrivenings }));
+        const { orientation, splitRatio, focusWidth, typewriter, inspectorOpen, groupMode } = get();
+        set(initialData({ orientation, splitRatio, focusWidth, typewriter, inspectorOpen, groupMode }));
       },
     };
   });
@@ -411,7 +451,7 @@ export function createEditorStore({ storage = null }: EditorStoreOptions = {}): 
         focusWidth: s.focusWidth,
         typewriter: s.typewriter,
         inspectorOpen: s.inspectorOpen,
-        preferScrivenings: s.preferScrivenings,
+        groupMode: s.groupMode,
       };
       const json = JSON.stringify(prefs);
       if (json === last) return;

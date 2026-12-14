@@ -197,3 +197,16 @@ textarea {
 [data-focus-mode] .synopsis {
   display: none;
 }
+
+/* ------------------------------------------------------ Corkboard */
+
+.corkboard {
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+}
+/* Dónde caerá la tarjeta arrastrada: una línea a su izquierda o derecha. */
+.corkboard-card[data-drop="before"] {
+  box-shadow: -4px 0 0 -1px var(--color-accent);
+}
+.corkboard-card[data-drop="after"] {
+  box-shadow: 4px 0 0 -1px var(--color-accent);
+}

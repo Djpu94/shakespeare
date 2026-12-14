@@ -6,6 +6,8 @@ import {
   Columns2,
   FileText,
   Layers,
+  LayoutGrid,
+  ListTree,
   LoaderCircle,
   Maximize2,
   PanelRight,
@@ -18,6 +20,8 @@ import { useShallow } from "zustand/react/shallow";
 
 import { useBinder } from "../../binder/binderStore";
 import { NodeIcon } from "../../binder/components/NodeIcon";
+import { Corkboard } from "../../views/components/Corkboard";
+import { Outliner } from "../../views/components/Outliner";
 import type { SaveState } from "../autosave";
 import { useEditorStoreApi, useEditorUi, type DocumentGroup, type PaneId, type ViewMode } from "../editorStore";
 import { formatWords } from "../scrivenings/segments";
@@ -36,6 +40,8 @@ export function EditorPane({ pane }: { pane: PaneId }) {
   const inspectorOpen = useEditorUi((s) => s.inspectorOpen);
   const group = useEditorUi((s) => s.groups[pane]);
   const scrivenings = group?.mode === "scrivenings";
+  // Corkboard y Outliner: vistas de organización, sin editor de texto.
+  const board = group?.mode === "corkboard" || group?.mode === "outliner";
   // Revisión conjunta: restaurar cualquiera de los documentos recarga el compuesto.
   const groupRevision = useEditorUi((s) => group?.nodeIds.map((id) => s.revisions[id] ?? 0).join(",") ?? "");
 
@@ -56,7 +62,7 @@ export function EditorPane({ pane }: { pane: PaneId }) {
             isSplit && isActive ? "border-accent/60" : "border-line"
           }`}
         >
-          {group && scrivenings ? (
+          {group && (scrivenings || board) ? (
             <GroupTitle group={group} />
           ) : node ? (
             <>
@@ -68,7 +74,7 @@ export function EditorPane({ pane }: { pane: PaneId }) {
             <span className="text-ink-muted">{isSplit ? label : "Sin documento"}</span>
           )}
           <span className="flex-1" />
-          {group && !scrivenings && <GroupNavigator pane={pane} group={group} current={nodeId} />}
+          {group?.mode === "single" && <GroupNavigator pane={pane} group={group} current={nodeId} />}
           {group && <ViewModeToggle pane={pane} mode={group.mode} />}
           {!isSplit && (
             <>
@@ -81,7 +87,7 @@ export function EditorPane({ pane }: { pane: PaneId }) {
             </>
           )}
           {isSplit && pane === "primary" && <OrientationToggle />}
-          {(node || scrivenings) && (
+          {((node && !board) || scrivenings) && (
             <IconButton label="Modo foco (Ctrl+Mayús+F)" onClick={() => actions.setFocusMode(true)}>
               <Maximize2 className="size-4" />
             </IconButton>
@@ -103,7 +109,11 @@ export function EditorPane({ pane }: { pane: PaneId }) {
         </header>
       )}
       <div className="min-h-0 flex-1">
-        {group && scrivenings ? (
+        {group?.mode === "corkboard" ? (
+          <Corkboard key={group.key} pane={pane} items={group.items} />
+        ) : group?.mode === "outliner" ? (
+          <Outliner key={group.key} pane={pane} items={group.items} />
+        ) : group && scrivenings ? (
           group.nodeIds.length > 0 ? (
             // La clave del grupo solo cambia si hay que recargar (otra selección,
             // documentos borrados o una instantánea restaurada); dividir una escena no.
@@ -130,6 +140,8 @@ export function EditorPane({ pane }: { pane: PaneId }) {
 const MODES: { mode: ViewMode; label: string; icon: typeof FileText }[] = [
   { mode: "single", label: "Documento único", icon: FileText },
   { mode: "scrivenings", label: "Scrivenings: todos como un texto continuo", icon: Layers },
+  { mode: "corkboard", label: "Corkboard: tarjetas con la sinopsis", icon: LayoutGrid },
+  { mode: "outliner", label: "Outliner: esquema con metadatos y objetivos", icon: ListTree },
 ];
 
 /** Conmutador Single Document / Scrivenings; solo aparece con un grupo abierto. */
@@ -189,10 +201,11 @@ function GroupTitle({ group }: { group: DocumentGroup }) {
   const statuses = useEditorUi(useShallow((s) => group.nodeIds.map((id) => s.saveStates[id]?.status ?? "saved")));
   const worst = statuses.reduce<SaveState["status"]>((a, b) => (STATUS_RANK[b] > STATUS_RANK[a] ? b : a), "saved");
   const count = group.nodeIds.length;
+  const Icon = group.mode === "corkboard" ? LayoutGrid : group.mode === "outliner" ? ListTree : Layers;
 
   return (
     <>
-      <Layers className="size-4 shrink-0 text-accent" aria-hidden />
+      <Icon className="size-4 shrink-0 text-accent" aria-hidden />
       <span className="truncate font-medium">{source?.title ?? "Selección"}</span>
       <span
         role="status"
@@ -205,9 +218,11 @@ function GroupTitle({ group }: { group: DocumentGroup }) {
           · {count} {count === 1 ? "documento" : "documentos"} · {formatWords(words)}
         </span>
       </span>
-      <span className="hidden shrink-0 items-center gap-1 text-xs text-ink-muted xl:flex" title="Dividir la escena en el cursor">
-        <Scissors className="size-3.5" aria-hidden /> Ctrl+K
-      </span>
+      {group.mode === "scrivenings" && (
+        <span className="hidden shrink-0 items-center gap-1 text-xs text-ink-muted xl:flex" title="Dividir la escena en el cursor">
+          <Scissors className="size-3.5" aria-hidden /> Ctrl+K
+        </span>
+      )}
     </>
   );
 }
@@ -253,6 +268,7 @@ const SAVE_LABELS: Record<SaveState["status"], string> = {
 function SaveIndicator({ nodeId }: { nodeId: string }) {
   const save = useEditorUi((s) => s.saveStates[nodeId]);
   const words = useBinder((s) => s.snapshot?.wordCounts[nodeId]);
+  const target = useBinder((s) => s.index.nodes[nodeId]?.targetWords ?? null);
   if (!save) return null;
 
   return (
@@ -263,7 +279,12 @@ function SaveIndicator({ nodeId }: { nodeId: string }) {
     >
       <SaveIcon status={save.status} />
       <span>{SAVE_LABELS[save.status]}</span>
-      {words !== undefined && <span>· {words.toLocaleString("es")} palabras</span>}
+      {words !== undefined && (
+        <span>
+          · {words.toLocaleString("es")}
+          {target ? ` / ${target.toLocaleString("es")} palabras (${Math.round((words / target) * 100)} %)` : " palabras"}
+        </span>
+      )}
     </span>
   );
 }

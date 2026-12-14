@@ -31,7 +31,8 @@ pub async fn save_binder_document(
     body: String,
 ) -> AppResult<DocumentSaved> {
     with_project(state, move |p| {
-        service::save_document(&STORE, &mut p.index, &p.root, &node_id, &body)
+        let today = chrono::Local::now().date_naive();
+        service::save_document_tracked(&STORE, &mut p.index, &p.root, &node_id, &body, today)
     })
     .await
 }
