@@ -7,6 +7,7 @@ import { useBinderStoreApi } from "../../binder/binderStore";
 import { useStatsStoreApi } from "../../stats/statsStore";
 import { DocumentAutosaver } from "../autosave";
 import { useEditorServices } from "../editorContext";
+import { trackedSave } from "../editLedger";
 import { useEditorStoreApi } from "../editorStore";
 import { createExtensions } from "../tiptap/extensions";
 import { SCROLL_CONTAINER_ATTR } from "../tiptap/typewriterScroll";
@@ -63,7 +64,7 @@ export function RichEditor({ nodeId, showToolbar = true }: RichEditorProps) {
 }
 
 function LoadedEditor({ document, showToolbar }: { document: DocumentContent; showToolbar: boolean }) {
-  const { api, registry } = useEditorServices();
+  const { api, registry, ledger } = useEditorServices();
   const ui = useEditorStoreApi();
   const binder = useBinderStoreApi();
   const stats = useStatsStoreApi();
@@ -75,7 +76,8 @@ function LoadedEditor({ document, showToolbar }: { document: DocumentContent; sh
     const created: DocumentAutosaver = new DocumentAutosaver(
       {
         nodeId,
-        save: (id, body) => api.saveDocument(id, body),
+        save: trackedSave((id, body, nonTyped) => api.saveDocument(id, body, nonTyped), ledger),
+        onUnchanged: (id) => ledger.discard(id),
         onState: (state) => ui.getState().setSaveState(nodeId, state),
         onSaved: (result) => {
           binder.getState().setWordCount(result.nodeId, result.wordCount);
@@ -96,6 +98,7 @@ function LoadedEditor({ document, showToolbar }: { document: DocumentContent; sh
           const s = ui.getState();
           return s.focusMode && s.typewriter;
         },
+        tracking: { ledger, nodeId },
       }),
       content: document.body,
       contentType: "markdown",

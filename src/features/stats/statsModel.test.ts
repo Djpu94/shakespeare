@@ -3,14 +3,29 @@ import { describe, expect, it } from "vitest";
 import type { WritingDay } from "../../types/backend";
 import { indexTree } from "../binder/binderModel";
 import { node, sampleNodes } from "../binder/testing/fixtures";
-import { progress, recentDays, streaks, summarizeManuscript, upsertDay } from "./statsModel";
+import {
+  dayCounts,
+  formatDuration,
+  localIsoDate,
+  progress,
+  recentDays,
+  streaks,
+  summarizeManuscript,
+  upsertDay,
+  writtenBreakdown,
+} from "./statsModel";
 
-const day = (date: string, wordsAdded: number, wordsDeleted = 0): WritingDay => ({
+const NO_GOAL = { dailyWords: null, dailyMinutes: null };
+
+const day = (date: string, wordsAdded: number, wordsDeleted = 0, minutes = 0): WritingDay => ({
   date,
   wordsAdded,
   wordsDeleted,
+  wordsImported: 0,
+  manuscriptAdded: 0,
+  manuscriptDeleted: 0,
   sessions: 1,
-  activeSeconds: 0,
+  activeSeconds: minutes * 60,
   firstAt: `${date}T10:00:00Z`,
   lastAt: `${date}T11:00:00Z`,
 });
@@ -24,14 +39,59 @@ describe("estadísticas de escritura", () => {
 
   it("la racha llega hasta hoy, o hasta ayer si hoy aún no se ha escrito", () => {
     const days = [day("2026-12-10", 100), day("2026-12-12", 50), day("2026-12-13", 80)];
-    expect(streaks(days, "2026-12-14", null)).toEqual({ current: 2, best: 2, activeDays: 3 });
-    expect(streaks([...days, day("2026-12-14", 10)], "2026-12-14", null).current).toBe(3);
-    expect(streaks(days, "2026-12-15", null).current).toBe(0);
+    expect(streaks(days, "2026-12-14", NO_GOAL)).toEqual({ current: 2, best: 2, activeDays: 3, restUsedThisWeek: 0 });
+    expect(streaks([...days, day("2026-12-14", 10)], "2026-12-14", NO_GOAL).current).toBe(3);
+    expect(streaks(days, "2026-12-15", NO_GOAL).current).toBe(0);
+    expect(streaks([], "2026-12-15", NO_GOAL).current).toBe(0);
   });
 
   it("con objetivo diario solo cuentan los días que lo cumplen", () => {
     const days = [day("2026-12-12", 600), day("2026-12-13", 700, 300), day("2026-12-14", 520)];
-    expect(streaks(days, "2026-12-14", 500)).toEqual({ current: 1, best: 1, activeDays: 2 });
+    expect(streaks(days, "2026-12-14", { dailyWords: 500, dailyMinutes: null })).toEqual({
+      current: 1,
+      best: 1,
+      activeDays: 2,
+      restUsedThisWeek: 0,
+    });
+  });
+
+  it("meta flexible: basta con las palabras o con los minutos", () => {
+    const revision = { dailyWords: 300, dailyMinutes: 20 };
+    expect(dayCounts(day("2026-12-14", 320), revision)).toBe(true);
+    expect(dayCounts(day("2026-12-14", 40, 0, 25), revision)).toBe(true);
+    expect(dayCounts(day("2026-12-14", 40, 0, 15), revision)).toBe(false);
+    // Sin objetivo: escribir algo o trabajar al menos 10 minutos (planificar también cuenta).
+    expect(dayCounts(day("2026-12-14", 0, 0, 12), NO_GOAL)).toBe(true);
+    expect(dayCounts(day("2026-12-14", 0, 0, 5), NO_GOAL)).toBe(false);
+  });
+
+  it("los descansos semanales no rompen la racha ni la alargan", () => {
+    // Semana del lunes 7 al domingo 13 de diciembre; faltan el 9 y el 12.
+    const days = ["07", "08", "10", "11", "13"].map((d) => day(`2026-12-${d}`, 100));
+    expect(streaks(days, "2026-12-14", NO_GOAL, 2)).toMatchObject({ current: 5, best: 5 });
+    // Con un solo descanso, el segundo hueco rompe la racha.
+    expect(streaks(days, "2026-12-14", NO_GOAL, 1)).toMatchObject({ current: 1, best: 4 });
+    expect(streaks(days, "2026-12-14", NO_GOAL, 0)).toMatchObject({ current: 1, best: 2 });
+    // Hoy (domingo 13) aún en curso: no gasta descanso; el 9 y el 12, sí.
+    expect(streaks(days.slice(0, 4), "2026-12-13", NO_GOAL, 2)).toEqual({
+      current: 4,
+      best: 4,
+      activeDays: 4,
+      restUsedThisWeek: 2,
+    });
+  });
+
+  it("desglose de lo escrito entre manuscrito y el resto", () => {
+    const d = { ...day("2026-12-14", 500, 100), manuscriptAdded: 350, manuscriptDeleted: 50 };
+    expect(writtenBreakdown(d)).toEqual({ manuscript: 300, other: 100 });
+    expect(writtenBreakdown(undefined)).toEqual({ manuscript: 0, other: 0 });
+  });
+
+  it("la fecha es la local del equipo y las duraciones se leen bien", () => {
+    expect(localIsoDate(new Date(2026, 0, 2, 23, 59))).toBe("2026-01-02");
+    expect(localIsoDate(new Date(2026, 0, 3, 0, 1))).toBe("2026-01-03");
+    expect(formatDuration(59)).toBe("0 min");
+    expect(formatDuration(65 * 60)).toBe("1 h 05 min");
   });
 
   it("los últimos días incluyen los que no tienen actividad", () => {

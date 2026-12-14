@@ -26,16 +26,38 @@ export type IsoDate = string;
 /** `null` = sin objetivo. */
 export interface ProjectTargets {
   manuscriptWords: number | null;
+  /** Palabras escritas al día. Con `dailyMinutes`, basta cumplir uno de los dos. */
   dailyWords: number | null;
+  /** Minutos de trabajo activo al día. */
+  dailyMinutes: number | null;
+  /** Palabras por sesión (bloque de trabajo sin pausas largas). */
   sessionWords: number | null;
+  /** Días por semana (lunes a domingo) que pueden faltar sin romper la racha (0–3). */
+  restDaysPerWeek: number;
+}
+
+/** Lo que el editor sabe que no se tecleó desde el último guardado (domain/writing.rs). */
+export interface NonTypedWords {
+  /** Entraron pegadas. */
+  pasted: number;
+  /** Entraron movidas desde otro documento (dividir una escena, arrastrar). */
+  movedIn: number;
+  /** Salieron cortadas o movidas. */
+  removed: number;
 }
 
 /** Actividad de escritura de un día (domain/writing.rs). */
 export interface WritingDay {
   date: IsoDate;
+  /** Palabras tecleadas (no pegadas ni movidas). */
   wordsAdded: number;
   wordsDeleted: number;
-  /** Sesiones separadas por pausas de más de 30 min. */
+  /** Pegadas: se muestran, pero no cuentan como escritas. */
+  wordsImported: number;
+  /** Parte de lo tecleado en el manuscrito (el resto: notas, fichas, mundo). */
+  manuscriptAdded: number;
+  manuscriptDeleted: number;
+  /** Bloques de trabajo separados por pausas largas. */
   sessions: number;
   activeSeconds: number;
   firstAt: IsoDateTime;
@@ -323,6 +345,8 @@ export interface DocumentSaved {
   savedAt: IsoDateTime;
   /** Palabras después menos palabras antes. */
   wordDelta: number;
+  /** Parte tecleada de `wordDelta` (sin lo pegado ni lo movido): cuenta para objetivos. */
+  typedDelta: number;
   /** Actividad de hoy tras este guardado; `null` si no cambió el recuento. */
   today: WritingDay | null;
   /** El texto se guardó pero el índice no se pudo actualizar. */
@@ -394,13 +418,14 @@ export interface BackendCommands {
   delete_binder_nodes: [{ nodeIds: string[] }, BinderMutation];
   update_binder_metadata: [{ nodeIds: string[]; patch: MetadataPatch }, BinderMutation];
   get_binder_document: [{ nodeId: string }, DocumentContent];
-  save_binder_document: [{ nodeId: string; body: string }, DocumentSaved];
+  save_binder_document: [{ nodeId: string; body: string; nonTyped: NonTypedWords | null }, DocumentSaved];
   create_snapshot: [{ nodeId: string; label: string | null }, SnapshotMeta];
   list_snapshots: [{ nodeId: string }, SnapshotMeta[]];
   restore_snapshot: [{ snapshotId: string }, SnapshotRestoreResult];
   diff_snapshot: [{ snapshotId: string }, SnapshotDiffResult];
   get_writing_stats: [Record<string, never>, WritingStats];
   update_project_targets: [{ targets: ProjectTargets }, WritingStats];
+  record_writing_time: [{ activeSeconds: number; newSession: boolean }, WritingDay];
   upsert_taxonomy_item: [{ kind: TaxonomyKind; item: TaxonomyItemInput }, BinderMutation];
   delete_taxonomy_item: [{ kind: TaxonomyKind; itemId: string }, BinderMutation];
   upsert_collection: [{ collection: CollectionInput }, BinderMutation];

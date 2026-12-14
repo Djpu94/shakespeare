@@ -13,6 +13,7 @@ import { useProjectStore } from "./features/project/projectStore";
 import { SnapshotDiffDialog } from "./features/snapshots/components/SnapshotDiffDialog";
 import { StatsPanel } from "./features/stats/StatsPanel";
 import { useStats, useStatsStoreApi } from "./features/stats/statsStore";
+import { useActivityTracking } from "./features/stats/useActivityTracking";
 import { tauriSnapshotApi } from "./features/snapshots/snapshotApi";
 import { createSnapshotStore, SnapshotStoreContext } from "./features/snapshots/snapshotStore";
 
@@ -20,7 +21,7 @@ export function App() {
   const project = useProjectStore((s) => s.project);
   const binder = useBinderStoreApi();
   const editor = useEditorStoreApi();
-  const { registry } = useEditorServices();
+  const { registry, ledger } = useEditorServices();
   const focusMode = useEditorUi((s) => s.focusMode);
   const inspectorOpen = useEditorUi((s) => s.inspectorOpen);
   const stats = useStatsStoreApi();
@@ -33,6 +34,8 @@ export function App() {
       prepare: (nodeId) => registry.flushNode(nodeId),
       afterRestore: ({ document }) => {
         registry.discardNode(document.nodeId);
+        // Restaurar no es escribir: lo pegado o movido antes tampoco cuenta ya.
+        ledger.discard(document.nodeId);
         editor.getState().reloadDocument(document.nodeId);
         binder.getState().setWordCount(document.nodeId, document.wordCount);
       },
@@ -41,7 +44,10 @@ export function App() {
 
   useEditorWorkspace(binder, editor, registry);
 
-  // Objetivos y registro de escritura del proyecto abierto; la sesión empieza al abrirlo.
+  // Tiempo activo del proyecto abierto (se anota antes de cerrarlo).
+  useActivityTracking(stats, project);
+
+  // Objetivos y registro de escritura del proyecto abierto.
   useEffect(() => {
     stats.getState().reset();
     if (project) void stats.getState().load();

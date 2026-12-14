@@ -8,7 +8,9 @@ import { childrenOf } from "../../binder/binderModel";
 import { useBinderStoreApi, type BinderStore } from "../../binder/binderStore";
 import { useStatsStoreApi } from "../../stats/statsStore";
 import { DocumentAutosaver } from "../autosave";
+import { countWords } from "../../../lib/words";
 import { useEditorServices } from "../editorContext";
+import { trackedSave } from "../editLedger";
 import { useEditorStoreApi, type PaneId } from "../editorStore";
 import {
   segmentAt,
@@ -96,7 +98,7 @@ function LoadedScrivenings({
   documents: DocumentContent[];
   showToolbar: boolean;
 }) {
-  const { api, registry } = useEditorServices();
+  const { api, registry, ledger } = useEditorServices();
   const ui = useEditorStoreApi();
   const binder = useBinderStoreApi();
   const stats = useStatsStoreApi();
@@ -113,7 +115,8 @@ function LoadedScrivenings({
     const created: DocumentAutosaver = new DocumentAutosaver(
       {
         nodeId,
-        save: (id, body) => api.saveDocument(id, body),
+        save: trackedSave((id, body, nonTyped) => api.saveDocument(id, body, nonTyped), ledger),
+        onUnchanged: (id) => ledger.discard(id),
         onState: (state) => ui.getState().setSaveState(nodeId, state),
         onSaved: (result) => {
           binder.getState().setWordCount(result.nodeId, result.wordCount);
@@ -152,6 +155,7 @@ function LoadedScrivenings({
           meta,
           onSplitRequest: (pos) => splitRef.current(pos),
         },
+        tracking: { ledger, nodeId: null },
       }),
       shouldRerenderOnTransaction: false,
       editorProps: { attributes: { class: "rich-text scrivenings", spellcheck: "true", lang: "es" } },
@@ -218,7 +222,16 @@ function LoadedScrivenings({
       saverFor(newId, "", 0);
       editor.setEditable(true, false);
       const tr = splitSegmentTr(editor.state, pos, newId);
-      if (tr) editor.view.dispatch(tr);
+      if (tr) {
+        editor.view.dispatch(tr);
+        // El texto que pasa a la escena nueva se movió, no se escribió ni se borró.
+        const moved = segmentsOf(editor.state.doc).find((s) => s.nodeId === newId);
+        const words = moved ? countWords(moved.node.textBetween(0, moved.node.content.size, " ", " ")) : 0;
+        if (words > 0) {
+          ledger.add(segment.nodeId, { removed: words });
+          ledger.add(newId, { movedIn: words });
+        }
+      }
       ui.getState().insertIntoGroup(pane, segment.nodeId, newId);
       ui.getState().setCurrent(pane, newId);
       editor.commands.focus();

@@ -12,9 +12,9 @@ use serde::Serialize;
 
 use super::error::AppResult;
 use super::ports::{ProjectIndex, ProjectStore};
-use crate::domain::binder::{count_words, BinderDocument, BinderNodeMeta};
+use crate::domain::binder::{count_words, BinderDocument, BinderNodeMeta, BinderRole};
 use crate::domain::error::DomainError;
-use crate::domain::writing::{record_writing, WritingDay};
+use crate::domain::writing::{classify_change, record_words, NonTypedWords, WritingDay};
 
 /// Texto de un documento tal como lo abre el editor.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -35,6 +35,9 @@ pub struct DocumentSaved {
     pub saved_at: DateTime<Utc>,
     /// Palabras tras guardar menos palabras antes (negativo si se borró texto).
     pub word_delta: i64,
+    /// Parte de `word_delta` tecleada (sin lo pegado ni lo movido): lo que
+    /// cuenta para objetivos y rachas. 0 en guardados sin registro.
+    pub typed_delta: i64,
     /// Actividad de hoy tras apuntar este guardado; `None` si no cambió el
     /// recuento o no se pudo actualizar `project.json` (el texto sí se guardó).
     pub today: Option<WritingDay>,
@@ -69,8 +72,9 @@ pub fn save_document(
     save(store, index, root, node_id, body, None)
 }
 
-/// Guardado del editor: además suma la diferencia de palabras al día `today`
-/// del registro de escritura (`project.json`).
+/// Guardado del editor: además suma lo tecleado al día `today` del registro
+/// de escritura (`project.json`). `non_typed` es lo que el editor sabe que se
+/// pegó o movió desde el guardado anterior.
 pub fn save_document_tracked(
     store: &impl ProjectStore,
     index: &mut impl ProjectIndex,
@@ -78,8 +82,9 @@ pub fn save_document_tracked(
     node_id: &str,
     body: &str,
     today: NaiveDate,
+    non_typed: NonTypedWords,
 ) -> AppResult<DocumentSaved> {
-    save(store, index, root, node_id, body, Some(today))
+    save(store, index, root, node_id, body, Some((today, non_typed)))
 }
 
 fn save(
@@ -88,7 +93,7 @@ fn save(
     root: &Path,
     node_id: &str,
     body: &str,
-    track: Option<NaiveDate>,
+    track: Option<(NaiveDate, NonTypedWords)>,
 ) -> AppResult<DocumentSaved> {
     // El árbol se lee en cada guardado: un nodo borrado mientras el editor
     // seguía abierto falla con `nodeNotFound` en vez de resucitar su `.md`.
@@ -104,12 +109,19 @@ fn save(
     let now = Utc::now();
     let word_delta = i64::from(document.word_count()) - i64::from(before);
 
+    let change = track.map(|(_, non_typed)| classify_change(word_delta, non_typed));
+    let in_manuscript = tree
+        .root_with_role(BinderRole::Manuscript)
+        .is_some_and(|m| tree.is_self_or_ancestor(&m.id, &node.id));
+
     // Antes de calcular la huella: así el índice ya cuenta con `project.json`.
-    let today = match track {
-        Some(date) if word_delta != 0 => store.load_meta(root).ok().and_then(|mut meta| {
-            let day = record_writing(&mut meta.writing_log, date, word_delta, now);
-            store.save_meta(root, &meta).ok().map(|_| day)
-        }),
+    let today = match (track, change) {
+        (Some((date, _)), Some(change)) if change != Default::default() => {
+            store.load_meta(root).ok().and_then(|mut meta| {
+                let day = record_words(&mut meta.writing_log, date, change, in_manuscript, now);
+                store.save_meta(root, &meta).ok().map(|_| day)
+            })
+        }
         _ => None,
     };
 
@@ -124,6 +136,7 @@ fn save(
         word_count: document.word_count(),
         saved_at: now,
         word_delta,
+        typed_delta: change.map_or(0, |c| c.typed_net()),
         today,
         index_warning,
     })
@@ -281,46 +294,51 @@ mod tests {
     }
 
     #[test]
-    fn tracked_saves_log_the_word_delta_per_day() {
+    fn tracked_saves_log_typed_words_per_day() {
         let mut f = fixture();
         let today = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
-        let saved = save_document_tracked(
-            &FsProjectRepo,
-            &mut f.index,
-            &f.root,
-            &f.scene,
-            "uno dos tres cuatro",
-            today,
-        )
-        .unwrap();
-        assert_eq!(saved.word_delta, 4);
-        assert_eq!(saved.today.as_ref().map(|d| d.words_added), Some(4));
+        let mut save = |body: &str, non_typed: NonTypedWords| {
+            save_document_tracked(
+                &FsProjectRepo,
+                &mut f.index,
+                &f.root,
+                &f.scene,
+                body,
+                today,
+                non_typed,
+            )
+            .unwrap()
+        };
 
-        let saved = save_document_tracked(
-            &FsProjectRepo,
-            &mut f.index,
-            &f.root,
-            &f.scene,
-            "uno",
-            today,
-        )
-        .unwrap();
-        assert_eq!(saved.word_delta, -3);
+        let saved = save("uno dos tres cuatro", NonTypedWords::default());
+        assert_eq!((saved.word_delta, saved.typed_delta), (4, 4));
+        let day = saved.today.unwrap();
+        assert_eq!(day.words_added, 4);
+        // La escena de un proyecto nuevo está en el manuscrito.
+        assert_eq!(day.manuscript_added, 4);
+
+        let saved = save("uno", NonTypedWords::default());
+        assert_eq!(saved.typed_delta, -3);
+
+        // Pegar no cuenta como escrito, pero queda apuntado aparte.
+        let pasted = NonTypedWords {
+            pasted: 5,
+            ..NonTypedWords::default()
+        };
+        let saved = save("uno a b c d e y seis", pasted);
+        assert_eq!((saved.word_delta, saved.typed_delta), (7, 2));
+
         let meta = FsProjectRepo.load_meta(&f.root).unwrap();
         assert_eq!(meta.writing_log.len(), 1);
-        assert_eq!(meta.writing_log[0].words_deleted, 3);
-        assert_eq!(meta.writing_log[0].net_words(), 1);
+        let day = &meta.writing_log[0];
+        assert_eq!(
+            (day.words_added, day.words_deleted, day.words_imported),
+            (6, 3, 5)
+        );
+        assert_eq!(day.net_words(), 3);
 
         // Sin cambio de recuento no se reescribe project.json.
-        let saved = save_document_tracked(
-            &FsProjectRepo,
-            &mut f.index,
-            &f.root,
-            &f.scene,
-            "dos",
-            today,
-        )
-        .unwrap();
+        let saved = save("uno b c d e f y siete", NonTypedWords::default());
         assert_eq!(saved.today, None);
         // Y la huella sigue al día: abrir no reindexa.
         assert!(

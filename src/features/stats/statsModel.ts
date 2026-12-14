@@ -1,7 +1,7 @@
 // Cálculos puros de objetivos y estadísticas: progreso, rachas, distribución
 // por estado. Sin React ni Tauri.
 
-import type { BinderNodeMeta, IsoDate, TaxonomyItem, WritingDay } from "../../types/backend";
+import type { BinderNodeMeta, IsoDate, ProjectTargets, TaxonomyItem, WritingDay } from "../../types/backend";
 import { isInTrash, type BinderIndex } from "../binder/binderModel";
 
 /** Fracción 0–1 (o más, si se supera) de `value` sobre `target`; `null` sin objetivo. */
@@ -12,52 +12,115 @@ export function progress(value: number, target: number | null | undefined): numb
 
 export const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;
 
-/** Palabras netas de un día. */
+/** Palabras escritas (netas) de un día: lo tecleado; lo pegado va aparte. */
 export const netWords = (day: WritingDay) => day.wordsAdded - day.wordsDeleted;
 
-function shiftDate(date: IsoDate, days: number): IsoDate {
+/** Minutos activos de un día. */
+export const activeMinutes = (day: WritingDay) => Math.floor(day.activeSeconds / 60);
+
+/** Sin objetivo diario, un día de trabajo sin palabras (planificar, revisar) cuenta desde aquí. */
+export const MIN_ACTIVE_MINUTES = 10;
+
+/** Fecha local del dispositivo (AAAA-MM-DD): el día empieza a las 00:00 de aquí. */
+export function localIsoDate(date: Date = new Date()): IsoDate {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function shiftDate(date: IsoDate, days: number): IsoDate {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
 
-/** ¿Cuenta el día para la racha? Con objetivo diario, cumplirlo; sin él, escribir algo. */
-const counts = (day: WritingDay | undefined, dailyTarget: number | null) =>
-  day !== undefined && (dailyTarget ? netWords(day) >= dailyTarget : day.wordsAdded > 0);
+/** Lunes de la semana (lunes a domingo) de `date`. */
+export function weekStart(date: IsoDate): IsoDate {
+  const weekday = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+  return shiftDate(date, -weekday);
+}
+
+export type DailyGoal = Pick<ProjectTargets, "dailyWords" | "dailyMinutes">;
+
+/**
+ * ¿Cuenta el día para la racha? Con objetivo diario, cumplir uno de los dos
+ * (palabras o minutos); sin él, escribir algo o trabajar un rato.
+ */
+export function dayCounts(day: WritingDay | undefined, goal: DailyGoal): boolean {
+  if (!day) return false;
+  const { dailyWords, dailyMinutes } = goal;
+  if (dailyWords || dailyMinutes) {
+    return (!!dailyWords && netWords(day) >= dailyWords) || (!!dailyMinutes && activeMinutes(day) >= dailyMinutes);
+  }
+  return day.wordsAdded > 0 || activeMinutes(day) >= MIN_ACTIVE_MINUTES;
+}
 
 export interface Streaks {
-  /** Días seguidos hasta hoy (hoy aún no rompe la racha si no se ha escrito). */
+  /** Días seguidos hasta hoy (hoy aún no rompe la racha mientras está en curso). */
   current: number;
   best: number;
   /** Días que cuentan, del total del registro. */
   activeDays: number;
+  /** Descansos gastados esta semana por la racha actual. */
+  restUsedThisWeek: number;
 }
 
-export function streaks(days: readonly WritingDay[], today: IsoDate, dailyTarget: number | null): Streaks {
+/**
+ * Rachas del registro. Cada semana (lunes a domingo) admite `restDays` días
+ * sin cumplir que no rompen la racha (ni la alargan). Hoy, si aún no cuenta,
+ * no rompe la racha ni gasta descanso: el día sigue en curso.
+ */
+export function streaks(days: readonly WritingDay[], today: IsoDate, goal: DailyGoal, restDays = 0): Streaks {
   const byDate = new Map(days.map((d) => [d.date, d]));
-  let current = 0;
-  let cursor = counts(byDate.get(today), dailyTarget) ? today : shiftDate(today, -1);
-  while (counts(byDate.get(cursor), dailyTarget)) {
-    current++;
-    cursor = shiftDate(cursor, -1);
-  }
+  const first = days.reduce<IsoDate | null>((min, d) => (min === null || d.date < min ? d.date : min), null);
+  const empty = { current: 0, best: 0, activeDays: 0, restUsedThisWeek: 0 };
+  if (first === null || first > today) return empty;
 
-  let best = 0;
   let run = 0;
-  let previous: IsoDate | null = null;
+  let best = 0;
   let activeDays = 0;
-  for (const day of [...days].sort((a, b) => a.date.localeCompare(b.date))) {
-    if (!counts(day, dailyTarget)) {
-      run = 0;
-      previous = day.date;
-      continue;
+  let week = "";
+  let restUsed = 0;
+  for (let date = first; date <= today; date = shiftDate(date, 1)) {
+    const start = weekStart(date);
+    if (start !== week) {
+      week = start;
+      restUsed = 0;
     }
-    activeDays++;
-    run = previous !== null && shiftDate(previous, 1) === day.date && run > 0 ? run + 1 : 1;
-    best = Math.max(best, run);
-    previous = day.date;
+    if (dayCounts(byDate.get(date), goal)) {
+      activeDays++;
+      run++;
+      best = Math.max(best, run);
+    } else if (date === today) {
+      // En curso.
+    } else if (run > 0 && restUsed < restDays) {
+      restUsed++;
+    } else {
+      run = 0;
+      restUsed = 0;
+    }
   }
-  return { current, best: Math.max(best, current), activeDays };
+  return { current: run, best, activeDays, restUsedThisWeek: run > 0 && week === weekStart(today) ? restUsed : 0 };
+}
+
+/** Lo escrito (tecleado, neto) de un día, entre manuscrito y el resto (notas, fichas, mundo). */
+export function writtenBreakdown(day: WritingDay | undefined): { manuscript: number; other: number } {
+  if (!day) return { manuscript: 0, other: 0 };
+  const manuscript = day.manuscriptAdded - day.manuscriptDeleted;
+  return { manuscript, other: netWords(day) - manuscript };
+}
+
+/** Metas típicas por fase de trabajo. */
+export const GOAL_PRESETS: readonly { id: string; label: string; goal: DailyGoal }[] = [
+  { id: "draft", label: "Primer borrador", goal: { dailyWords: 1000, dailyMinutes: null } },
+  { id: "revision", label: "Revisión", goal: { dailyWords: 300, dailyMinutes: 20 } },
+  { id: "planning", label: "Planificación", goal: { dailyWords: null, dailyMinutes: 30 } },
+];
+
+/** «1 h 05 min», «12 min», «0 min». */
+export function formatDuration(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
 }
 
 /** Los últimos `n` días hasta hoy, con los días sin actividad a cero. */

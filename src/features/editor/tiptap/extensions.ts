@@ -11,6 +11,8 @@ import {
   type ScriveningsDocumentInput,
   type ScriveningsOptions,
 } from "../scrivenings/segments";
+import type { EditLedger } from "../editLedger";
+import { EditTracking } from "./editTracking";
 import { TypewriterScroll } from "./typewriterScroll";
 
 export interface ExtensionOptions {
@@ -22,6 +24,8 @@ export interface ExtensionOptions {
    * segmentos, uno por documento del binder.
    */
   scrivenings?: Partial<ScriveningsOptions> & { documents?: ScriveningsDocumentInput[] };
+  /** Registro de lo pegado y cortado (métricas de escritura). */
+  tracking?: { ledger: EditLedger; nodeId: string | null };
 }
 
 /**
@@ -30,7 +34,7 @@ export interface ExtensionOptions {
  * En Scrivenings cada segmento se serializa por separado, así que el Markdown
  * de un documento es el mismo se abra solo o junto a otros.
  */
-export function createExtensions({ typewriter, placeholder, scrivenings }: ExtensionOptions = {}): AnyExtension[] {
+export function createExtensions({ typewriter, placeholder, scrivenings, tracking }: ExtensionOptions = {}): AnyExtension[] {
   const composite = scrivenings !== undefined;
   return [
     StarterKit.configure({
@@ -58,5 +62,6 @@ export function createExtensions({ typewriter, placeholder, scrivenings }: Exten
     // En Scrivenings se marcan el segmento y el bloque dentro de él.
     Focus.configure({ className: "has-focus", mode: composite ? "all" : "shallowest" }),
     TypewriterScroll.configure({ isEnabled: typewriter ?? (() => false) }),
+    ...(tracking ? [EditTracking.configure(tracking)] : []),
   ];
 }

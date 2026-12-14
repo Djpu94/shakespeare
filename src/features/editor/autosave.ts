@@ -20,6 +20,8 @@ export interface AutosaverOptions {
   retryMs?: number;
   onState?(state: SaveState): void;
   onSaved?(result: DocumentSaved): void;
+  /** El texto volvió a ser el que consta en disco (p. ej. pegar y deshacer). */
+  onUnchanged?(nodeId: string): void;
   /** Ya desacoplado del editor y sin nada pendiente: puede olvidarse. */
   onRetired?(): void;
 }
@@ -125,6 +127,7 @@ export class DocumentAutosaver {
 
   private async persist(body: string): Promise<void> {
     if (body === this.baseline) {
+      this.options.onUnchanged?.(this.nodeId);
       if (!this.dirty) this.emit({ status: "saved", error: null });
       return;
     }

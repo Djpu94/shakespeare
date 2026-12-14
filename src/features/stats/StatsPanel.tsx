@@ -1,14 +1,31 @@
-import { Flame, PanelRightClose, Target } from "lucide-react";
+import { Clock, Flame, PanelRightClose, Target } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { ProjectTargets } from "../../types/backend";
+import type { ProjectTargets, WritingDay } from "../../types/backend";
 import { useBinder } from "../binder/binderStore";
 import { IconButton } from "../editor/components/IconButton";
 import { ProgressBar, TargetInput } from "../views/components/fields";
-import { formatNumber, netWords, progress, recentDays, streaks, summarizeManuscript } from "./statsModel";
-import { useStats, useStatsStoreApi } from "./statsStore";
+import { IDLE_MS } from "./activityClock";
+import {
+  activeMinutes,
+  dayCounts,
+  formatDuration,
+  formatNumber,
+  GOAL_PRESETS,
+  localIsoDate,
+  netWords,
+  progress,
+  recentDays,
+  streaks,
+  summarizeManuscript,
+  upsertDay,
+  writtenBreakdown,
+  type DailyGoal,
+} from "./statsModel";
+import { NO_TARGETS, useStats, useStatsStoreApi } from "./statsStore";
 
 const CHART_DAYS = 14;
+const MAX_REST_DAYS = 3;
 
 /** Objetivos del proyecto y estadísticas de escritura (panel lateral). */
 export function StatsPanel() {
@@ -16,18 +33,27 @@ export function StatsPanel() {
   const stats = useStats((s) => s.stats);
   const error = useStats((s) => s.error);
   const sessionWords = useStats((s) => s.sessionWords);
+  const sessionSeconds = useStats((s) => s.sessionSeconds);
+  const pendingSeconds = useStats((s) => s.pendingSeconds);
   const index = useBinder((s) => s.index);
   const snapshot = useBinder((s) => s.snapshot);
 
-  const targets: ProjectTargets = stats?.targets ?? { manuscriptWords: null, dailyWords: null, sessionWords: null };
+  const targets: ProjectTargets = stats?.targets ?? NO_TARGETS;
+  const goal: DailyGoal = { dailyWords: targets.dailyWords, dailyMinutes: targets.dailyMinutes };
   const summary = summarizeManuscript(index, snapshot?.wordCounts ?? {}, snapshot?.taxonomy.statuses ?? []);
-  const today = stats?.today ?? new Date().toISOString().slice(0, 10);
-  const days = stats?.days ?? [];
+  const today = stats?.today ?? localIsoDate();
+  // Hoy incluye el tiempo activo que aún no se ha anotado en el registro.
+  const days = withPendingTime(stats?.days ?? [], today, pendingSeconds);
   const todayDay = days.find((d) => d.date === today);
   const todayWords = todayDay ? netWords(todayDay) : 0;
-  const streak = streaks(days, today, targets.dailyWords);
+  const todaySeconds = todayDay?.activeSeconds ?? 0;
+  const breakdown = writtenBreakdown(todayDay);
+  const streak = streaks(days, today, goal, targets.restDaysPerWeek);
   const recent = recentDays(days, today, CHART_DAYS);
   const setTarget = (patch: Partial<ProjectTargets>) => void store.getState().setTargets(patch);
+  const activePreset = GOAL_PRESETS.find(
+    (p) => p.goal.dailyWords === targets.dailyWords && p.goal.dailyMinutes === targets.dailyMinutes,
+  );
 
   return (
     <aside
@@ -55,13 +81,70 @@ export function StatsPanel() {
             target={targets.manuscriptWords}
             onTarget={(manuscriptWords) => setTarget({ manuscriptWords })}
           />
-          <Goal label="Hoy" value={todayWords} target={targets.dailyWords} onTarget={(dailyWords) => setTarget({ dailyWords })} />
+          <Goal
+            label="Hoy"
+            value={todayWords}
+            target={targets.dailyWords}
+            onTarget={(dailyWords) => setTarget({ dailyWords })}
+          />
+          <Goal
+            label="Minutos hoy"
+            value={Math.floor(todaySeconds / 60)}
+            target={targets.dailyMinutes}
+            onTarget={(dailyMinutes) => setTarget({ dailyMinutes })}
+          />
           <Goal
             label="Esta sesión"
             value={sessionWords}
             target={targets.sessionWords}
             onTarget={(sessionWords) => setTarget({ sessionWords })}
           />
+          {targets.dailyWords && targets.dailyMinutes ? (
+            <p className="-mt-1 mb-2 text-[11px] text-ink-muted">El día cuenta al cumplir uno de los dos: palabras o minutos.</p>
+          ) : null}
+          <div role="group" aria-label="Meta por fase" className="flex flex-wrap items-center gap-1 text-[11px]">
+            <span className="text-ink-muted">Fase:</span>
+            {GOAL_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                aria-pressed={activePreset?.id === preset.id}
+                title={describeGoal(preset.goal)}
+                onClick={() => setTarget(preset.goal)}
+                className={`rounded border px-1.5 py-0.5 ${
+                  activePreset?.id === preset.id
+                    ? "border-accent bg-accent/15 text-ink"
+                    : "border-line text-ink-muted hover:text-ink"
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </Section>
+
+        <Section title="Tiempo activo">
+          <div className="flex items-center gap-3">
+            <Clock className="size-5 text-ink-muted" aria-hidden />
+            <dl className="grid flex-1 grid-cols-2 gap-2">
+              <Stat label="Sesión actual" value={formatDuration(sessionSeconds)} />
+              <Stat label="Hoy" value={formatDuration(todaySeconds)} />
+            </dl>
+          </div>
+          <p className="mt-1 text-[11px] text-ink-muted">
+            Se pausa tras {IDLE_MS / 60_000} min sin teclear ni interactuar.
+          </p>
+        </Section>
+
+        <Section title="Escrito hoy">
+          <dl className="grid grid-cols-3 gap-2">
+            <Stat label="Manuscrito" value={formatNumber(breakdown.manuscript)} />
+            <Stat label="Notas y Biblia" value={formatNumber(breakdown.other)} />
+            <Stat label="Pegado" value={formatNumber(todayDay?.wordsImported ?? 0)} />
+          </dl>
+          <p className="mt-1 text-[11px] text-ink-muted">
+            Lo pegado o movido entre documentos no cuenta como escrito; restaurar una instantánea, tampoco.
+          </p>
         </Section>
 
         <Section title="Racha">
@@ -72,14 +155,36 @@ export function StatsPanel() {
               {streak.current === 1 ? "día seguido" : "días seguidos"}
               <span className="block text-xs text-ink-muted">
                 Mejor racha: {streak.best} · {streak.activeDays} {streak.activeDays === 1 ? "día" : "días"}{" "}
-                {targets.dailyWords ? "con el objetivo cumplido" : "con escritura"}
+                {targets.dailyWords || targets.dailyMinutes ? "con el objetivo cumplido" : "con trabajo"}
               </span>
             </p>
           </div>
+          <label className="mt-2 flex items-center gap-2 text-xs">
+            <span className="flex-1">Descansos por semana</span>
+            <select
+              value={targets.restDaysPerWeek}
+              onChange={(e) => setTarget({ restDaysPerWeek: Number(e.target.value) })}
+              className="rounded border border-line bg-surface-0 px-1 py-0.5"
+            >
+              {Array.from({ length: MAX_REST_DAYS + 1 }, (_, n) => (
+                <option key={n} value={n}>
+                  {n === 0 ? "ninguno" : n}
+                </option>
+              ))}
+            </select>
+          </label>
+          {targets.restDaysPerWeek > 0 && (
+            <p className="mt-1 text-[11px] text-ink-muted">
+              Esta semana: {streak.restUsedThisWeek} de {targets.restDaysPerWeek} usados. No rompen la racha ni la alargan.
+            </p>
+          )}
+          <p className="mt-1 text-[11px] text-ink-muted">
+            El día cambia a las 00:00 (hora de este equipo); hoy no rompe la racha mientras está en curso.
+          </p>
         </Section>
 
         <Section title={`Últimos ${CHART_DAYS} días`}>
-          <DayChart recent={recent} dailyTarget={targets.dailyWords} />
+          <DayChart recent={recent} goal={goal} />
         </Section>
 
         <Section title="Manuscrito">
@@ -135,10 +240,19 @@ export function StatsPanel() {
               <thead className="text-left text-ink-muted">
                 <tr>
                   <th className="py-1 font-normal">Día</th>
-                  <th className="py-1 text-right font-normal">+</th>
-                  <th className="py-1 text-right font-normal">−</th>
+                  <th className="py-1 text-right font-normal" title="Palabras escritas">
+                    +
+                  </th>
+                  <th className="py-1 text-right font-normal" title="Palabras borradas">
+                    −
+                  </th>
+                  <th className="py-1 text-right font-normal" title="Palabras pegadas (no cuentan)">
+                    Peg.
+                  </th>
                   <th className="py-1 text-right font-normal">Ses.</th>
-                  <th className="py-1 text-right font-normal">Min.</th>
+                  <th className="py-1 text-right font-normal" title="Minutos activos">
+                    Min.
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -150,8 +264,9 @@ export function StatsPanel() {
                       <td className="py-1">{formatDay(d.date, today)}</td>
                       <td className="py-1 text-right text-emerald-300">{formatNumber(d.wordsAdded)}</td>
                       <td className="py-1 text-right text-rose-300">{formatNumber(d.wordsDeleted)}</td>
+                      <td className="py-1 text-right text-ink-muted">{formatNumber(d.wordsImported)}</td>
                       <td className="py-1 text-right">{d.sessions}</td>
-                      <td className="py-1 text-right">{Math.round(d.activeSeconds / 60)}</td>
+                      <td className="py-1 text-right">{activeMinutes(d)}</td>
                     </tr>
                   ))}
               </tbody>
@@ -161,6 +276,33 @@ export function StatsPanel() {
       </div>
     </aside>
   );
+}
+
+/** El registro con el tiempo activo de hoy aún sin anotar ya sumado. */
+function withPendingTime(days: readonly WritingDay[], today: string, pendingSeconds: number): WritingDay[] {
+  if (pendingSeconds <= 0) return [...days];
+  const current = days.find((d) => d.date === today);
+  const base: WritingDay = current ?? {
+    date: today,
+    wordsAdded: 0,
+    wordsDeleted: 0,
+    wordsImported: 0,
+    manuscriptAdded: 0,
+    manuscriptDeleted: 0,
+    sessions: 1,
+    activeSeconds: 0,
+    firstAt: "",
+    lastAt: "",
+  };
+  return upsertDay(days, { ...base, activeSeconds: base.activeSeconds + pendingSeconds });
+}
+
+function describeGoal({ dailyWords, dailyMinutes }: DailyGoal): string {
+  const parts = [
+    dailyWords ? `${formatNumber(dailyWords)} palabras` : null,
+    dailyMinutes ? `${dailyMinutes} minutos` : null,
+  ].filter(Boolean);
+  return `${parts.join(" o ")} al día`;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -211,17 +353,12 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function DayChart({
-  recent,
-  dailyTarget,
-}: {
-  recent: ReturnType<typeof recentDays>;
-  dailyTarget: number | null;
-}) {
+function DayChart({ recent, goal }: { recent: ReturnType<typeof recentDays>; goal: DailyGoal }) {
+  const dailyTarget = goal.dailyWords;
   const values = recent.map((r) => (r.day ? Math.max(0, netWords(r.day)) : 0));
   const max = Math.max(dailyTarget ?? 0, ...values, 1);
   return (
-    <div className="relative flex h-20 items-end gap-1" role="img" aria-label="Palabras netas por día">
+    <div className="relative flex h-20 items-end gap-1" role="img" aria-label="Palabras escritas por día">
       {dailyTarget && (
         <span
           aria-hidden
@@ -231,11 +368,12 @@ function DayChart({
       )}
       {recent.map((r, i) => {
         const v = values[i]!;
-        const met = dailyTarget ? v >= dailyTarget : v > 0;
+        const met = dayCounts(r.day, goal);
+        const minutes = r.day ? activeMinutes(r.day) : 0;
         return (
           <span
             key={r.date}
-            title={`${r.date}: ${formatNumber(v)} palabras`}
+            title={`${r.date}: ${formatNumber(v)} palabras · ${minutes} min`}
             className={`flex-1 rounded-t ${met ? "bg-accent" : "bg-surface-3"}`}
             style={{ height: `${Math.max(2, (v / max) * 100)}%` }}
           />
