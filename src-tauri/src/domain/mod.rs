@@ -1,6 +1,9 @@
 pub mod binder;
+pub mod binder_ops;
+pub mod collections;
 pub mod error;
 pub mod escaleta;
 pub mod plot;
 pub mod project;
 pub mod snapshot;
+pub mod taxonomy;

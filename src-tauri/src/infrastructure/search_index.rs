@@ -2,7 +2,7 @@
 //! rápidas. Nunca es fuente de verdad: si está corrupto o es de otra versión
 //! del esquema, se borra y se reconstruye desde disco.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -12,20 +12,23 @@ use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
 use crate::application::error::{AppError, AppResult};
-use crate::application::ports::{IndexStats, ProjectContents, ProjectIndex};
-use crate::domain::binder::{BinderDocument, BinderNodeKind};
+use crate::application::ports::{
+    IndexStats, ProjectContents, ProjectIndex, SearchHit, SNIPPET_END, SNIPPET_START,
+};
+use crate::domain::binder::{BinderDocument, BinderRole, BinderTreeState};
 use crate::domain::escaleta::EscaletaState;
 use crate::domain::plot::PlotGridState;
 use crate::domain::snapshot::SnapshotMeta;
 
 /// Se incrementa con cada cambio de esquema: fuerza la recreación del índice.
-const SCHEMA_VERSION: i32 = 1;
+const SCHEMA_VERSION: i32 = 2;
 
 const FINGERPRINT_KEY: &str = "source_fingerprint";
 
 const DROP_SQL: &str = "
 DROP TABLE IF EXISTS index_meta;
 DROP TABLE IF EXISTS nodes_fts;
+DROP TABLE IF EXISTS node_keywords;
 DROP TABLE IF EXISTS beat_nodes;
 DROP TABLE IF EXISTS escaleta_beats;
 DROP TABLE IF EXISTS escaleta_sequences;
@@ -33,6 +36,7 @@ DROP TABLE IF EXISTS escaleta_acts;
 DROP TABLE IF EXISTS plot_cells;
 DROP TABLE IF EXISTS plot_lines;
 DROP TABLE IF EXISTS snapshots;
+DROP TABLE IF EXISTS nodes_index;
 DROP TABLE IF EXISTS nodes;
 ";
 
@@ -42,20 +46,31 @@ CREATE TABLE index_meta (
     value TEXT NOT NULL
 ) WITHOUT ROWID;
 
-CREATE TABLE nodes (
+CREATE TABLE nodes_index (
     id                 TEXT PRIMARY KEY,
     parent_id          TEXT,
     kind               TEXT NOT NULL,
+    role               TEXT,
     title              TEXT NOT NULL,
     position           INTEGER NOT NULL,
     synopsis           TEXT NOT NULL DEFAULT '',
-    status             TEXT,
-    label              TEXT,
+    label_id           TEXT,
+    status_id          TEXT,
     include_in_compile INTEGER NOT NULL,
+    in_trash           INTEGER NOT NULL DEFAULT 0,
     word_count         INTEGER NOT NULL DEFAULT 0,
     updated_at         TEXT NOT NULL
 );
-CREATE INDEX idx_nodes_parent ON nodes(parent_id, position);
+CREATE INDEX idx_nodes_parent ON nodes_index(parent_id, position);
+CREATE INDEX idx_nodes_label ON nodes_index(label_id);
+CREATE INDEX idx_nodes_status ON nodes_index(status_id);
+
+CREATE TABLE node_keywords (
+    node_id    TEXT NOT NULL,
+    keyword_id TEXT NOT NULL,
+    PRIMARY KEY (node_id, keyword_id)
+) WITHOUT ROWID;
+CREATE INDEX idx_node_keywords_keyword ON node_keywords(keyword_id);
 
 CREATE TABLE plot_lines (
     id       TEXT PRIMARY KEY,
@@ -121,6 +136,26 @@ CREATE VIRTUAL TABLE nodes_fts USING fts5(
     tokenize = 'unicode61 remove_diacritics 2'
 );
 ";
+
+const UPSERT_NODE_SQL: &str = "
+INSERT INTO nodes_index (id, parent_id, kind, role, title, position, synopsis, label_id,
+                         status_id, include_in_compile, in_trash, updated_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+ON CONFLICT(id) DO UPDATE SET
+    parent_id = excluded.parent_id,
+    kind = excluded.kind,
+    role = excluded.role,
+    title = excluded.title,
+    position = excluded.position,
+    synopsis = excluded.synopsis,
+    label_id = excluded.label_id,
+    status_id = excluded.status_id,
+    include_in_compile = excluded.include_in_compile,
+    in_trash = excluded.in_trash,
+    updated_at = excluded.updated_at";
+
+const INSERT_FTS_SQL: &str =
+    "INSERT INTO nodes_fts (node_id, title, synopsis, body) VALUES (?1, ?2, ?3, ?4)";
 
 // El índice es infraestructura: el error de SQLite se reduce a texto para que
 // `application` no dependa de `rusqlite`.
@@ -197,18 +232,135 @@ impl ProjectIndex for SearchIndex {
         recreate_schema(&tx)?;
 
         let mut stats = IndexStats::default();
-        (stats.nodes, stats.documents) = insert_nodes(&tx, contents)?;
+        (stats.nodes, stats.documents) = insert_nodes(&tx, &contents.tree, &contents.documents)?;
         (stats.plot_lines, stats.plot_cells) = insert_plot_grid(&tx, &contents.plot_grid)?;
         (stats.acts, stats.sequences, stats.beats) = insert_escaleta(&tx, &contents.escaleta)?;
         stats.snapshots = insert_snapshots(&tx, &contents.snapshots)?;
 
         tx.execute(
-            "INSERT INTO index_meta (key, value) VALUES (?1, ?2), ('rebuilt_at', ?3)",
-            params![FINGERPRINT_KEY, fingerprint, Utc::now().to_rfc3339()],
+            "INSERT INTO index_meta (key, value) VALUES ('rebuilt_at', ?1)",
+            params![Utc::now().to_rfc3339()],
         )?;
+        store_fingerprint(&tx, fingerprint)?;
         tx.commit()?;
         Ok(stats)
     }
+
+    fn sync_binder(
+        &mut self,
+        tree: &BinderTreeState,
+        documents: &[BinderDocument],
+        fingerprint: &str,
+    ) -> AppResult<()> {
+        let existing: HashMap<String, (String, String)> = {
+            let mut stmt = self.conn.prepare("SELECT id, title, synopsis FROM nodes_index")?;
+            let rows = stmt.query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    (row.get::<_, String>(1)?, row.get::<_, String>(2)?),
+                ))
+            })?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        let bodies: HashMap<&str, &BinderDocument> =
+            documents.iter().map(|d| (d.node_id.as_str(), d)).collect();
+
+        let tx = self.conn.transaction()?;
+        upsert_node_rows(&tx, tree)?;
+        {
+            let mut insert_fts = tx.prepare(INSERT_FTS_SQL)?;
+            let mut delete_fts = tx.prepare("DELETE FROM nodes_fts WHERE node_id = ?1")?;
+            let mut update_fts =
+                tx.prepare("UPDATE nodes_fts SET title = ?2, synopsis = ?3 WHERE node_id = ?1")?;
+            let mut set_words = tx.prepare("UPDATE nodes_index SET word_count = ?2 WHERE id = ?1")?;
+
+            for node in &tree.nodes {
+                let doc = bodies.get(node.id.as_str());
+                match (existing.get(&node.id), doc) {
+                    (Some(_), Some(_)) | (None, _) => {
+                        if existing.contains_key(&node.id) {
+                            delete_fts.execute(params![node.id])?;
+                        }
+                        let body = doc.map_or("", |d| d.body.as_str());
+                        insert_fts.execute(params![node.id, node.title, node.synopsis, body])?;
+                        set_words.execute(params![node.id, doc.map_or(0, |d| d.word_count())])?;
+                    }
+                    (Some((title, synopsis)), None) => {
+                        if *title != node.title || *synopsis != node.synopsis {
+                            update_fts.execute(params![node.id, node.title, node.synopsis])?;
+                        }
+                    }
+                }
+            }
+
+            let current: HashSet<&str> = tree.nodes.iter().map(|n| n.id.as_str()).collect();
+            let mut delete_node = tx.prepare("DELETE FROM nodes_index WHERE id = ?1")?;
+            for removed in existing.keys().filter(|id| !current.contains(id.as_str())) {
+                delete_node.execute(params![removed])?;
+                delete_fts.execute(params![removed])?;
+            }
+        }
+        rewrite_keywords(&tx, tree)?;
+        store_fingerprint(&tx, fingerprint)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn word_counts(&self) -> AppResult<HashMap<String, u32>> {
+        let mut stmt = self.conn.prepare("SELECT id, word_count FROM nodes_index")?;
+        let rows =
+            stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn search(&self, query: &str, limit: usize) -> AppResult<Vec<SearchHit>> {
+        let Some(fts_query) = to_fts_query(query) else {
+            return Ok(Vec::new());
+        };
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let sql = format!(
+            "SELECT nodes_fts.node_id, n.title,
+                    snippet(nodes_fts, -1, '{SNIPPET_START}', '{SNIPPET_END}', '…', 12),
+                    n.in_trash, nodes_fts.rank
+             FROM nodes_fts JOIN nodes_index n ON n.id = nodes_fts.node_id
+             WHERE nodes_fts MATCH ?1
+             ORDER BY nodes_fts.rank
+             LIMIT ?2"
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map(params![fts_query, limit], |row| {
+            Ok(SearchHit {
+                node_id: row.get(0)?,
+                title: row.get(1)?,
+                snippet: row.get(2)?,
+                in_trash: row.get(3)?,
+                rank: row.get(4)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn matching_ids(&self, query: &str) -> AppResult<HashSet<String>> {
+        let Some(fts_query) = to_fts_query(query) else {
+            return Ok(HashSet::new());
+        };
+        let mut stmt = self.conn.prepare("SELECT node_id FROM nodes_fts WHERE nodes_fts MATCH ?1")?;
+        let rows = stmt.query_map(params![fts_query], |row| row.get::<_, String>(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+/// Convierte texto libre del usuario en una consulta FTS5 segura: cada término
+/// va entre comillas (sin operadores ni sintaxis inyectable) y con prefijo `*`,
+/// combinados con AND. `None` si no queda ningún término.
+pub fn to_fts_query(input: &str) -> Option<String> {
+    let terms: Vec<String> = input
+        .split_whitespace()
+        .map(|t| t.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|t| !t.is_empty())
+        .map(|t| format!("\"{}\"*", t.replace('"', "\"\"")))
+        .collect();
+    (!terms.is_empty()).then(|| terms.join(" "))
 }
 
 fn recreate_schema(tx: &Transaction<'_>) -> rusqlite::Result<()> {
@@ -217,45 +369,82 @@ fn recreate_schema(tx: &Transaction<'_>) -> rusqlite::Result<()> {
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)
 }
 
-fn insert_nodes(tx: &Transaction<'_>, contents: &ProjectContents) -> AppResult<(usize, usize)> {
-    let documents: HashMap<&str, &BinderDocument> =
-        contents.documents.iter().map(|d| (d.node_id.as_str(), d)).collect();
-
-    let mut insert_node = tx.prepare(
-        "INSERT INTO nodes (id, parent_id, kind, title, position, synopsis, status, label,
-                            include_in_compile, word_count, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+fn store_fingerprint(tx: &Transaction<'_>, fingerprint: &str) -> rusqlite::Result<()> {
+    tx.execute(
+        "INSERT OR REPLACE INTO index_meta (key, value) VALUES (?1, ?2)",
+        params![FINGERPRINT_KEY, fingerprint],
     )?;
-    let mut insert_fts =
-        tx.prepare("INSERT INTO nodes_fts (node_id, title, synopsis, body) VALUES (?1, ?2, ?3, ?4)")?;
+    Ok(())
+}
 
-    let (mut nodes, mut docs) = (0, 0);
-    for node in &contents.tree.nodes {
-        let document = documents.get(node.id.as_str());
-        let body = document.map_or("", |d| d.body.as_str());
-        let word_count = document.map_or(0, |d| d.word_count());
+fn trash_members(tree: &BinderTreeState) -> HashSet<String> {
+    match tree.root_with_role(BinderRole::Trash) {
+        Some(trash) => tree.subtree_ids(&trash.id).into_iter().skip(1).collect(),
+        None => HashSet::new(),
+    }
+}
 
-        insert_node.execute(params![
+/// Inserta o actualiza los metadatos de todos los nodos (sin tocar `word_count`).
+fn upsert_node_rows(tx: &Transaction<'_>, tree: &BinderTreeState) -> rusqlite::Result<()> {
+    let in_trash = trash_members(tree);
+    let mut upsert = tx.prepare(UPSERT_NODE_SQL)?;
+    for node in &tree.nodes {
+        upsert.execute(params![
             node.id,
             node.parent_id,
             node.kind.as_str(),
+            node.role.map(|r| r.as_str()),
             node.title,
             node.order,
             node.synopsis,
-            node.status,
-            node.label,
+            node.label_id,
+            node.status_id,
             node.include_in_compile,
-            word_count,
+            in_trash.contains(&node.id),
             node.updated_at.to_rfc3339(),
         ])?;
-        insert_fts.execute(params![node.id, node.title, node.synopsis, body])?;
+    }
+    Ok(())
+}
 
-        nodes += 1;
-        if node.kind == BinderNodeKind::Document {
+fn rewrite_keywords(tx: &Transaction<'_>, tree: &BinderTreeState) -> rusqlite::Result<()> {
+    tx.execute("DELETE FROM node_keywords", [])?;
+    let mut insert =
+        tx.prepare("INSERT OR IGNORE INTO node_keywords (node_id, keyword_id) VALUES (?1, ?2)")?;
+    for node in &tree.nodes {
+        for keyword in &node.keyword_ids {
+            insert.execute(params![node.id, keyword])?;
+        }
+    }
+    Ok(())
+}
+
+fn insert_nodes(
+    tx: &Transaction<'_>,
+    tree: &BinderTreeState,
+    documents: &[BinderDocument],
+) -> AppResult<(usize, usize)> {
+    upsert_node_rows(tx, tree)?;
+    rewrite_keywords(tx, tree)?;
+
+    let bodies: HashMap<&str, &BinderDocument> =
+        documents.iter().map(|d| (d.node_id.as_str(), d)).collect();
+    let mut insert_fts = tx.prepare(INSERT_FTS_SQL)?;
+    let mut set_words = tx.prepare("UPDATE nodes_index SET word_count = ?2 WHERE id = ?1")?;
+
+    let mut docs = 0;
+    for node in &tree.nodes {
+        let doc = bodies.get(node.id.as_str());
+        let body = doc.map_or("", |d| d.body.as_str());
+        insert_fts.execute(params![node.id, node.title, node.synopsis, body])?;
+        if let Some(doc) = doc {
+            set_words.execute(params![node.id, doc.word_count()])?;
+        }
+        if node.kind.has_text() {
             docs += 1;
         }
     }
-    Ok((nodes, docs))
+    Ok((tree.nodes.len(), docs))
 }
 
 /// `INSERT OR REPLACE` en las tablas derivadas de JSON editable a mano: un id
@@ -346,4 +535,17 @@ fn remove_index_files(path: &Path) -> AppResult<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fts_query_quotes_terms_and_neutralizes_operators() {
+        assert_eq!(to_fts_query("  canción  faro "), Some("\"canción\"* \"faro\"*".into()));
+        assert_eq!(to_fts_query("NOT \"x OR y*"), Some("\"NOT\"* \"x\"* \"OR\"* \"y\"*".into()));
+        assert_eq!(to_fts_query("l'eau"), Some("\"l'eau\"*".into()));
+        assert_eq!(to_fts_query(" ** \" "), None);
+    }
 }

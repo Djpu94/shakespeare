@@ -1,0 +1,143 @@
+import { ChevronRight } from "lucide-react";
+import { useEffect, useRef, type DragEvent, type MouseEvent } from "react";
+
+import type { BinderNodeMeta, TaxonomyItem } from "../../../types/backend";
+import type { DropPosition } from "../binderModel";
+import { NameInput } from "./NameInput";
+import { NodeIcon } from "./NodeIcon";
+
+export interface BinderRowProps {
+  node: BinderNodeMeta;
+  depth: number;
+  hasChildren: boolean;
+  expanded: boolean;
+  /** Antepasado mostrado solo como contexto de un filtro. */
+  dimmed: boolean;
+  selected: boolean;
+  focused: boolean;
+  renaming: boolean;
+  wordCount: number;
+  label: TaxonomyItem | undefined;
+  status: TaxonomyItem | undefined;
+  /** Ruta del nodo, en vistas planas (colecciones). */
+  context?: string;
+  dropIndicator: DropPosition | null;
+  draggable: boolean;
+  onToggle(): void;
+  onClick(event: MouseEvent): void;
+  onStartRename(): void;
+  onCommitRename(title: string): void;
+  onCancelRename(): void;
+  onDragStart(event: DragEvent): void;
+  onDragOver(event: DragEvent): void;
+  onDragLeave(): void;
+  onDrop(event: DragEvent): void;
+  onDragEnd(): void;
+}
+
+const INDENT_PX = 14;
+
+export function BinderRow(props: BinderRowProps) {
+  const { node, depth, hasChildren, expanded, selected, focused, renaming, dropIndicator } = props;
+  const ref = useRef<HTMLDivElement>(null);
+  const isRoot = node.role !== null;
+
+  useEffect(() => {
+    if (focused) ref.current?.scrollIntoView?.({ block: "nearest" });
+  }, [focused]);
+
+  return (
+    <div
+      ref={ref}
+      role="treeitem"
+      aria-level={depth + 1}
+      aria-selected={selected}
+      aria-expanded={hasChildren ? expanded : undefined}
+      data-node-id={node.id}
+      draggable={props.draggable && !renaming}
+      onClick={props.onClick}
+      onDoubleClick={props.onStartRename}
+      onDragStart={props.onDragStart}
+      onDragOver={props.onDragOver}
+      onDragLeave={props.onDragLeave}
+      onDrop={props.onDrop}
+      onDragEnd={props.onDragEnd}
+      className={[
+        "group relative flex h-7 cursor-default items-center gap-1.5 rounded-md pr-2 text-sm",
+        selected ? "bg-surface-3 text-ink" : "text-ink/90 hover:bg-surface-2",
+        focused && !selected ? "ring-1 ring-inset ring-line" : "",
+        dropIndicator === "inside" ? "ring-1 ring-inset ring-accent bg-accent/10" : "",
+        props.dimmed ? "opacity-50" : "",
+      ].join(" ")}
+      style={{ paddingLeft: 6 + depth * INDENT_PX }}
+    >
+      {props.label?.color && (
+        <span
+          aria-hidden
+          className="absolute inset-y-1 left-0 w-0.5 rounded-full"
+          style={{ backgroundColor: props.label.color }}
+        />
+      )}
+      {dropIndicator === "before" && <DropLine position="top" indent={6 + depth * INDENT_PX} />}
+      {dropIndicator === "after" && <DropLine position="bottom" indent={6 + depth * INDENT_PX} />}
+
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={expanded ? "Contraer" : "Desplegar"}
+        onClick={(e) => {
+          e.stopPropagation();
+          props.onToggle();
+        }}
+        className={`grid size-4 shrink-0 place-items-center rounded text-ink-muted hover:text-ink ${hasChildren ? "" : "invisible"}`}
+      >
+        <ChevronRight className={`size-3.5 transition-transform ${expanded ? "rotate-90" : ""}`} />
+      </button>
+
+      <NodeIcon node={node} expanded={expanded} />
+
+      {renaming ? (
+        <NameInput
+          initialValue={node.title}
+          ariaLabel="Nuevo título"
+          onCommit={props.onCommitRename}
+          onCancel={props.onCancelRename}
+        />
+      ) : (
+        <span className="flex min-w-0 flex-1 items-baseline gap-2">
+          <span className={`truncate ${isRoot ? "text-xs font-semibold uppercase tracking-wide" : ""}`}>
+            {node.title}
+          </span>
+          {props.context && <span className="truncate text-xs text-ink-muted">{props.context}</span>}
+        </span>
+      )}
+
+      {!renaming && (
+        <span className="flex shrink-0 items-center gap-1.5 text-xs text-ink-muted tabular-nums">
+          {props.status && (
+            <span className="flex items-center gap-1" title={`Estado: ${props.status.name}`}>
+              <span
+                aria-hidden
+                className="size-1.5 rounded-full"
+                style={{ backgroundColor: props.status.color ?? "currentColor" }}
+              />
+              <span className="hidden group-hover:inline">{props.status.name}</span>
+            </span>
+          )}
+          {props.wordCount > 0 && <span title="Palabras">{props.wordCount.toLocaleString("es")}</span>}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function DropLine({ position, indent }: { position: "top" | "bottom"; indent: number }) {
+  return (
+    <span
+      aria-hidden
+      className={`pointer-events-none absolute right-1 h-0.5 rounded-full bg-accent ${position === "top" ? "-top-px" : "-bottom-px"}`}
+      style={{ left: indent }}
+    />
+  );
+}
+

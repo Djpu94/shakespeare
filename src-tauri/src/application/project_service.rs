@@ -7,31 +7,40 @@ use chrono::{DateTime, Utc};
 
 use super::error::{AppError, AppResult};
 use super::ports::{IndexStats, ProjectContents, ProjectIndex, ProjectStore};
-use crate::domain::binder::{BinderDocument, BinderNodeKind, BinderNodeMeta, BinderTreeState};
+use crate::domain::binder::{BinderDocument, BinderNodeKind, BinderNodeMeta, BinderRole, BinderTreeState};
+use crate::domain::collections::CollectionsState;
 use crate::domain::escaleta::EscaletaState;
 use crate::domain::plot::PlotGridState;
 use crate::domain::project::{project_folder_name, ProjectMeta, FORMAT_VERSION, PROJECT_EXTENSION};
+use crate::domain::taxonomy::BinderTaxonomy;
 
-/// Contenido inicial de un proyecto nuevo: carpetas «Manuscrito» e «Investigación»,
-/// una escena vacía y una escaleta de tres actos.
+/// Contenido inicial de un proyecto nuevo: las carpetas del sistema
+/// (Manuscrito, Personajes, Mundo, Investigación, Plantillas, Papelera), un
+/// capítulo con una escena vacía, la taxonomía por defecto y una escaleta de
+/// tres actos.
 pub fn seed_contents(title: &str, now: DateTime<Utc>) -> ProjectContents {
-    let manuscript = BinderNodeMeta::new(BinderNodeKind::Folder, "Manuscrito", None, 0, now);
-    let research = BinderNodeMeta::new(BinderNodeKind::Folder, "Investigación", None, 1, now);
-    let first_scene = BinderNodeMeta::new(
-        BinderNodeKind::Document,
-        "Escena 1",
-        Some(manuscript.id.clone()),
-        0,
-        now,
-    );
-    let documents = vec![BinderDocument { node_id: first_scene.id.clone(), body: String::new() }];
+    let mut nodes: Vec<BinderNodeMeta> = BinderRole::ALL
+        .iter()
+        .zip(0u32..)
+        .map(|(role, order)| BinderNodeMeta::system_root(*role, order, now))
+        .collect();
+    let manuscript_id = nodes[0].id.clone();
+    let chapter =
+        BinderNodeMeta::new(BinderNodeKind::Chapter, "Capítulo 1", Some(manuscript_id), 0, now);
+    let scene =
+        BinderNodeMeta::new(BinderNodeKind::Scene, "Escena 1", Some(chapter.id.clone()), 0, now);
+    let documents = [&chapter, &scene]
+        .iter()
+        .map(|n| BinderDocument { node_id: n.id.clone(), body: String::new() })
+        .collect();
+    nodes.push(chapter);
+    nodes.push(scene);
 
     ProjectContents {
         meta: ProjectMeta::new(title, now),
-        tree: BinderTreeState {
-            format_version: FORMAT_VERSION,
-            nodes: vec![manuscript, research, first_scene],
-        },
+        tree: BinderTreeState { format_version: FORMAT_VERSION, nodes },
+        taxonomy: BinderTaxonomy::default_seed(),
+        collections: CollectionsState::empty(),
         documents,
         plot_grid: PlotGridState::empty(),
         escaleta: EscaletaState::three_act_template(),
@@ -128,7 +137,7 @@ mod tests {
             .tree
             .nodes
             .iter()
-            .find(|n| n.kind == BinderNodeKind::Document)
+            .find(|n| n.kind == BinderNodeKind::Scene)
             .unwrap()
             .id
             .clone()
@@ -144,6 +153,8 @@ mod tests {
         for rel in [
             "project.json",
             "binder/tree.json",
+            "binder/taxonomy.json",
+            "binder/collections.json",
             "plots/grid.json",
             "escaleta/escaleta.json",
             "snapshots",
@@ -178,7 +189,8 @@ mod tests {
         let mut index = SearchIndex::open(&index_path(&root)).unwrap();
         let first = refresh_index_if_stale(&FsProjectRepo, &mut index, &root).unwrap();
         let stats = first.expect("un índice nuevo debe construirse");
-        assert_eq!((stats.nodes, stats.documents, stats.acts), (3, 1, 3));
+        // 6 carpetas del sistema + capítulo + escena.
+        assert_eq!((stats.nodes, stats.documents, stats.acts), (8, 2, 3));
 
         // Sin cambios en disco: no se reconstruye.
         assert!(refresh_index_if_stale(&FsProjectRepo, &mut index, &root).unwrap().is_none());
@@ -194,7 +206,8 @@ mod tests {
         let (hit, words): (String, u32) = index
             .connection()
             .query_row(
-                "SELECT f.node_id, n.word_count FROM nodes_fts f JOIN nodes n ON n.id = f.node_id
+                "SELECT nodes_fts.node_id, n.word_count
+                 FROM nodes_fts JOIN nodes_index n ON n.id = nodes_fts.node_id
                  WHERE nodes_fts MATCH 'cancion'",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
@@ -212,7 +225,7 @@ mod tests {
 
         let mut index = SearchIndex::open(&index_path(&root)).unwrap();
         let stats = rebuild_index(&FsProjectRepo, &mut index, &root).unwrap();
-        assert_eq!(stats.nodes, 3);
+        assert_eq!(stats.nodes, 8);
     }
 
     #[test]
@@ -223,7 +236,7 @@ mod tests {
 
         let mut index = SearchIndex::open(&index_path(&root)).unwrap();
         let stats = rebuild_index(&FsProjectRepo, &mut index, &root).unwrap();
-        assert_eq!(stats.documents, 1);
+        assert_eq!(stats.documents, 2);
         assert_eq!(stats.warnings.len(), 1);
     }
 }

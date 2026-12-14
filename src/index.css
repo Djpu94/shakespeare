@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+/* Paleta oscura del escritorio: superficies pizarra, acento índigo. */
+@theme {
+  --color-surface-0: #14171d;
+  --color-surface-1: #1a1e26;
+  --color-surface-2: #222733;
+  --color-surface-3: #2b3140;
+  --color-line: #2f3544;
+  --color-ink: #d7dce5;
+  --color-ink-muted: #8b93a5;
+  --color-accent: #7c83f7;
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-surface-0);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+input,
+textarea {
+  user-select: text;
+}
+
+/* Scrollbars discretas en WebView2 / WebKit. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-surface-3);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}

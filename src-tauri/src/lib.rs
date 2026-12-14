@@ -16,11 +16,28 @@ use commands::state::AppState;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Selector nativo de carpetas y confirmaciones; sin acceso a fs desde JS.
+        .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             commands::project::create_project,
             commands::project::open_project,
             commands::project::rebuild_project_index,
+            commands::binder::get_binder,
+            commands::binder::create_binder_node,
+            commands::binder::rename_binder_node,
+            commands::binder::move_binder_node,
+            commands::binder::duplicate_binder_nodes,
+            commands::binder::trash_binder_nodes,
+            commands::binder::restore_binder_nodes,
+            commands::binder::delete_binder_nodes,
+            commands::binder::update_binder_metadata,
+            commands::binder::upsert_taxonomy_item,
+            commands::binder::delete_taxonomy_item,
+            commands::binder::upsert_collection,
+            commands::binder::delete_collection,
+            commands::binder::resolve_collection,
+            commands::binder::search_binder,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar skakespeare");

@@ -2,15 +2,17 @@
 //!
 //! ```text
 //! mi-novela.skakespeare/
-//! ├── project.json             ProjectMeta
-//! ├── .gitignore               ignora .cache/
+//! ├── project.json               ProjectMeta
+//! ├── .gitignore                 ignora .cache/
 //! ├── binder/
-//! │   ├── tree.json            BinderTreeState (lista plana)
-//! │   └── docs/<nodeId>.md     cuerpo Markdown + frontmatter informativo
-//! ├── plots/grid.json          PlotGridState
-//! ├── escaleta/escaleta.json   EscaletaState
-//! ├── snapshots/<id>.json|.md  SnapshotMeta + texto
-//! └── .cache/index.sqlite      índice derivado, desechable
+//! │   ├── tree.json              BinderTreeState (lista plana)
+//! │   ├── taxonomy.json          BinderTaxonomy (labels, estados, keywords)
+//! │   ├── collections.json       CollectionsState
+//! │   └── docs/<nodeId>.md       cuerpo Markdown + frontmatter informativo
+//! ├── plots/grid.json            PlotGridState
+//! ├── escaleta/escaleta.json     EscaletaState
+//! ├── snapshots/<id>.json|.md    SnapshotMeta + texto
+//! └── .cache/index.sqlite        índice derivado, desechable
 //! ```
 
 use std::collections::HashMap;
@@ -25,15 +27,19 @@ use serde::Serialize;
 use super::atomic_write::{write_atomic, TMP_SUFFIX};
 use crate::application::error::{AppError, AppResult};
 use crate::application::ports::{ProjectContents, ProjectStore};
-use crate::domain::binder::{BinderDocument, BinderNodeKind, BinderNodeMeta, BinderTreeState};
+use crate::domain::binder::{is_safe_id, BinderDocument, BinderNodeMeta, BinderTreeState};
+use crate::domain::collections::CollectionsState;
 use crate::domain::escaleta::EscaletaState;
 use crate::domain::plot::PlotGridState;
 use crate::domain::project::{ensure_format_version, ProjectMeta};
 use crate::domain::snapshot::SnapshotMeta;
+use crate::domain::taxonomy::BinderTaxonomy;
 
 pub const PROJECT_FILE: &str = "project.json";
 pub const BINDER_DIR: &str = "binder";
 pub const TREE_FILE: &str = "tree.json";
+pub const TAXONOMY_FILE: &str = "taxonomy.json";
+pub const COLLECTIONS_FILE: &str = "collections.json";
 pub const DOCS_DIR: &str = "docs";
 pub const PLOTS_DIR: &str = "plots";
 pub const PLOT_GRID_FILE: &str = "grid.json";
@@ -58,12 +64,30 @@ fn tree_path(root: &Path) -> PathBuf {
     root.join(BINDER_DIR).join(TREE_FILE)
 }
 
+fn taxonomy_path(root: &Path) -> PathBuf {
+    root.join(BINDER_DIR).join(TAXONOMY_FILE)
+}
+
+fn collections_path(root: &Path) -> PathBuf {
+    root.join(BINDER_DIR).join(COLLECTIONS_FILE)
+}
+
 fn plot_grid_path(root: &Path) -> PathBuf {
     root.join(PLOTS_DIR).join(PLOT_GRID_FILE)
 }
 
 fn escaleta_path(root: &Path) -> PathBuf {
     root.join(ESCALETA_DIR).join(ESCALETA_FILE)
+}
+
+/// Defensa en profundidad: aunque el árbol ya valida los ids, nunca se construye
+/// una ruta de documento con un id que pueda salir de `binder/docs/`.
+fn checked_document_path(root: &Path, node_id: &str) -> AppResult<PathBuf> {
+    if is_safe_id(node_id) {
+        Ok(document_path(root, node_id))
+    } else {
+        Err(AppError::Internal(format!("id de documento no válido: {node_id}")))
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -78,7 +102,7 @@ impl ProjectStore for FsProjectRepo {
             _ => AppError::io(root, err),
         })?;
 
-        let result = write_skeleton(root, contents);
+        let result = write_skeleton(self, root, contents);
         if result.is_err() {
             // La carpeta la acabamos de crear nosotros: no dejar un proyecto a medias.
             let _ = fs::remove_dir_all(root);
@@ -100,14 +124,14 @@ impl ProjectStore for FsProjectRepo {
         let meta = self.load_meta(root)?;
         let mut warnings = Vec::new();
 
-        let tree: BinderTreeState = read_json(&tree_path(root))?;
-        ensure_format_version(tree.format_version)?;
-        tree.validate()?;
+        let tree = self.load_tree(root)?;
+        let taxonomy = self.load_taxonomy(root)?;
+        let collections = self.load_collections(root)?;
 
         let documents = tree
             .nodes
             .iter()
-            .filter(|node| node.kind == BinderNodeKind::Document)
+            .filter(|node| node.kind.has_text())
             .map(|node| load_document(root, node, &mut warnings))
             .collect::<AppResult<Vec<_>>>()?;
 
@@ -119,7 +143,17 @@ impl ProjectStore for FsProjectRepo {
 
         let snapshots = load_snapshot_metas(root, &mut warnings)?;
 
-        Ok(ProjectContents { meta, tree, documents, plot_grid, escaleta, snapshots, warnings })
+        Ok(ProjectContents {
+            meta,
+            tree,
+            taxonomy,
+            collections,
+            documents,
+            plot_grid,
+            escaleta,
+            snapshots,
+            warnings,
+        })
     }
 
     fn fingerprint(&self, root: &Path) -> AppResult<String> {
@@ -129,9 +163,64 @@ impl ProjectStore for FsProjectRepo {
         walk(root, &mut acc)?;
         Ok(format!("{}:{}:{}", acc.files, acc.bytes, acc.latest_mtime_nanos))
     }
+
+    fn load_tree(&self, root: &Path) -> AppResult<BinderTreeState> {
+        let tree: BinderTreeState = read_json(&tree_path(root))?;
+        ensure_format_version(tree.format_version)?;
+        tree.validate()?;
+        Ok(tree)
+    }
+
+    fn save_tree(&self, root: &Path, tree: &BinderTreeState) -> AppResult<()> {
+        tree.validate()?;
+        write_json(&tree_path(root), tree)
+    }
+
+    fn load_taxonomy(&self, root: &Path) -> AppResult<BinderTaxonomy> {
+        let taxonomy = read_json_or(&taxonomy_path(root), BinderTaxonomy::empty)?;
+        ensure_format_version(taxonomy.format_version)?;
+        Ok(taxonomy)
+    }
+
+    fn save_taxonomy(&self, root: &Path, taxonomy: &BinderTaxonomy) -> AppResult<()> {
+        write_json(&taxonomy_path(root), taxonomy)
+    }
+
+    fn load_collections(&self, root: &Path) -> AppResult<CollectionsState> {
+        let collections = read_json_or(&collections_path(root), CollectionsState::empty)?;
+        ensure_format_version(collections.format_version)?;
+        Ok(collections)
+    }
+
+    fn save_collections(&self, root: &Path, collections: &CollectionsState) -> AppResult<()> {
+        write_json(&collections_path(root), collections)
+    }
+
+    fn read_document(&self, root: &Path, node_id: &str) -> AppResult<String> {
+        let path = checked_document_path(root, node_id)?;
+        match fs::read(&path) {
+            Ok(bytes) => Ok(strip_frontmatter(&String::from_utf8_lossy(&bytes)).to_string()),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(String::new()),
+            Err(err) => Err(AppError::io(&path, err)),
+        }
+    }
+
+    fn write_document(&self, root: &Path, node: &BinderNodeMeta, body: &str) -> AppResult<()> {
+        let path = checked_document_path(root, &node.id)?;
+        write_text(&path, &render_document(node, body))
+    }
+
+    fn delete_document(&self, root: &Path, node_id: &str) -> AppResult<()> {
+        let path = checked_document_path(root, node_id)?;
+        match fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+            Err(err) => Err(AppError::io(&path, err)),
+        }
+    }
 }
 
-fn write_skeleton(root: &Path, contents: &ProjectContents) -> AppResult<()> {
+fn write_skeleton(repo: &FsProjectRepo, root: &Path, contents: &ProjectContents) -> AppResult<()> {
     for dir in [
         root.join(BINDER_DIR).join(DOCS_DIR),
         root.join(PLOTS_DIR),
@@ -144,19 +233,21 @@ fn write_skeleton(root: &Path, contents: &ProjectContents) -> AppResult<()> {
 
     write_text(&root.join(".gitignore"), &format!("{CACHE_DIR}/\n"))?;
     write_json(&root.join(PROJECT_FILE), &contents.meta)?;
-    write_json(&tree_path(root), &contents.tree)?;
     write_json(&plot_grid_path(root), &contents.plot_grid)?;
     write_json(&escaleta_path(root), &contents.escaleta)?;
+    repo.save_taxonomy(root, &contents.taxonomy)?;
+    repo.save_collections(root, &contents.collections)?;
 
+    // Documentos antes que el árbol: tree.json nunca apunta a un .md inexistente.
     let nodes: HashMap<&str, &BinderNodeMeta> =
         contents.tree.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
     for doc in &contents.documents {
         let node = nodes.get(doc.node_id.as_str()).ok_or_else(|| {
             AppError::Internal(format!("documento sin nodo en el árbol: {}", doc.node_id))
         })?;
-        write_text(&document_path(root, &doc.node_id), &render_document(node, &doc.body))?;
+        repo.write_document(root, node, &doc.body)?;
     }
-    Ok(())
+    repo.save_tree(root, &contents.tree)
 }
 
 fn load_document(
@@ -208,7 +299,11 @@ fn load_snapshot_metas(root: &Path, warnings: &mut Vec<String>) -> AppResult<Vec
 pub fn render_document(node: &BinderNodeMeta, body: &str) -> String {
     // Un string JSON es un escalar YAML válido: escapa `:` y comillas del título.
     let title = serde_json::to_string(&node.title).unwrap_or_else(|_| "\"\"".into());
-    format!("---\nid: {}\ntitle: {title}\n---\n\n{body}", node.id)
+    format!(
+        "---\nid: {}\nkind: {}\ntitle: {title}\n---\n\n{body}",
+        node.id,
+        node.kind.as_str()
+    )
 }
 
 /// Devuelve el cuerpo sin el bloque `---` inicial. Si el bloque no se cierra,
@@ -305,6 +400,7 @@ fn walk(dir: &Path, acc: &mut Fingerprint) -> AppResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::binder::BinderNodeKind;
 
     #[test]
     fn strips_frontmatter_in_lf_and_crlf() {
@@ -321,7 +417,7 @@ mod tests {
     #[test]
     fn rendered_document_round_trips() {
         let node = BinderNodeMeta::new(
-            BinderNodeKind::Document,
+            BinderNodeKind::Scene,
             "Capítulo: \"uno\"",
             None,
             0,
@@ -329,6 +425,15 @@ mod tests {
         );
         let rendered = render_document(&node, "Texto del capítulo.\n");
         assert!(rendered.contains(r#"title: "Capítulo: \"uno\"""#));
+        assert!(rendered.contains("kind: scene"));
         assert_eq!(strip_frontmatter(&rendered), "Texto del capítulo.\n");
+    }
+
+    #[test]
+    fn document_paths_reject_unsafe_ids() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(FsProjectRepo.read_document(dir.path(), "../../secreto").is_err());
+        assert!(FsProjectRepo.delete_document(dir.path(), "..\\x").is_err());
+        assert_eq!(FsProjectRepo.read_document(dir.path(), "no-existe").unwrap(), "");
     }
 }
