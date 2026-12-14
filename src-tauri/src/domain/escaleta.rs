@@ -49,7 +49,10 @@ pub struct EscaletaState {
 
 impl EscaletaState {
     pub fn empty() -> Self {
-        Self { format_version: FORMAT_VERSION, acts: Vec::new() }
+        Self {
+            format_version: FORMAT_VERSION,
+            acts: Vec::new(),
+        }
     }
 
     /// Plantilla inicial de tres actos vacíos.
@@ -64,6 +67,9 @@ impl EscaletaState {
                 sequences: Vec::new(),
             })
             .collect();
-        Self { format_version: FORMAT_VERSION, acts }
+        Self {
+            format_version: FORMAT_VERSION,
+            acts,
+        }
     }
 }

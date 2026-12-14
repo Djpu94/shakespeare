@@ -11,4 +11,22 @@ pub enum DomainError {
 
     #[error("el árbol del binder es inconsistente: {0}")]
     InvalidBinderTree(String),
+
+    #[error("no existe el elemento del binder {0}")]
+    NodeNotFound(String),
+
+    #[error("movimiento no permitido: {0}")]
+    InvalidMove(String),
+
+    #[error("«{0}» es una carpeta del sistema y no se puede mover, duplicar ni eliminar")]
+    ProtectedNode(String),
+
+    #[error("«{0}» no está en la papelera; envíalo primero a la papelera")]
+    NotInTrash(String),
+
+    #[error("no existe {0}")]
+    ItemNotFound(String),
+
+    #[error("nombre no válido: {0}")]
+    InvalidName(String),
 }

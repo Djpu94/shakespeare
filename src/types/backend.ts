@@ -1,8 +1,9 @@
 // Contratos IPC con el backend Rust (src-tauri). Mantener sincronizado con:
-// - domain/*.rs            (modelos persistidos en disco)
-// - application/error.rs   (AppError -> AppErrorPayload)
-// - application/ports.rs   (IndexStats)
-// - commands/project.rs    (ProjectSummary y firmas de comandos)
+// - domain/*.rs                    (modelos persistidos en disco)
+// - application/error.rs           (AppError -> AppErrorPayload)
+// - application/ports.rs           (IndexStats, SearchHit)
+// - application/binder_service.rs  (BinderSnapshot, BinderMutation)
+// - commands/*.rs                  (firmas de comandos -> BackendCommands)
 // Las fechas viajan como strings RFC 3339 (UTC).
 
 export type IsoDateTime = string;
@@ -15,18 +16,29 @@ export interface ProjectMeta {
   updatedAt: IsoDateTime;
 }
 
-export type BinderNodeKind = "folder" | "document";
+// ---------------------------------------------------------------- Binder
+
+/** Todos salvo `folder` tienen un `.md` propio. */
+export type BinderNodeKind = "folder" | "chapter" | "scene" | "character" | "location" | "note";
+
+/** Carpetas raíz del sistema: no se mueven, duplican ni eliminan. */
+export type BinderRole = "manuscript" | "characters" | "world" | "research" | "templates" | "trash";
 
 export interface BinderNodeMeta {
   id: string;
   parentId: string | null;
   kind: BinderNodeKind;
+  role: BinderRole | null;
   title: string;
+  /** Posición entre hermanos (0 = primero). */
   order: number;
   synopsis: string;
-  status: string | null;
-  label: string | null;
+  labelId: string | null;
+  statusId: string | null;
+  keywordIds: string[];
   includeInCompile: boolean;
+  /** Padre original mientras el nodo está en la papelera. */
+  trashedFrom: string | null;
   createdAt: IsoDateTime;
   updatedAt: IsoDateTime;
 }
@@ -35,6 +47,111 @@ export interface BinderTreeState {
   formatVersion: number;
   nodes: BinderNodeMeta[];
 }
+
+export interface TaxonomyItem {
+  id: string;
+  name: string;
+  /** `#rrggbb` */
+  color: string | null;
+}
+
+export type TaxonomyKind = "label" | "status" | "keyword";
+
+export interface TaxonomyItemInput {
+  /** Ausente = crear. */
+  id?: string;
+  name: string;
+  color?: string | null;
+}
+
+export interface BinderTaxonomy {
+  formatVersion: number;
+  labels: TaxonomyItem[];
+  statuses: TaxonomyItem[];
+  keywords: TaxonomyItem[];
+}
+
+export type MatchMode = "all" | "any";
+
+export type SmartRule =
+  | { field: "kind"; value: BinderNodeKind }
+  | { field: "label"; value: string | null }
+  | { field: "status"; value: string | null }
+  | { field: "keyword"; value: string }
+  | { field: "titleContains"; value: string }
+  | { field: "textMatches"; value: string }
+  | { field: "descendantOf"; value: string }
+  | { field: "includeInCompile"; value: boolean };
+
+export interface SmartCondition {
+  negate: boolean;
+  rule: SmartRule;
+}
+
+export type CollectionDefinition =
+  | { type: "manual"; nodeIds: string[] }
+  | { type: "smart"; matchMode: MatchMode; conditions: SmartCondition[] };
+
+export interface BinderCollection {
+  id: string;
+  name: string;
+  color: string | null;
+  definition: CollectionDefinition;
+}
+
+export interface CollectionInput {
+  /** Ausente = crear. */
+  id?: string;
+  name: string;
+  color?: string | null;
+  definition: CollectionDefinition;
+}
+
+export interface CollectionsState {
+  formatVersion: number;
+  collections: BinderCollection[];
+}
+
+export interface BinderSnapshot {
+  tree: BinderTreeState;
+  taxonomy: BinderTaxonomy;
+  collections: CollectionsState;
+  /** Palabras del texto propio de cada nodo (no incluye descendientes). */
+  wordCounts: Record<string, number>;
+}
+
+export interface BinderMutation {
+  binder: BinderSnapshot;
+  /** Nodos creados, movidos, duplicados... (para seleccionarlos). */
+  affectedIds: string[];
+}
+
+/**
+ * Campos ausentes no se tocan; `labelId: null` / `statusId: null` los vacían.
+ */
+export interface MetadataPatch {
+  labelId?: string | null;
+  statusId?: string | null;
+  addKeywordIds?: string[];
+  removeKeywordIds?: string[];
+  includeInCompile?: boolean;
+  synopsis?: string;
+}
+
+/** Marcadores de resaltado dentro de `SearchHit.snippet`. */
+export const SNIPPET_START = "";
+export const SNIPPET_END = "";
+
+export interface SearchHit {
+  nodeId: string;
+  title: string;
+  snippet: string;
+  inTrash: boolean;
+  /** BM25: más negativo = más relevante. */
+  rank: number;
+}
+
+// ---------------------------------------------------------- Otros modelos
 
 export interface PlotLine {
   id: string;
@@ -110,10 +227,18 @@ export interface ProjectSummary {
   indexStats: IndexStats | null;
 }
 
+// ---------------------------------------------------------------- Errores
+
 export type AppErrorKind =
   | "invalidProjectName"
   | "unsupportedFormatVersion"
   | "invalidBinderTree"
+  | "nodeNotFound"
+  | "invalidMove"
+  | "protectedNode"
+  | "notInTrash"
+  | "itemNotFound"
+  | "invalidName"
   | "io"
   | "json"
   | "index"
@@ -138,9 +263,40 @@ export function isAppError(value: unknown): value is AppErrorPayload {
   );
 }
 
+// ---------------------------------------------------------------- Comandos
+
+type NoArgs = Record<string, never>;
+
 /** Firmas de los comandos: nombre -> [argumentos, resultado]. */
 export interface BackendCommands {
   create_project: [{ parentDir: string; title: string }, ProjectSummary];
   open_project: [{ path: string }, ProjectSummary];
-  rebuild_project_index: [Record<string, never>, IndexStats];
+  rebuild_project_index: [NoArgs, IndexStats];
+
+  get_binder: [NoArgs, BinderSnapshot];
+  create_binder_node: [
+    { parentId: string | null; kind: BinderNodeKind; title: string; position: number | null },
+    BinderMutation,
+  ];
+  rename_binder_node: [{ nodeId: string; title: string }, BinderMutation];
+  /** `position`: índice entre los hijos actuales del destino, antes de mover. */
+  move_binder_node: [
+    { nodeIds: string[]; targetParentId: string | null; position: number },
+    BinderMutation,
+  ];
+  duplicate_binder_nodes: [{ nodeIds: string[] }, BinderMutation];
+  trash_binder_nodes: [{ nodeIds: string[] }, BinderMutation];
+  restore_binder_nodes: [{ nodeIds: string[] }, BinderMutation];
+  delete_binder_nodes: [{ nodeIds: string[] }, BinderMutation];
+  update_binder_metadata: [{ nodeIds: string[]; patch: MetadataPatch }, BinderMutation];
+  upsert_taxonomy_item: [{ kind: TaxonomyKind; item: TaxonomyItemInput }, BinderMutation];
+  delete_taxonomy_item: [{ kind: TaxonomyKind; itemId: string }, BinderMutation];
+  upsert_collection: [{ collection: CollectionInput }, BinderMutation];
+  delete_collection: [{ collectionId: string }, BinderMutation];
+  resolve_collection: [{ collectionId: string }, string[]];
+  search_binder: [{ query: string; limit: number | null }, SearchHit[]];
 }
+
+export type CommandName = keyof BackendCommands;
+export type CommandArgs<C extends CommandName> = BackendCommands[C][0];
+export type CommandResult<C extends CommandName> = BackendCommands[C][1];
