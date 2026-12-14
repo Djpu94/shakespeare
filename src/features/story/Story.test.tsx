@@ -3,9 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type {
+  BeatItem,
   BinderNodeMeta,
   CharacterSheet,
+  EscaletaKind,
   EscaletaState,
+  EscaletaTemplate,
+  EscaletaUpdate,
   PlotCell,
   PlotLine,
   PlotLineInput,
@@ -18,6 +22,7 @@ import { BinderStoreContext, createBinderStore } from "../binder/binderStore";
 import { mutation, node, root, sampleNodes, snapshot } from "../binder/testing/fixtures";
 import { ViewSwitcher } from "../shell/ViewSwitcher";
 import { StoryWorkspace } from "./components/StoryWorkspace";
+import { applyEscaletaUpdate } from "./escaletaModel";
 import { applyCellEdit, emptyCell } from "./plotGridModel";
 import { emptySnowflakeScene } from "./storyModel";
 import { createStoryStore, StoryStoreContext, type StoryApi } from "./storyStore";
@@ -32,7 +37,76 @@ const SNOWFLAKE: SnowflakeState = {
   outline: { sequenceIds: [], plotLineId: null },
 };
 
-const ESCALETA: EscaletaState = { formatVersion: 1, acts: [] };
+const ESCALETA: EscaletaState = { formatVersion: 1, template: "custom", acts: [] };
+
+function beat(id: string, title: string, extra: Partial<BeatItem> = {}): BeatItem {
+  return {
+    id,
+    title,
+    description: "",
+    order: 0,
+    linkedNodeIds: [],
+    tag: "",
+    goal: "",
+    conflict: "",
+    outcome: "",
+    povCharacterId: null,
+    locationId: null,
+    storyTime: "",
+    estimatedWords: null,
+    ...extra,
+  };
+}
+
+/** Lo que devolvería el backend al aplicar una plantilla (reducida). */
+function templateEscaleta(template: EscaletaTemplate): EscaletaState {
+  return {
+    formatVersion: 1,
+    template,
+    acts: [
+      {
+        id: "a1",
+        title: "Planteamiento",
+        description: "",
+        order: 0,
+        targetSharePercent: 25,
+        sequences: [
+          {
+            id: "s1",
+            title: "El mundo ordinario",
+            description: "",
+            order: 0,
+            beats: [
+              beat("b1", "Imagen inicial", { tag: "Opening Image", estimatedWords: 2000 }),
+              beat("b2", "Catalizador", { tag: "Catalyst", estimatedWords: 3000 }),
+            ],
+          },
+        ],
+      },
+      {
+        id: "a2",
+        title: "Confrontación",
+        description: "",
+        order: 1,
+        targetSharePercent: null,
+        sequences: [
+          {
+            id: "s2",
+            title: "El nuevo mundo",
+            description: "",
+            order: 0,
+            beats: [beat("b3", "Punto medio", { tag: "Midpoint" })],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+const mapBeats = (state: EscaletaState, f: (b: BeatItem) => BeatItem): EscaletaState => ({
+  ...state,
+  acts: state.acts.map((a) => ({ ...a, sequences: a.sequences.map((s) => ({ ...s, beats: s.beats.map(f) })) })),
+});
 
 /** Backend falso: binder y biblia comparten nodos, como en disco. */
 function fakeBackend() {
@@ -82,7 +156,10 @@ function fakeBackend() {
       const id = input.id ?? `t${story.plotLines.length + 1}`;
       const order = story.plotLines.findIndex((l) => l.id === id);
       const line: PlotLine = { ...input, id, order: order === -1 ? story.plotLines.length : order };
-      story = { ...story, plotLines: [...story.plotLines.filter((l) => l.id !== id), line].sort((a, b) => a.order - b.order) };
+      story = {
+        ...story,
+        plotLines: [...story.plotLines.filter((l) => l.id !== id), line].sort((a, b) => a.order - b.order),
+      };
       return { story: copy(), lineId: id };
     }),
     deletePlotLine: vi.fn(),
@@ -106,18 +183,89 @@ function fakeBackend() {
         if (scene.nodeId) return scene;
         const id = `gen${++created}`;
         ids.push(id);
-        nodes = [...nodes, node(id, parentId ?? "manuscript", 99, "scene", { title: scene.title, synopsis: scene.summary })];
+        nodes = [
+          ...nodes,
+          node(id, parentId ?? "manuscript", 99, "scene", { title: scene.title, synopsis: scene.summary }),
+        ];
         return { ...scene, nodeId: id, syncedSummary: scene.summary };
       });
       story = { ...story, snowflake: { ...story.snowflake, scenes } };
       return { story: copy(), binder: binderSnapshot(), createdIds: ids };
     }),
     generateOutline: vi.fn(async () => ({ story: copy(), beats: 5, plotLineId: "t1" })),
-    saveEscaleta: vi.fn(async (escaleta: EscaletaState) => {
-      story = { ...story, escaleta };
+    applyEscaletaTemplate: vi.fn(async (template: EscaletaTemplate) => {
+      story = { ...story, escaleta: templateEscaleta(template) };
       return copy();
     }),
-
+    createEscaletaItem: vi.fn(
+      async (kind: EscaletaKind, parentId: string | null, _position: number | null, title: string) => {
+        const id = `${kind}${++created}`;
+        const escaleta = story.escaleta;
+        story = {
+          ...story,
+          escaleta:
+            kind === "beat"
+              ? {
+                  ...escaleta,
+                  acts: escaleta.acts.map((a) => ({
+                    ...a,
+                    sequences: a.sequences.map((s) =>
+                      s.id === parentId ? { ...s, beats: [...s.beats, beat(id, title)] } : s,
+                    ),
+                  })),
+                }
+              : escaleta,
+        };
+        return { story: copy(), id };
+      },
+    ),
+    updateEscaletaItem: vi.fn(async (update: EscaletaUpdate) => {
+      story = { ...story, escaleta: applyEscaletaUpdate(story.escaleta, update) };
+      return copy();
+    }),
+    deleteEscaletaItem: vi.fn(async () => copy()),
+    moveEscaletaItem: vi.fn(async () => copy()),
+    linkBeatScene: vi.fn(async (beatId: string, nodeId: string, linked: boolean) => {
+      story = {
+        ...story,
+        escaleta: mapBeats(story.escaleta, (b) =>
+          b.id !== beatId
+            ? b
+            : {
+                ...b,
+                linkedNodeIds: linked ? [...b.linkedNodeIds, nodeId] : b.linkedNodeIds.filter((x) => x !== nodeId),
+              },
+        ),
+      };
+      return copy();
+    }),
+    createSceneFromBeat: vi.fn(async (beatId: string) => {
+      const id = `escena${++created}`;
+      let title = "";
+      story = {
+        ...story,
+        escaleta: mapBeats(story.escaleta, (b) => {
+          if (b.id !== beatId) return b;
+          title = b.title;
+          return { ...b, linkedNodeIds: [...b.linkedNodeIds, id] };
+        }),
+      };
+      nodes = [...nodes, node(id, "cap2", 99, "scene", { title })];
+      return { story: copy(), binder: binderSnapshot(), nodeId: id };
+    }),
+    cleanEscaletaOrphans: vi.fn(async () => {
+      const alive = new Set(nodes.filter((n) => n.parentId !== "trash").map((n) => n.id));
+      let removed = 0;
+      story = {
+        ...story,
+        escaleta: mapBeats(story.escaleta, (b) => {
+          const kept = b.linkedNodeIds.filter((id) => alive.has(id));
+          removed += b.linkedNodeIds.length - kept.length;
+          return { ...b, linkedNodeIds: kept };
+        }),
+      };
+      return { story: copy(), removed };
+    }),
   } satisfies StoryApi;
 
   return { binderApi, storyApi, seed: (patch: Partial<StoryBible>) => (story = { ...story, ...patch }) };
@@ -153,7 +301,15 @@ describe("storyStore", () => {
     backend.storyApi.saveCharacter.mockImplementationOnce(
       (sheet: CharacterSheet) =>
         new Promise((resolve) => {
-          release = () => resolve({ characters: [sheet], world: [], plotLines: [], plotCells: [], snowflake: SNOWFLAKE, escaleta: ESCALETA });
+          release = () =>
+            resolve({
+              characters: [sheet],
+              world: [],
+              plotLines: [],
+              plotCells: [],
+              snowflake: SNOWFLAKE,
+              escaleta: ESCALETA,
+            });
         }),
     );
     const store = createStoryStore(backend.storyApi, { delayMs: 10 });
@@ -263,7 +419,9 @@ describe("vistas de la historia", () => {
     // Escenas en orden de lectura: cap1, e1, e2, cap2, e3.
     await user.click(within(plot).getByRole("button", { name: "Capítulo uno" }));
     await user.click(within(plot).getByRole("button", { name: "Regreso" }));
-    expect(storyApi.upsertPlotCell).toHaveBeenLastCalledWith(expect.objectContaining({ lineId: "t1", nodeId: "e3", role: "mention" }));
+    expect(storyApi.upsertPlotCell).toHaveBeenLastCalledWith(
+      expect.objectContaining({ lineId: "t1", nodeId: "e3", role: "mention" }),
+    );
     expect(
       await within(plot).findByText("«Trama 1»: 3 escenas sin aparecer entre «Capítulo uno» y «Regreso» (máximo 1)."),
     ).toBeInTheDocument();
@@ -348,9 +506,13 @@ describe("vistas de la historia", () => {
 
     // Intensidad con un número; Espacio marca la trama en una celda vacía.
     await user.keyboard("4");
-    expect(storyApi.upsertPlotCell).toHaveBeenLastCalledWith(expect.objectContaining({ nodeId: "e1", role: "setup", intensity: 4 }));
+    expect(storyApi.upsertPlotCell).toHaveBeenLastCalledWith(
+      expect.objectContaining({ nodeId: "e1", role: "setup", intensity: 4 }),
+    );
     await user.keyboard("{ArrowDown}{ }");
-    expect(storyApi.upsertPlotCell).toHaveBeenLastCalledWith(expect.objectContaining({ nodeId: "e2", role: "mention" }));
+    expect(storyApi.upsertPlotCell).toHaveBeenLastCalledWith(
+      expect.objectContaining({ nodeId: "e2", role: "mention" }),
+    );
     await waitFor(() => expect(within(grid).getAllByText("Escena sin avance de trama")).toHaveLength(1));
 
     // Intro abre el editor rápido: papel, resumen, intensidad y personajes.
@@ -400,7 +562,9 @@ describe("vistas de la historia", () => {
     const { open, user, storyApi, binder } = await setup({ plotLines: [line] });
     await open("Plot Grid");
     const grid = screen.getByRole("grid", { name: "Plot Grid" });
-    within(grid).getByRole("gridcell", { name: /en «Huida»/ }).focus();
+    within(grid)
+      .getByRole("gridcell", { name: /en «Huida»/ })
+      .focus();
     await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
     expect(storyApi.reorderPlotRows).toHaveBeenCalledWith(["cap1", "e2", "e1", "cap2", "e3"]);
     await waitFor(() => expect(binder.getState().index.childrenOf.cap1).toEqual(["e2", "e1"]));
@@ -412,30 +576,97 @@ describe("vistas de la historia", () => {
     expect(within(grid).getByRole("button", { name: "Subir «Huida»" })).toBeDisabled();
   });
 
-  it("Escaleta: aplicar plantilla, editar un beat y enlazar escenas", async () => {
+  it("Escaleta: aplicar plantilla, editar Goal/Conflict/Outcome y vincular escenas", async () => {
     const { open, user, storyApi } = await setup();
     await open("Escaleta");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Plantilla" }), "saveTheCat");
-    await open("Aplicar plantilla");
-    await waitFor(() => expect(storyApi.saveEscaleta).toHaveBeenCalled());
-    const saved = storyApi.saveEscaleta.mock.lastCall![0];
-    expect(saved.acts).toHaveLength(3);
-    expect(saved.acts.flatMap((a) => a.sequences.flatMap((s) => s.beats))).toHaveLength(15);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Plantilla" }), "save_the_cat");
+    await open("Aplicar");
+    expect(storyApi.applyEscaletaTemplate).toHaveBeenCalledWith("save_the_cat");
+    const act1 = await screen.findByRole("region", { name: "Acto I" });
+    // 25 % fijado + el resto (75 %) para el acto sin fijar.
+    expect(within(act1).getByText(/0\s?% – 25\s?% de la novela/)).toBeInTheDocument();
+    expect(act1).toHaveTextContent(/Estimadas\s*5\.?000/);
 
     const catalyst = screen.getByRole("article", { name: "Catalizador" });
     await user.type(within(catalyst).getByLabelText("Objetivo"), "Salir del puerto");
+    await user.type(within(catalyst).getByLabelText("Conflicto"), "La tormenta");
     await user.selectOptions(within(catalyst).getByRole("combobox", { name: "Punto de vista" }), "aria");
-    await user.selectOptions(within(catalyst).getByRole("combobox", { name: "Vincular escena" }), "e2");
-    await waitFor(() => {
-      const beat = storyApi.saveEscaleta.mock.lastCall![0].acts[0]!.sequences[0]!.beats[3]!;
-      expect(beat).toMatchObject({
-        tag: "Catalyst",
-        goal: "Salir del puerto",
-        povCharacterId: "aria",
-        linkedNodeIds: ["e2"],
-      });
+    await user.selectOptions(within(catalyst).getByRole("combobox", { name: "Ubicación" }), "puerto");
+    await waitFor(() =>
+      expect(storyApi.updateEscaletaItem).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          kind: "beat",
+          id: "b2",
+          goal: "Salir del puerto",
+          conflict: "La tormenta",
+          povCharacterId: "aria",
+          locationId: "puerto",
+        }),
+      ),
+    );
+
+    await user.selectOptions(within(catalyst).getByRole("combobox", { name: /Vincular escena/ }), "e2");
+    expect(storyApi.linkBeatScene).toHaveBeenCalledWith("b2", "e2", true);
+    expect(await within(catalyst).findByRole("button", { name: "Desvincular Huida" })).toBeInTheDocument();
+    // Lo tecleado no se pierde al recargar la estructura.
+    expect(within(catalyst).getByLabelText("Objetivo")).toHaveValue("Salir del puerto");
+  });
+
+  it("Escaleta: crea una escena desde un beat y salta a su fila del Plot Grid", async () => {
+    const line: PlotLine = {
+      id: "t1",
+      title: "Viaje",
+      color: "#22b8d6",
+      order: 0,
+      category: "main",
+      description: "",
+      targetResolution: "",
+      resolutionNodeId: null,
+      maxGapScenes: null,
+    };
+    const { open, user, storyApi, binder, story } = await setup({
+      escaleta: templateEscaleta("three_act"),
+      plotLines: [line],
     });
-    expect(within(catalyst).getByRole("button", { name: "Desvincular Huida" })).toBeInTheDocument();
+    await open("Escaleta");
+    const opening = screen.getByRole("article", { name: "Imagen inicial" });
+    await user.click(within(opening).getByRole("button", { name: /Crear escena desde el beat/ }));
+    expect(storyApi.createSceneFromBeat).toHaveBeenCalledWith("b1", null);
+    await waitFor(() => expect(binder.getState().index.nodes.escena1?.title).toBe("Imagen inicial"));
+
+    await user.click(await within(opening).findByRole("button", { name: "Ver Imagen inicial en el Plot Grid" }));
+    expect(story.getState().section).toBe("plotgrid");
+    const grid = screen.getByRole("grid", { name: "Plot Grid" });
+    const row = within(grid).getByRole("rowheader", { name: /Imagen inicial/ });
+    expect(row.closest("tr")).toHaveAttribute("data-flash", "true");
+    await waitFor(() => expect(row).toHaveFocus());
+
+    // Y de vuelta: la etiqueta del beat en la fila abre la escaleta con el beat resaltado.
+    await user.click(within(row).getByRole("button", { name: "Ver el beat «Opening Image» en la escaleta" }));
+    expect(story.getState().section).toBe("escaleta");
+    expect(screen.getByRole("article", { name: "Imagen inicial" })).toHaveAttribute("data-highlighted", "true");
+  });
+
+  it("Escaleta: marca las escenas borradas o en la papelera y permite limpiarlas", async () => {
+    const escaleta = mapBeats(templateEscaleta("three_act"), (b) =>
+      b.id === "b1" ? { ...b, linkedNodeIds: ["e1", "fantasma", "old"] } : b,
+    );
+    const { open, user, storyApi } = await setup({ escaleta });
+    await open("Escaleta");
+    const opening = screen.getByRole("article", { name: "Imagen inicial" });
+    const chips = within(opening).getByRole("list", { name: "Escenas de Imagen inicial" });
+    expect(within(chips).getByText("Escena eliminada")).toBeInTheDocument();
+    expect(within(chips).getByText("En la papelera")).toBeInTheDocument();
+    expect(within(chips).getByRole("button", { name: "Desvincular Canción del faro" })).toBeInTheDocument();
+
+    const warning = screen.getByRole("status", { name: "Referencias huérfanas" });
+    expect(warning).toHaveTextContent("2 referencias apuntan");
+    await user.click(within(warning).getByRole("button", { name: /Limpiar huérfanas/ }));
+    expect(storyApi.cleanEscaletaOrphans).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.queryByRole("status", { name: "Referencias huérfanas" })).not.toBeInTheDocument(),
+    );
+    expect(within(opening).getAllByRole("listitem")).toHaveLength(1);
   });
 
   it("el selector de vistas marca la sección activa", async () => {

@@ -1,101 +1,27 @@
-import type { ActItem, BeatItem, EscaletaState, SequenceItem } from "../../types/backend";
-import { localId } from "./storyModel";
+import type {
+  ActItem,
+  BeatItem,
+  EscaletaKind,
+  EscaletaState,
+  EscaletaTemplate,
+  EscaletaUpdate,
+  SequenceItem,
+} from "../../types/backend";
+import { isInTrash, type BinderIndex } from "../binder/binderModel";
 
-export type EscaletaTemplate = "threeActs" | "saveTheCat";
-
-export const ESCALETA_TEMPLATES: { value: EscaletaTemplate; label: string }[] = [
-  { value: "threeActs", label: "Tres actos" },
-  { value: "saveTheCat", label: "Save the Cat (15 beats)" },
+export const ESCALETA_TEMPLATES: { value: EscaletaTemplate; label: string; hint: string }[] = [
+  { value: "three_act", label: "Tres actos", hint: "9 beats: gancho, puntos de giro, clímax" },
+  { value: "save_the_cat", label: "Save the Cat", hint: "15 beats de Blake Snyder" },
+  { value: "heros_journey", label: "Viaje del héroe", hint: "12 etapas de Vogler" },
+  { value: "custom", label: "Personalizada", hint: "Un acto vacío para empezar de cero" },
 ];
 
-type BeatSeed = [tag: string, title: string, description: string];
+export const templateLabel = (template: EscaletaTemplate) =>
+  ESCALETA_TEMPLATES.find((t) => t.value === template)?.label ?? template;
 
-const beat = ([tag, title, description]: BeatSeed): BeatItem => ({
-  id: localId(),
-  title,
-  description,
-  order: 0,
-  linkedNodeIds: [],
-  tag,
-  goal: "",
-  conflict: "",
-  outcome: "",
-  povCharacterId: null,
-});
-
-const sequence = (title: string, description: string, beats: BeatSeed[]): SequenceItem => ({
-  id: localId(),
-  title,
-  description,
-  order: 0,
-  beats: beats.map(beat),
-});
-
-const act = (title: string, description: string, sequences: SequenceItem[]): ActItem => ({
-  id: localId(),
-  title,
-  description,
-  order: 0,
-  sequences,
-});
-
-/** Estructura inicial de una plantilla (ids nuevos en cada llamada). */
-export function escaletaTemplate(template: EscaletaTemplate): ActItem[] {
-  if (template === "threeActs") {
-    return [
-      act("Planteamiento", "Presenta el mundo, al protagonista y el conflicto.", []),
-      act("Confrontación", "El protagonista persigue su objetivo y todo se complica.", []),
-      act("Resolución", "El clímax y sus consecuencias.", []),
-    ];
-  }
-  return [
-    act("Planteamiento", "", [
-      sequence("El mundo ordinario", "La vida del protagonista antes de que todo cambie.", [
-        ["Opening Image", "Imagen inicial", "Una instantánea del protagonista y su mundo antes del viaje."],
-        ["Theme Stated", "Tema expuesto", "Alguien plantea la pregunta o lección que la historia responderá."],
-        ["Set-Up", "Planteamiento", "Lo que le falta al protagonista y lo que está en juego."],
-        ["Catalyst", "Catalizador", "El suceso que rompe la rutina."],
-        ["Debate", "Debate", "Dudas: ¿debe aceptar el reto?"],
-      ]),
-    ]),
-    act("Confrontación", "", [
-      sequence("El nuevo mundo", "El protagonista entra en un territorio desconocido.", [
-        ["Break into Two", "Paso al segundo acto", "Decide actuar y deja atrás su mundo."],
-        ["B Story", "Historia B", "Una relación que encarna el tema."],
-        ["Fun and Games", "Diversión y juegos", "La promesa de la premisa: el nuevo mundo en acción."],
-        ["Midpoint", "Punto medio", "Victoria o derrota aparente; suben las apuestas."],
-      ]),
-      sequence("Las fuerzas se cierran", "Todo se vuelve en contra del protagonista.", [
-        ["Bad Guys Close In", "Los malos acechan", "Presión externa y dudas internas."],
-        ["All Is Lost", "Todo está perdido", "El punto más bajo; algo (o alguien) muere."],
-        ["Dark Night of the Soul", "Noche oscura del alma", "El protagonista toca fondo antes de entender."],
-      ]),
-    ]),
-    act("Resolución", "", [
-      sequence("La síntesis", "Lo aprendido en la historia B resuelve la A.", [
-        ["Break into Three", "Paso al tercer acto", "Encuentra la solución."],
-        ["Finale", "Final", "Aplica lo aprendido y se enfrenta al antagonista."],
-        ["Final Image", "Imagen final", "El reflejo de la imagen inicial: cuánto ha cambiado."],
-      ]),
-    ]),
-  ];
-}
-
-/** Peso de cada acto en la novela (tres actos: 25/50/25; si no, a partes iguales). */
-export function actShares(count: number): number[] {
-  if (count === 3) return [0.25, 0.5, 0.25];
-  return Array.from({ length: count }, () => 1 / Math.max(count, 1));
-}
-
-/** Rango del acto en la novela («0% – 25%»). */
-export function actRanges(count: number): [number, number][] {
-  let start = 0;
-  return actShares(count).map((share) => {
-    const range: [number, number] = [start, start + share];
-    start += share;
-    return range;
-  });
-}
+/** Palabras por minuto de lectura (para las estimaciones). */
+export const WORDS_PER_MINUTE = 250;
+export const minutesOf = (words: number) => Math.max(1, Math.round(words / WORDS_PER_MINUTE));
 
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
 export const roman = (n: number) => ROMAN[n - 1] ?? String(n);
@@ -104,85 +30,208 @@ export const allBeats = (state: EscaletaState): BeatItem[] =>
   state.acts.flatMap((a) => a.sequences.flatMap((s) => s.beats));
 
 /** Escenas enlazadas (sin repetir) de un conjunto de beats. */
-export const linkedIds = (beats: readonly BeatItem[]): string[] => [
-  ...new Set(beats.flatMap((b) => b.linkedNodeIds)),
-];
+export const linkedIds = (beats: readonly BeatItem[]): string[] => [...new Set(beats.flatMap((b) => b.linkedNodeIds))];
 
-/** Numera `order` según la posición, como lo guarda el backend. */
-export function renumber(state: EscaletaState): EscaletaState {
-  return {
-    ...state,
-    acts: state.acts.map((a, i) => ({
-      ...a,
-      order: i,
-      sequences: a.sequences.map((s, j) => ({ ...s, order: j, beats: s.beats.map((b, k) => ({ ...b, order: k })) })),
-    })),
-  };
+/** Beats que enlazan la escena, en orden de la escaleta. */
+export const beatsForNode = (state: EscaletaState, nodeId: string): BeatItem[] =>
+  allBeats(state).filter((b) => b.linkedNodeIds.includes(nodeId));
+
+/** Ubicación del beat: acto (1-based) y secuencia. */
+export function beatPath(state: EscaletaState, beatId: string): { act: number; sequence: SequenceItem } | null {
+  for (const [i, act] of state.acts.entries()) {
+    for (const sequence of act.sequences) {
+      if (sequence.beats.some((b) => b.id === beatId)) return { act: i + 1, sequence };
+    }
+  }
+  return null;
 }
 
-const mapActs = (state: EscaletaState, f: (act: ActItem) => ActItem | null): EscaletaState => ({
-  ...state,
-  acts: state.acts.map(f).filter((a): a is ActItem => a !== null),
-});
+// ---------------------------------------------------------------------------
+// Referencias: el binder puede borrar o mover escenas sin avisar a la escaleta.
+// ---------------------------------------------------------------------------
 
-const mapSequences = (state: EscaletaState, f: (seq: SequenceItem) => SequenceItem | null) =>
-  mapActs(state, (a) => ({
-    ...a,
-    sequences: a.sequences.map(f).filter((s): s is SequenceItem => s !== null),
-  }));
+/** `ok`: escena viva; `trashed`: en la papelera; `missing`: borrada del proyecto. */
+export type LinkStatus = "ok" | "trashed" | "missing";
 
-const mapBeats = (state: EscaletaState, f: (beat: BeatItem) => BeatItem | null) =>
-  mapSequences(state, (s) => ({ ...s, beats: s.beats.map(f).filter((b): b is BeatItem => b !== null) }));
+export function linkStatus(index: BinderIndex, nodeId: string): LinkStatus {
+  if (!index.nodes[nodeId]) return "missing";
+  return isInTrash(index, nodeId) ? "trashed" : "ok";
+}
 
-export const updateAct = (state: EscaletaState, id: string, patch: Partial<ActItem>) =>
-  mapActs(state, (a) => (a.id === id ? { ...a, ...patch } : a));
-export const updateSequence = (state: EscaletaState, id: string, patch: Partial<SequenceItem>) =>
-  mapSequences(state, (s) => (s.id === id ? { ...s, ...patch } : s));
-export const updateBeat = (state: EscaletaState, id: string, patch: Partial<BeatItem>) =>
-  mapBeats(state, (b) => (b.id === id ? { ...b, ...patch } : b));
+export const LINK_STATUS_LABEL: Record<Exclude<LinkStatus, "ok">, string> = {
+  trashed: "En la papelera",
+  missing: "Escena eliminada",
+};
 
-export const removeAct = (state: EscaletaState, id: string) => mapActs(state, (a) => (a.id === id ? null : a));
-export const removeSequence = (state: EscaletaState, id: string) =>
-  mapSequences(state, (s) => (s.id === id ? null : s));
-export const removeBeat = (state: EscaletaState, id: string) => mapBeats(state, (b) => (b.id === id ? null : b));
-
-export const addAct = (state: EscaletaState): EscaletaState => ({
-  ...state,
-  acts: [...state.acts, act(`Acto ${state.acts.length + 1}`, "", [])],
-});
-
-export const addSequence = (state: EscaletaState, actId: string) =>
-  mapActs(state, (a) =>
-    a.id === actId ? { ...a, sequences: [...a.sequences, sequence(`Secuencia ${a.sequences.length + 1}`, "", [])] } : a,
+/** Referencias rotas (escenas, punto de vista o lugar) de toda la escaleta. */
+export function orphanCount(state: EscaletaState, index: BinderIndex): number {
+  const gone = (id: string | null) => id !== null && linkStatus(index, id) !== "ok";
+  return allBeats(state).reduce(
+    (n, b) =>
+      n + b.linkedNodeIds.filter((id) => gone(id)).length + Number(gone(b.povCharacterId)) + Number(gone(b.locationId)),
+    0,
   );
+}
 
-export function addBeat(state: EscaletaState, sequenceId: string): { state: EscaletaState; beatId: string } {
-  const created = beat(["", "Nuevo beat", ""]);
+// ---------------------------------------------------------------------------
+// Métricas por acto
+// ---------------------------------------------------------------------------
+
+/** Peso de cada acto (en %): el fijado o, si no, lo que queda a partes iguales. */
+export function actShares(acts: readonly ActItem[]): number[] {
+  const fixed = acts.reduce((n, a) => n + (a.targetSharePercent ?? 0), 0);
+  const free = acts.filter((a) => a.targetSharePercent === null).length;
+  const rest = free > 0 ? Math.max(0, 100 - fixed) / free : 0;
+  return acts.map((a) => a.targetSharePercent ?? rest);
+}
+
+export interface ActMetrics {
+  /** % de la novela que le toca. */
+  share: number;
+  /** Rango acumulado en la novela, en %. */
+  range: [number, number];
+  /** Palabras que le tocan del objetivo del manuscrito. */
+  targetWords: number | null;
+  /** Suma de las palabras estimadas de sus beats. */
+  estimatedWords: number;
+  /** Palabras ya escritas en sus escenas vivas. */
+  writtenWords: number;
+  beats: number;
+  /** Beats con alguna escena viva con texto. */
+  developed: number;
+}
+
+export function actMetrics(
+  state: EscaletaState,
+  target: number | null,
+  totals: Readonly<Record<string, number>>,
+  index: BinderIndex,
+): ActMetrics[] {
+  const shares = actShares(state.acts);
+  let start = 0;
+  const live = (id: string) => linkStatus(index, id) === "ok";
+  return state.acts.map((act, i) => {
+    const share = shares[i]!;
+    const beats = act.sequences.flatMap((s) => s.beats);
+    const range: [number, number] = [start, start + share];
+    start += share;
+    return {
+      share,
+      range,
+      targetWords: target ? Math.round((target * share) / 100) : null,
+      estimatedWords: beats.reduce((n, b) => n + (b.estimatedWords ?? 0), 0),
+      writtenWords: linkedIds(beats)
+        .filter(live)
+        .reduce((n, id) => n + (totals[id] ?? 0), 0),
+      beats: beats.length,
+      developed: beats.filter((b) => b.linkedNodeIds.some((id) => live(id) && (totals[id] ?? 0) > 0)).length,
+    };
+  });
+}
+
+/** Estimado frente al objetivo: `under`/`over` si se desvía más de un 15 %. */
+export function estimateFit(estimated: number, target: number | null): "none" | "under" | "ok" | "over" {
+  if (!target || estimated === 0) return "none";
+  const ratio = estimated / target;
+  if (ratio < 0.85) return "under";
+  if (ratio > 1.15) return "over";
+  return "ok";
+}
+
+// ---------------------------------------------------------------------------
+// Ediciones
+// ---------------------------------------------------------------------------
+
+export function actUpdate(act: ActItem): EscaletaUpdate {
   return {
-    state: mapSequences(state, (s) => (s.id === sequenceId ? { ...s, beats: [...s.beats, created] } : s)),
-    beatId: created.id,
+    kind: "act",
+    id: act.id,
+    title: act.title,
+    description: act.description,
+    targetSharePercent: act.targetSharePercent,
   };
 }
 
-/** Mueve el beat dentro de su secuencia. */
-export const moveBeat = (state: EscaletaState, id: string, delta: -1 | 1) =>
-  mapSequences(state, (s) => {
-    const from = s.beats.findIndex((b) => b.id === id);
+export function sequenceUpdate(sequence: SequenceItem): EscaletaUpdate {
+  return { kind: "sequence", id: sequence.id, title: sequence.title, description: sequence.description };
+}
+
+export function beatUpdate(beat: BeatItem): EscaletaUpdate {
+  const { order: _order, linkedNodeIds: _links, ...fields } = beat;
+  return { kind: "beat", ...fields };
+}
+
+/** Aplica una edición (la misma que hará el backend) para verla al instante. */
+export function applyEscaletaUpdate(state: EscaletaState, update: EscaletaUpdate): EscaletaState {
+  const { kind: _kind, ...fields } = update;
+  switch (update.kind) {
+    case "act":
+      return { ...state, acts: state.acts.map((a) => (a.id === update.id ? { ...a, ...fields } : a)) };
+    case "sequence":
+      return {
+        ...state,
+        acts: state.acts.map((a) => ({
+          ...a,
+          sequences: a.sequences.map((s) => (s.id === update.id ? { ...s, ...fields } : s)),
+        })),
+      };
+    case "beat":
+      return {
+        ...state,
+        acts: state.acts.map((a) => ({
+          ...a,
+          sequences: a.sequences.map((s) => ({
+            ...s,
+            beats: s.beats.map((b) => (b.id === update.id ? { ...b, ...fields } : b)),
+          })),
+        })),
+      };
+  }
+}
+
+/** Destino de «subir/bajar»: cruza al contenedor vecino si está en el borde. */
+export interface MoveTarget {
+  kind: EscaletaKind;
+  id: string;
+  parentId: string | null;
+  position: number;
+}
+
+export function moveTarget(state: EscaletaState, kind: EscaletaKind, id: string, delta: -1 | 1): MoveTarget | null {
+  if (kind === "act") {
+    const from = state.acts.findIndex((a) => a.id === id);
     const to = from + delta;
-    if (from === -1 || to < 0 || to >= s.beats.length) return s;
-    const beats = [...s.beats];
-    [beats[from], beats[to]] = [beats[to]!, beats[from]!];
-    return { ...s, beats };
-  });
+    if (from === -1 || to < 0 || to >= state.acts.length) return null;
+    return { kind, id, parentId: null, position: to };
+  }
+  // Contenedores en orden (actos para una secuencia, secuencias para un beat).
+  const containers: { id: string; children: string[] }[] =
+    kind === "sequence"
+      ? state.acts.map((a) => ({ id: a.id, children: a.sequences.map((s) => s.id) }))
+      : state.acts.flatMap((a) => a.sequences.map((s) => ({ id: s.id, children: s.beats.map((b) => b.id) })));
+  const c = containers.findIndex((x) => x.children.includes(id));
+  if (c === -1) return null;
+  const container = containers[c]!;
+  const at = container.children.indexOf(id);
+  if (delta === -1 && at > 0) return { kind, id, parentId: container.id, position: at - 1 };
+  if (delta === 1 && at < container.children.length - 1) return { kind, id, parentId: container.id, position: at + 1 };
+  const neighbour = containers[c + delta];
+  if (!neighbour) return null;
+  return { kind, id, parentId: neighbour.id, position: delta === -1 ? neighbour.children.length : 0 };
+}
+
+// ---------------------------------------------------------------------------
+// Color de las etiquetas
+// ---------------------------------------------------------------------------
 
 /** Familia del beat (para su color): presentación, escalada, giro o desenlace. */
 export type BeatTone = "setup" | "escalation" | "twist" | "payoff" | "neutral";
 
 const TONES: Record<string, BeatTone> = {
+  // Save the Cat
   "opening image": "setup",
   "theme stated": "setup",
   "set-up": "setup",
-  setup: "setup",
   catalyst: "twist",
   debate: "escalation",
   "break into two": "twist",
@@ -190,13 +239,37 @@ const TONES: Record<string, BeatTone> = {
   "fun and games": "escalation",
   midpoint: "twist",
   "bad guys close in": "escalation",
-  escalation: "escalation",
   "all is lost": "twist",
-  twist: "twist",
   "dark night of the soul": "escalation",
   "break into three": "twist",
   finale: "payoff",
   "final image": "payoff",
+  // Tres actos
+  hook: "setup",
+  "inciting incident": "twist",
+  "plot point 1": "twist",
+  "pinch point 1": "escalation",
+  "pinch point 2": "escalation",
+  "plot point 2": "twist",
+  climax: "payoff",
+  resolution: "payoff",
+  // Viaje del héroe
+  "ordinary world": "setup",
+  "call to adventure": "twist",
+  "refusal of the call": "escalation",
+  "meeting the mentor": "setup",
+  "crossing the threshold": "twist",
+  "tests, allies, enemies": "escalation",
+  approach: "escalation",
+  ordeal: "twist",
+  reward: "payoff",
+  "the road back": "escalation",
+  resurrection: "twist",
+  "return with the elixir": "payoff",
+  // Genéricas
+  setup: "setup",
+  escalation: "escalation",
+  twist: "twist",
   payoff: "payoff",
 };
 

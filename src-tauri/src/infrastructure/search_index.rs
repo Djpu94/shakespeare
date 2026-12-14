@@ -21,7 +21,7 @@ use crate::domain::plot::PlotGridState;
 use crate::domain::snapshot::{SnapshotKind, SnapshotMeta};
 
 /// Se incrementa con cada cambio de esquema: fuerza la recreación del índice.
-const SCHEMA_VERSION: i32 = 3;
+const SCHEMA_VERSION: i32 = 4;
 
 const FINGERPRINT_KEY: &str = "source_fingerprint";
 
@@ -88,16 +88,19 @@ CREATE TABLE plot_cells (
 CREATE INDEX idx_plot_cells_node ON plot_cells(node_id);
 
 CREATE TABLE escaleta_acts (
-    id       TEXT PRIMARY KEY,
-    title    TEXT NOT NULL,
-    position INTEGER NOT NULL
+    id                   TEXT PRIMARY KEY,
+    title                TEXT NOT NULL,
+    description          TEXT NOT NULL,
+    target_share_percent INTEGER,
+    position             INTEGER NOT NULL
 );
 
 CREATE TABLE escaleta_sequences (
-    id       TEXT PRIMARY KEY,
-    act_id   TEXT NOT NULL,
-    title    TEXT NOT NULL,
-    position INTEGER NOT NULL
+    id          TEXT PRIMARY KEY,
+    act_id      TEXT NOT NULL,
+    title       TEXT NOT NULL,
+    description TEXT NOT NULL,
+    position    INTEGER NOT NULL
 );
 CREATE INDEX idx_sequences_act ON escaleta_sequences(act_id, position);
 
@@ -107,6 +110,14 @@ CREATE TABLE escaleta_beats (
     sequence_id TEXT NOT NULL,
     title       TEXT NOT NULL,
     description TEXT NOT NULL,
+    tag         TEXT NOT NULL,
+    goal        TEXT NOT NULL,
+    conflict    TEXT NOT NULL,
+    outcome     TEXT NOT NULL,
+    pov_character_id TEXT,
+    location_id TEXT,
+    story_time  TEXT NOT NULL,
+    estimated_words INTEGER,
     position    INTEGER NOT NULL
 );
 CREATE INDEX idx_beats_sequence ON escaleta_beats(sequence_id, position);
@@ -577,26 +588,36 @@ fn insert_escaleta(
     escaleta: &EscaletaState,
 ) -> AppResult<(usize, usize, usize)> {
     let mut insert_act = tx.prepare(
-        "INSERT OR REPLACE INTO escaleta_acts (id, title, position) VALUES (?1, ?2, ?3)",
+        "INSERT OR REPLACE INTO escaleta_acts (id, title, description, target_share_percent, position)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
     )?;
     let mut insert_sequence = tx.prepare(
-        "INSERT OR REPLACE INTO escaleta_sequences (id, act_id, title, position) VALUES (?1, ?2, ?3, ?4)",
+        "INSERT OR REPLACE INTO escaleta_sequences (id, act_id, title, description, position)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
     )?;
     let mut insert_beat = tx.prepare(
-        "INSERT OR REPLACE INTO escaleta_beats (id, act_id, sequence_id, title, description, position)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT OR REPLACE INTO escaleta_beats (id, act_id, sequence_id, title, description, tag, goal,
+             conflict, outcome, pov_character_id, location_id, story_time, estimated_words, position)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
     )?;
     let mut link_beat =
         tx.prepare("INSERT OR IGNORE INTO beat_nodes (beat_id, node_id) VALUES (?1, ?2)")?;
 
     let (mut sequences, mut beats) = (0, 0);
     for act in &escaleta.acts {
-        insert_act.execute(params![act.id, act.title, act.order])?;
+        insert_act.execute(params![
+            act.id,
+            act.title,
+            act.description,
+            act.target_share_percent,
+            act.order
+        ])?;
         for sequence in &act.sequences {
             insert_sequence.execute(params![
                 sequence.id,
                 act.id,
                 sequence.title,
+                sequence.description,
                 sequence.order
             ])?;
             sequences += 1;
@@ -607,6 +628,14 @@ fn insert_escaleta(
                     sequence.id,
                     beat.title,
                     beat.description,
+                    beat.tag,
+                    beat.goal,
+                    beat.conflict,
+                    beat.outcome,
+                    beat.pov_character_id,
+                    beat.location_id,
+                    beat.story_time,
+                    beat.estimated_words,
                     beat.order,
                 ])?;
                 for node_id in &beat.linked_node_ids {

@@ -1,4 +1,4 @@
-import { PanelRightClose, UserRound } from "lucide-react";
+import { ListOrdered, PanelRightClose, UserRound } from "lucide-react";
 import { useId, type ReactNode } from "react";
 
 import type { TaxonomyItem } from "../../types/backend";
@@ -9,7 +9,9 @@ import { useEditorStoreApi, useEditorUi } from "../editor/editorStore";
 import { ProgressRing } from "../shell/ProgressRing";
 import { SnapshotPanel } from "../snapshots/components/SnapshotPanel";
 import { formatNumber } from "../stats/statsModel";
-import { useStory, useStoryStoreApi } from "../story/storyStore";
+import { BeatTag } from "../story/components/BeatTag";
+import { beatPath, beatsForNode, roman } from "../story/escaletaModel";
+import { escaletaOf, useStory, useStoryStoreApi } from "../story/storyStore";
 import { InlineSynopsis, TargetInput, TaxonomyChip } from "../views/components/fields";
 
 const NO_ITEMS: readonly TaxonomyItem[] = [];
@@ -74,10 +76,7 @@ export function DocumentInspector() {
           </Card>
 
           <Card title="Sinopsis">
-            <InlineSynopsis
-              nodeId={nodeId}
-              className="min-h-16 text-xs leading-relaxed text-ink-muted"
-            />
+            <InlineSynopsis nodeId={nodeId} className="min-h-16 text-xs leading-relaxed text-ink-muted" />
           </Card>
 
           <Card title="Objetivo de palabras">
@@ -93,7 +92,9 @@ export function DocumentInspector() {
               <div className="min-w-0 flex-1 space-y-1 text-xs">
                 <p className="tabular-nums">
                   <span className="font-semibold text-ink">{formatNumber(total)}</span>
-                  {node.targetWords ? <span className="text-ink-muted"> / {formatNumber(node.targetWords)}</span> : null}
+                  {node.targetWords ? (
+                    <span className="text-ink-muted"> / {formatNumber(node.targetWords)}</span>
+                  ) : null}
                 </p>
                 {node.targetWords ? (
                   <p className="text-ink-muted tabular-nums">
@@ -115,6 +116,7 @@ export function DocumentInspector() {
             </div>
           </Card>
 
+          <SceneBeats nodeId={nodeId} />
           <SceneCast nodeId={nodeId} />
 
           <Card>
@@ -225,6 +227,45 @@ function Keywords({
   );
 }
 
+/** Beats de la escaleta que desarrolla esta escena, con salto al beat. */
+function SceneBeats({ nodeId }: { nodeId: string }) {
+  const story = useStoryStoreApi();
+  const escaleta = useStory(escaletaOf);
+  if (!escaleta) return null;
+  const beats = beatsForNode(escaleta, nodeId);
+  if (beats.length === 0) return null;
+  return (
+    <Card title="Escaleta">
+      <ul className="space-y-1">
+        {beats.map((beat) => {
+          const path = beatPath(escaleta, beat.id);
+          return (
+            <li key={beat.id}>
+              <button
+                type="button"
+                onClick={() => story.getState().revealBeat(beat.id)}
+                title="Ver el beat en la escaleta"
+                className="flex w-full items-start gap-2 rounded-md border border-line bg-surface-2 px-2 py-1.5 text-left text-xs hover:border-accent/50"
+              >
+                <ListOrdered className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden />
+                <span className="min-w-0 flex-1 space-y-0.5">
+                  <span className="block truncate font-medium text-ink">{beat.title || "Beat sin título"}</span>
+                  {path && (
+                    <span className="block truncate text-[11px] text-ink-muted">
+                      Acto {roman(path.act)} · {path.sequence.title}
+                    </span>
+                  )}
+                </span>
+                <BeatTag tag={beat.tag} />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
 /** Personajes cuya ficha enlaza esta escena (Personajes › Escenas). */
 function SceneCast({ nodeId }: { nodeId: string }) {
   const story = useStoryStoreApi();
@@ -245,7 +286,10 @@ function SceneCast({ nodeId }: { nodeId: string }) {
               }}
               className="flex items-center gap-1.5 rounded-full border border-line bg-surface-2 py-0.5 pl-1 pr-2 text-xs hover:border-accent/50 hover:text-accent"
             >
-              <span aria-hidden className="grid size-5 place-items-center rounded-full bg-violet-400/15 text-violet-300">
+              <span
+                aria-hidden
+                className="grid size-5 place-items-center rounded-full bg-violet-400/15 text-violet-300"
+              >
                 <UserRound className="size-3" />
               </span>
               {index.nodes[c.nodeId]!.title}

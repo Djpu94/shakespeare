@@ -7,18 +7,25 @@ import type {
   AppErrorPayload,
   BinderSnapshot,
   CharacterSheet,
+  EscaletaItemCreated,
+  EscaletaKind,
+  EscaletaOrphansCleaned,
   EscaletaState,
+  EscaletaTemplate,
+  EscaletaUpdate,
   PlotCell,
   PlotLine,
   PlotLineInput,
   PlotLineSaved,
   PlotRowsReordered,
+  SceneFromBeatCreated,
   SnowflakeOutlineGenerated,
   SnowflakeScenesGenerated,
   SnowflakeState,
   StoryBible,
   WorldEntry,
 } from "../../types/backend";
+import { applyEscaletaUpdate } from "./escaletaModel";
 import { applyCellEdit, cellKey } from "./plotGridModel";
 import { emptyCharacter, emptyWorldEntry } from "./storyModel";
 
@@ -33,7 +40,19 @@ export interface StoryApi {
   saveSnowflake(snowflake: SnowflakeState): Promise<StoryBible>;
   generateScenes(parentId: string | null): Promise<SnowflakeScenesGenerated>;
   generateOutline(): Promise<SnowflakeOutlineGenerated>;
-  saveEscaleta(escaleta: EscaletaState): Promise<StoryBible>;
+  applyEscaletaTemplate(template: EscaletaTemplate): Promise<StoryBible>;
+  createEscaletaItem(
+    kind: EscaletaKind,
+    parentId: string | null,
+    position: number | null,
+    title: string,
+  ): Promise<EscaletaItemCreated>;
+  updateEscaletaItem(update: EscaletaUpdate): Promise<StoryBible>;
+  deleteEscaletaItem(kind: EscaletaKind, id: string): Promise<StoryBible>;
+  moveEscaletaItem(kind: EscaletaKind, id: string, parentId: string | null, position: number): Promise<StoryBible>;
+  linkBeatScene(beatId: string, nodeId: string, linked: boolean): Promise<StoryBible>;
+  createSceneFromBeat(beatId: string, parentId: string | null): Promise<SceneFromBeatCreated>;
+  cleanEscaletaOrphans(): Promise<EscaletaOrphansCleaned>;
   upsertPlotCell(cell: PlotCell): Promise<StoryBible>;
   reorderPlotRows(nodeIds: string[]): Promise<PlotRowsReordered>;
 }
@@ -48,13 +67,28 @@ export const tauriStoryApi: StoryApi = {
   saveSnowflake: (snowflake) => call("save_snowflake", { snowflake }),
   generateScenes: (parentId) => call("generate_snowflake_scenes", { parentId }),
   generateOutline: () => call("generate_snowflake_outline", {}),
-  saveEscaleta: (escaleta) => call("save_escaleta", { escaleta }),
+  applyEscaletaTemplate: (template) => call("apply_escaleta_template", { template }),
+  createEscaletaItem: (kind, parentId, position, title) =>
+    call("create_escaleta_item", { kind, parentId, position, title }),
+  updateEscaletaItem: (update) => call("update_escaleta_item", { update }),
+  deleteEscaletaItem: (kind, id) => call("delete_escaleta_item", { kind, id }),
+  moveEscaletaItem: (kind, id, parentId, position) => call("move_escaleta_item", { kind, id, parentId, position }),
+  linkBeatScene: (beatId, nodeId, linked) => call("link_beat_scene", { beatId, nodeId, linked }),
+  createSceneFromBeat: (beatId, parentId) => call("create_scene_from_beat", { beatId, parentId }),
+  cleanEscaletaOrphans: () => call("clean_escaleta_orphans", {}),
   upsertPlotCell: (cell) => call("upsert_plot_cell", { cell }),
   reorderPlotRows: (nodeIds) => call("reorder_plot_rows", { nodeIds }),
 };
 
 /** Sección principal de la ventana: el editor o una de las vistas de la historia. */
 export type StorySection = "writing" | "plotgrid" | "escaleta" | "characters" | "world" | "snowflake";
+
+/** Elemento a resaltar al saltar entre vistas (`seq` cambia en cada salto). */
+export interface StoryFocus {
+  kind: "beat" | "row";
+  id: string;
+  seq: number;
+}
 
 export interface StoryData {
   story: StoryBible | null;
@@ -67,7 +101,8 @@ export interface StoryData {
   characterDrafts: Record<string, CharacterSheet>;
   worldDrafts: Record<string, WorldEntry>;
   snowflakeDraft: SnowflakeState | null;
-  escaletaDraft: EscaletaState | null;
+  /** Beat o fila del Plot Grid al que se acaba de saltar. */
+  focus: StoryFocus | null;
   /** Resultado de la última generación del Snowflake (para mostrarlo). */
   notice: string | null;
   busy: boolean;
@@ -85,8 +120,21 @@ export interface StoryActions {
   updateCharacter(nodeId: string, patch: Partial<CharacterSheet>): void;
   updateWorld(nodeId: string, patch: Partial<WorldEntry>): void;
   updateSnowflake(patch: Partial<SnowflakeState>): void;
-  /** Sustituye la escaleta (se guarda tras una pausa). */
-  updateEscaleta(next: EscaletaState): void;
+  /** Edita un acto, secuencia o beat (se ve al instante y se guarda tras una pausa). */
+  updateEscaletaItem(update: EscaletaUpdate): void;
+  applyEscaletaTemplate(template: EscaletaTemplate): Promise<void>;
+  /** Crea un elemento; devuelve su id. */
+  createEscaletaItem(kind: EscaletaKind, parentId: string | null, title: string): Promise<string | null>;
+  deleteEscaletaItem(kind: EscaletaKind, id: string): Promise<void>;
+  moveEscaletaItem(kind: EscaletaKind, id: string, parentId: string | null, position: number): Promise<void>;
+  linkBeatScene(beatId: string, nodeId: string, linked: boolean): Promise<void>;
+  /** Crea la escena en el binder y la enlaza; devuelve su id. */
+  createSceneFromBeat(beatId: string): Promise<string | null>;
+  cleanEscaletaOrphans(): Promise<void>;
+  /** Abre la escaleta y resalta el beat. */
+  revealBeat(beatId: string): void;
+  /** Abre el Plot Grid y resalta la fila de la escena. */
+  revealPlotRow(nodeId: string): void;
   /** Guarda ya todo lo pendiente. Nunca rechaza. */
   flush(): Promise<void>;
 
@@ -124,7 +172,7 @@ const INITIAL: StoryData = {
   characterDrafts: {},
   worldDrafts: {},
   snowflakeDraft: null,
-  escaletaDraft: null,
+  focus: null,
   notice: null,
   busy: false,
 };
@@ -174,7 +222,7 @@ export function snowflakeOf(state: StoryData): SnowflakeState | null {
 }
 
 export function escaletaOf(state: StoryData): EscaletaState | null {
-  return state.escaletaDraft ?? state.story?.escaleta ?? null;
+  return state.story?.escaleta ?? null;
 }
 
 export function createStoryStore(api: StoryApi = tauriStoryApi, options: StoryStoreOptions = {}): StoryStore {
@@ -188,10 +236,19 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
   let generation = 0;
   /** Celdas editadas aún sin confirmar: se superponen a cada respuesta. */
   const pendingCells = new Map<string, PlotCell>();
-  const withPendingCells = (story: StoryBible): StoryBible =>
-    pendingCells.size === 0
-      ? story
-      : { ...story, plotCells: [...pendingCells.values()].reduce(applyCellEdit, story.plotCells) };
+  /** Ediciones de la escaleta aún sin confirmar (por id de elemento). */
+  const pendingEscaleta = new Map<string, EscaletaUpdate>();
+  const withPending = (story: StoryBible): StoryBible => {
+    let next = story;
+    if (pendingCells.size > 0) {
+      next = { ...next, plotCells: [...pendingCells.values()].reduce(applyCellEdit, next.plotCells) };
+    }
+    if (pendingEscaleta.size > 0) {
+      next = { ...next, escaleta: [...pendingEscaleta.values()].reduce(applyEscaletaUpdate, next.escaleta) };
+    }
+    return next;
+  };
+  let focusSeq = 0;
 
   return createStore<StoryState>()((set, get) => {
     const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
@@ -234,7 +291,10 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
 
     /** Guarda el borrador `sent`; si al volver no ha cambiado, deja de serlo. */
     const saveCharacter = async (sent: CharacterSheet) => {
-      await perform(() => api.saveCharacter(sent), (story) => story);
+      await perform(
+        () => api.saveCharacter(sent),
+        (story) => story,
+      );
       const { characterDrafts } = get();
       if (characterDrafts[sent.nodeId] === sent) {
         const { [sent.nodeId]: _done, ...rest } = characterDrafts;
@@ -243,7 +303,10 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
     };
 
     const saveWorld = async (sent: WorldEntry) => {
-      await perform(() => api.saveWorldEntry(sent), (story) => story);
+      await perform(
+        () => api.saveWorldEntry(sent),
+        (story) => story,
+      );
       const { worldDrafts } = get();
       if (worldDrafts[sent.nodeId] === sent) {
         const { [sent.nodeId]: _done, ...rest } = worldDrafts;
@@ -252,13 +315,37 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
     };
 
     const saveSnowflake = async (sent: SnowflakeState) => {
-      await perform(() => api.saveSnowflake(sent), (story) => story);
+      await perform(
+        () => api.saveSnowflake(sent),
+        (story) => story,
+      );
       if (get().snowflakeDraft === sent) set({ snowflakeDraft: null });
     };
 
-    const saveEscaleta = async (sent: EscaletaState) => {
-      await perform(() => api.saveEscaleta(sent), (story) => story);
-      if (get().escaletaDraft === sent) set({ escaletaDraft: null });
+    const saveEscaletaItem = async (sent: EscaletaUpdate) => {
+      const done = () => {
+        if (pendingEscaleta.get(sent.id) === sent) pendingEscaleta.delete(sent.id);
+      };
+      const result = await perform(
+        () => api.updateEscaletaItem(sent),
+        (story) => {
+          done();
+          return withPending(story);
+        },
+      );
+      if (!result) {
+        // Rechazada (p. ej. un punto de vista que ya no existe): se relee lo guardado.
+        done();
+        const error = get().error;
+        await get().load();
+        if (error) set({ error });
+      }
+    };
+
+    /** Operación estructural: primero se guarda lo pendiente para no pisarlo. */
+    const structural = async <T>(task: () => Promise<T>, story: (result: T) => StoryBible): Promise<T | null> => {
+      await flushAll();
+      return perform(task, (result) => withPending(story(result)));
     };
 
     const flushAll = async () => {
@@ -286,6 +373,7 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
       reset() {
         generation += 1;
         pendingCells.clear();
+        pendingEscaleta.clear();
         for (const timer of timers.values()) clearTimeout(timer);
         timers.clear();
         tasks.clear();
@@ -319,9 +407,84 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
         schedule("snowflake", () => saveSnowflake(next));
       },
 
-      updateEscaleta(next) {
-        set({ escaletaDraft: next });
-        schedule("escaleta", () => saveEscaleta(next));
+      updateEscaletaItem(update) {
+        pendingEscaleta.set(update.id, update);
+        const current = get().story;
+        if (current) set({ story: { ...current, escaleta: applyEscaletaUpdate(current.escaleta, update) } });
+        schedule(`e:${update.id}`, () => saveEscaletaItem(update));
+      },
+
+      async applyEscaletaTemplate(template) {
+        await structural(
+          () => api.applyEscaletaTemplate(template),
+          (story) => story,
+        );
+      },
+
+      async createEscaletaItem(kind, parentId, title) {
+        const result = await structural(
+          () => api.createEscaletaItem(kind, parentId, null, title),
+          (r) => r.story,
+        );
+        return result?.id ?? null;
+      },
+
+      async deleteEscaletaItem(kind, id) {
+        await structural(
+          () => api.deleteEscaletaItem(kind, id),
+          (story) => story,
+        );
+      },
+
+      async moveEscaletaItem(kind, id, parentId, position) {
+        await structural(
+          () => api.moveEscaletaItem(kind, id, parentId, position),
+          (story) => story,
+        );
+      },
+
+      async linkBeatScene(beatId, nodeId, linked) {
+        await structural(
+          () => api.linkBeatScene(beatId, nodeId, linked),
+          (story) => story,
+        );
+      },
+
+      async createSceneFromBeat(beatId) {
+        const result = await structural(
+          () => api.createSceneFromBeat(beatId, null),
+          (r) => r.story,
+        );
+        if (!result) return null;
+        options.onBinder?.(result.binder);
+        set({ notice: "Escena creada en el binder y vinculada al beat." });
+        return result.nodeId;
+      },
+
+      async cleanEscaletaOrphans() {
+        const result = await structural(
+          () => api.cleanEscaletaOrphans(),
+          (r) => r.story,
+        );
+        if (result) {
+          const n = result.removed;
+          set({
+            notice:
+              n === 0
+                ? "No había referencias huérfanas."
+                : `${n} ${n === 1 ? "referencia huérfana quitada" : "referencias huérfanas quitadas"} de la escaleta.`,
+          });
+        }
+      },
+
+      revealBeat(beatId) {
+        focusSeq += 1;
+        set({ section: "escaleta", focus: { kind: "beat", id: beatId, seq: focusSeq } });
+      },
+
+      revealPlotRow(nodeId) {
+        focusSeq += 1;
+        set({ section: "plotgrid", focus: { kind: "row", id: nodeId, seq: focusSeq } });
       },
 
       flush: flushAll,
@@ -337,7 +500,10 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
 
       async deletePlotLine(lineId) {
         await flushAll();
-        await perform(() => api.deletePlotLine(lineId), (story) => story);
+        await perform(
+          () => api.deletePlotLine(lineId),
+          (story) => story,
+        );
         if (get().selectedLineId === lineId) set({ selectedLineId: null });
       },
 
@@ -347,7 +513,10 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
         const to = from + delta;
         if (from === -1 || to < 0 || to >= ids.length) return;
         [ids[from], ids[to]] = [ids[to]!, ids[from]!];
-        await perform(() => api.reorderPlotLines(ids), (story) => story);
+        await perform(
+          () => api.reorderPlotLines(ids),
+          (story) => story,
+        );
       },
 
       async upsertPlotCell(cell) {
@@ -362,7 +531,7 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
           () => api.upsertPlotCell(cell),
           (story) => {
             done();
-            return withPendingCells(story);
+            return withPending(story);
           },
         );
         if (!result) {
@@ -377,7 +546,7 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
       async reorderPlotRows(nodeIds) {
         const result = await perform(
           () => api.reorderPlotRows(nodeIds),
-          (r) => withPendingCells(r.story),
+          (r) => withPending(r.story),
         );
         if (result) options.onBinder?.(result.binder);
         return result !== null;
