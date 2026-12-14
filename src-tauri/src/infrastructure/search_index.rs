@@ -253,7 +253,9 @@ impl ProjectIndex for SearchIndex {
         fingerprint: &str,
     ) -> AppResult<()> {
         let existing: HashMap<String, (String, String)> = {
-            let mut stmt = self.conn.prepare("SELECT id, title, synopsis FROM nodes_index")?;
+            let mut stmt = self
+                .conn
+                .prepare("SELECT id, title, synopsis FROM nodes_index")?;
             let rows = stmt.query_map([], |row| {
                 Ok((
                     row.get::<_, String>(0)?,
@@ -272,7 +274,8 @@ impl ProjectIndex for SearchIndex {
             let mut delete_fts = tx.prepare("DELETE FROM nodes_fts WHERE node_id = ?1")?;
             let mut update_fts =
                 tx.prepare("UPDATE nodes_fts SET title = ?2, synopsis = ?3 WHERE node_id = ?1")?;
-            let mut set_words = tx.prepare("UPDATE nodes_index SET word_count = ?2 WHERE id = ?1")?;
+            let mut set_words =
+                tx.prepare("UPDATE nodes_index SET word_count = ?2 WHERE id = ?1")?;
 
             for node in &tree.nodes {
                 let doc = bodies.get(node.id.as_str());
@@ -307,9 +310,12 @@ impl ProjectIndex for SearchIndex {
     }
 
     fn word_counts(&self) -> AppResult<HashMap<String, u32>> {
-        let mut stmt = self.conn.prepare("SELECT id, word_count FROM nodes_index")?;
-        let rows =
-            stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?)))?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, word_count FROM nodes_index")?;
+        let rows = stmt.query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?))
+        })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -344,7 +350,9 @@ impl ProjectIndex for SearchIndex {
         let Some(fts_query) = to_fts_query(query) else {
             return Ok(HashSet::new());
         };
-        let mut stmt = self.conn.prepare("SELECT node_id FROM nodes_fts WHERE nodes_fts MATCH ?1")?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT node_id FROM nodes_fts WHERE nodes_fts MATCH ?1")?;
         let rows = stmt.query_map(params![fts_query], |row| row.get::<_, String>(0))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -470,8 +478,9 @@ fn insert_escaleta(
     tx: &Transaction<'_>,
     escaleta: &EscaletaState,
 ) -> AppResult<(usize, usize, usize)> {
-    let mut insert_act = tx
-        .prepare("INSERT OR REPLACE INTO escaleta_acts (id, title, position) VALUES (?1, ?2, ?3)")?;
+    let mut insert_act = tx.prepare(
+        "INSERT OR REPLACE INTO escaleta_acts (id, title, position) VALUES (?1, ?2, ?3)",
+    )?;
     let mut insert_sequence = tx.prepare(
         "INSERT OR REPLACE INTO escaleta_sequences (id, act_id, title, position) VALUES (?1, ?2, ?3, ?4)",
     )?;
@@ -486,7 +495,12 @@ fn insert_escaleta(
     for act in &escaleta.acts {
         insert_act.execute(params![act.id, act.title, act.order])?;
         for sequence in &act.sequences {
-            insert_sequence.execute(params![sequence.id, act.id, sequence.title, sequence.order])?;
+            insert_sequence.execute(params![
+                sequence.id,
+                act.id,
+                sequence.title,
+                sequence.order
+            ])?;
             sequences += 1;
             for beat in &sequence.beats {
                 insert_beat.execute(params![
@@ -543,8 +557,14 @@ mod tests {
 
     #[test]
     fn fts_query_quotes_terms_and_neutralizes_operators() {
-        assert_eq!(to_fts_query("  canción  faro "), Some("\"canción\"* \"faro\"*".into()));
-        assert_eq!(to_fts_query("NOT \"x OR y*"), Some("\"NOT\"* \"x\"* \"OR\"* \"y\"*".into()));
+        assert_eq!(
+            to_fts_query("  canción  faro "),
+            Some("\"canción\"* \"faro\"*".into())
+        );
+        assert_eq!(
+            to_fts_query("NOT \"x OR y*"),
+            Some("\"NOT\"* \"x\"* \"OR\"* \"y\"*".into())
+        );
         assert_eq!(to_fts_query("l'eau"), Some("\"l'eau\"*".into()));
         assert_eq!(to_fts_query(" ** \" "), None);
     }

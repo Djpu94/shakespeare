@@ -155,7 +155,13 @@ impl BinderNodeMeta {
     }
 
     pub fn system_root(role: BinderRole, order: u32, now: DateTime<Utc>) -> Self {
-        let mut node = Self::new(BinderNodeKind::Folder, role.default_title(), None, order, now);
+        let mut node = Self::new(
+            BinderNodeKind::Folder,
+            role.default_title(),
+            None,
+            order,
+            now,
+        );
         node.role = Some(role);
         node
     }
@@ -189,7 +195,10 @@ impl BinderTreeState {
                 )));
             }
             if !ids.insert(node.id.as_str()) {
-                return Err(DomainError::InvalidBinderTree(format!("id duplicado: {}", node.id)));
+                return Err(DomainError::InvalidBinderTree(format!(
+                    "id duplicado: {}",
+                    node.id
+                )));
             }
             if let Some(role) = node.role {
                 if node.parent_id.is_some() {
@@ -246,7 +255,8 @@ impl BinderTreeState {
     }
 
     pub fn require(&self, id: &str) -> Result<&BinderNodeMeta, DomainError> {
-        self.get(id).ok_or_else(|| DomainError::NodeNotFound(id.to_string()))
+        self.get(id)
+            .ok_or_else(|| DomainError::NodeNotFound(id.to_string()))
     }
 
     pub fn require_mut(&mut self, id: &str) -> Result<&mut BinderNodeMeta, DomainError> {
@@ -262,9 +272,16 @@ impl BinderTreeState {
 
     /// Ids de los hijos de `parent` (`None` = nivel superior) en orden de visualización.
     pub fn children_ids(&self, parent: Option<&str>) -> Vec<String> {
-        let mut children: Vec<&BinderNodeMeta> =
-            self.nodes.iter().filter(|n| n.parent_id.as_deref() == parent).collect();
-        children.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.created_at.cmp(&b.created_at)));
+        let mut children: Vec<&BinderNodeMeta> = self
+            .nodes
+            .iter()
+            .filter(|n| n.parent_id.as_deref() == parent)
+            .collect();
+        children.sort_by(|a, b| {
+            a.order
+                .cmp(&b.order)
+                .then_with(|| a.created_at.cmp(&b.created_at))
+        });
         children.into_iter().map(|n| n.id.clone()).collect()
     }
 
@@ -272,15 +289,24 @@ impl BinderTreeState {
     pub fn display_order(&self) -> Vec<String> {
         let mut by_parent: HashMap<Option<&str>, Vec<&BinderNodeMeta>> = HashMap::new();
         for node in &self.nodes {
-            by_parent.entry(node.parent_id.as_deref()).or_default().push(node);
+            by_parent
+                .entry(node.parent_id.as_deref())
+                .or_default()
+                .push(node);
         }
         for children in by_parent.values_mut() {
-            children.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.created_at.cmp(&b.created_at)));
+            children.sort_by(|a, b| {
+                a.order
+                    .cmp(&b.order)
+                    .then_with(|| a.created_at.cmp(&b.created_at))
+            });
         }
 
         let mut out = Vec::with_capacity(self.nodes.len());
-        let mut stack: Vec<&BinderNodeMeta> =
-            by_parent.get(&None).map(|c| c.iter().rev().copied().collect()).unwrap_or_default();
+        let mut stack: Vec<&BinderNodeMeta> = by_parent
+            .get(&None)
+            .map(|c| c.iter().rev().copied().collect())
+            .unwrap_or_default();
         while let Some(node) = stack.pop() {
             out.push(node.id.clone());
             if let Some(children) = by_parent.get(&Some(node.id.as_str())) {
@@ -334,17 +360,23 @@ impl BinderTreeState {
 pub fn is_safe_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= MAX_ID_LEN
-        && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// Normaliza un título: sin espacios en los extremos, sin saltos de línea,
 /// no vacío y de longitud razonable.
 pub fn normalize_title(title: &str) -> Result<String, DomainError> {
-    let single_line: String =
-        title.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let single_line: String = title
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
     let trimmed = single_line.trim();
     if trimmed.is_empty() {
-        return Err(DomainError::InvalidName("el título no puede estar vacío".into()));
+        return Err(DomainError::InvalidName(
+            "el título no puede estar vacío".into(),
+        ));
     }
     if trimmed.chars().count() > MAX_TITLE_CHARS {
         return Err(DomainError::InvalidName(format!(
@@ -384,21 +416,32 @@ mod tests {
     }
 
     fn tree(nodes: Vec<BinderNodeMeta>) -> BinderTreeState {
-        BinderTreeState { format_version: 1, nodes }
+        BinderTreeState {
+            format_version: 1,
+            nodes,
+        }
     }
 
     #[test]
     fn valid_tree_passes() {
-        assert!(tree(vec![node("a", None, 0), node("b", Some("a"), 0), node("c", Some("b"), 0)])
-            .validate()
-            .is_ok());
+        assert!(tree(vec![
+            node("a", None, 0),
+            node("b", Some("a"), 0),
+            node("c", Some("b"), 0)
+        ])
+        .validate()
+        .is_ok());
     }
 
     #[test]
     fn rejects_duplicates_missing_parents_cycles_and_unsafe_ids() {
-        assert!(tree(vec![node("a", None, 0), node("a", None, 1)]).validate().is_err());
+        assert!(tree(vec![node("a", None, 0), node("a", None, 1)])
+            .validate()
+            .is_err());
         assert!(tree(vec![node("a", Some("x"), 0)]).validate().is_err());
-        assert!(tree(vec![node("a", Some("b"), 0), node("b", Some("a"), 0)]).validate().is_err());
+        assert!(tree(vec![node("a", Some("b"), 0), node("b", Some("a"), 0)])
+            .validate()
+            .is_err());
         assert!(tree(vec![node("a", Some("a"), 0)]).validate().is_err());
         assert!(tree(vec![node("../evil", None, 0)]).validate().is_err());
     }
@@ -437,7 +480,10 @@ mod tests {
 
     #[test]
     fn counts_words() {
-        let doc = BinderDocument { node_id: "a".into(), body: "Érase una\nvez  un\tcuento.".into() };
+        let doc = BinderDocument {
+            node_id: "a".into(),
+            body: "Érase una\nvez  un\tcuento.".into(),
+        };
         assert_eq!(doc.word_count(), 5);
     }
 }

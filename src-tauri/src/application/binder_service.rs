@@ -73,7 +73,10 @@ pub fn create_node(
     if kind.has_text() {
         let node = tree.require(&id)?;
         store.write_document(root, node, "")?;
-        documents.push(BinderDocument { node_id: id.clone(), body: String::new() });
+        documents.push(BinderDocument {
+            node_id: id.clone(),
+            body: String::new(),
+        });
     }
     commit_tree(store, index, root, &tree, &documents, &[])?;
     finish(store, &*index, root, vec![id])
@@ -108,7 +111,8 @@ pub fn move_nodes(
     position: usize,
 ) -> AppResult<BinderMutation> {
     let mut tree = store.load_tree(root)?;
-    let moved = binder_ops::move_nodes(&mut tree, node_ids, target_parent_id, position, Utc::now())?;
+    let moved =
+        binder_ops::move_nodes(&mut tree, node_ids, target_parent_id, position, Utc::now())?;
     commit_tree(store, index, root, &tree, &[], &[])?;
     finish(store, &*index, root, moved)
 }
@@ -128,7 +132,10 @@ pub fn duplicate_nodes(
         if node.kind.has_text() {
             let body = store.read_document(root, original)?;
             store.write_document(root, node, &body)?;
-            documents.push(BinderDocument { node_id: copy.clone(), body });
+            documents.push(BinderDocument {
+                node_id: copy.clone(),
+                body,
+            });
         }
     }
     commit_tree(store, index, root, &tree, &documents, &[])?;
@@ -272,8 +279,14 @@ pub fn resolve_collection_ids(
     Ok(resolve_collection(&tree, collection, &text_hits))
 }
 
-pub fn search(index: &impl ProjectIndex, query: &str, limit: Option<usize>) -> AppResult<Vec<SearchHit>> {
-    let limit = limit.unwrap_or(DEFAULT_SEARCH_LIMIT).clamp(1, MAX_SEARCH_LIMIT);
+pub fn search(
+    index: &impl ProjectIndex,
+    query: &str,
+    limit: Option<usize>,
+) -> AppResult<Vec<SearchHit>> {
+    let limit = limit
+        .unwrap_or(DEFAULT_SEARCH_LIMIT)
+        .clamp(1, MAX_SEARCH_LIMIT);
     index.search(query, limit)
 }
 
@@ -312,7 +325,10 @@ fn finish(
     root: &Path,
     affected_ids: Vec<String>,
 ) -> AppResult<BinderMutation> {
-    Ok(BinderMutation { binder: load_binder(store, index, root)?, affected_ids })
+    Ok(BinderMutation {
+        binder: load_binder(store, index, root)?,
+        affected_ids,
+    })
 }
 
 #[cfg(test)]
@@ -340,15 +356,30 @@ mod tests {
         let mut index = SearchIndex::open(&index_path(&root)).unwrap();
         refresh_index_if_stale(&FsProjectRepo, &mut index, &root).unwrap();
         let tree = FsProjectRepo.load_tree(&root).unwrap();
-        let id_of = |kind| tree.nodes.iter().find(|n| n.kind == kind).unwrap().id.clone();
+        let id_of = |kind| {
+            tree.nodes
+                .iter()
+                .find(|n| n.kind == kind)
+                .unwrap()
+                .id
+                .clone()
+        };
         let (chapter, scene) = (id_of(BinderNodeKind::Chapter), id_of(BinderNodeKind::Scene));
-        Fixture { _dir: dir, root, index, chapter, scene }
+        Fixture {
+            _dir: dir,
+            root,
+            index,
+            chapter,
+            scene,
+        }
     }
 
     fn indexed_title(index: &SearchIndex, id: &str) -> Option<String> {
         index
             .connection()
-            .query_row("SELECT title FROM nodes_index WHERE id = ?1", [id], |r| r.get(0))
+            .query_row("SELECT title FROM nodes_index WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
             .ok()
     }
 
@@ -367,7 +398,10 @@ mod tests {
         .unwrap();
         let new_id = created.affected_ids[0].clone();
         assert!(document_path(&f.root, &new_id).is_file());
-        assert_eq!(indexed_title(&f.index, &new_id).as_deref(), Some("Escena 2"));
+        assert_eq!(
+            indexed_title(&f.index, &new_id).as_deref(),
+            Some("Escena 2")
+        );
 
         rename_node(&FsProjectRepo, &mut f.index, &f.root, &new_id, "El faro").unwrap();
         assert_eq!(indexed_title(&f.index, &new_id).as_deref(), Some("El faro"));
@@ -377,7 +411,7 @@ mod tests {
             &FsProjectRepo,
             &mut f.index,
             &f.root,
-            &[new_id.clone()],
+            std::slice::from_ref(&new_id),
             Some(&f.chapter),
             2,
         )
@@ -388,24 +422,43 @@ mod tests {
         let position: i64 = f
             .index
             .connection()
-            .query_row("SELECT position FROM nodes_index WHERE id = ?1", [&new_id], |r| r.get(0))
+            .query_row(
+                "SELECT position FROM nodes_index WHERE id = ?1",
+                [&new_id],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(position, 1);
 
         // Sin cambios externos: la huella guardada coincide y no hay reindexado.
-        assert!(refresh_index_if_stale(&FsProjectRepo, &mut f.index, &f.root).unwrap().is_none());
+        assert!(
+            refresh_index_if_stale(&FsProjectRepo, &mut f.index, &f.root)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
     fn duplicate_copies_text_and_indexes_it() {
         let mut f = fixture();
-        let scene = FsProjectRepo.load_tree(&f.root).unwrap().require(&f.scene).unwrap().clone();
-        FsProjectRepo.write_document(&f.root, &scene, "Niebla sobre el puerto").unwrap();
+        let scene = FsProjectRepo
+            .load_tree(&f.root)
+            .unwrap()
+            .require(&f.scene)
+            .unwrap()
+            .clone();
+        FsProjectRepo
+            .write_document(&f.root, &scene, "Niebla sobre el puerto")
+            .unwrap();
         rebuild_for_test(&mut f);
 
-        let dup = duplicate_nodes(&FsProjectRepo, &mut f.index, &f.root, &[f.scene.clone()]).unwrap();
+        let dup =
+            duplicate_nodes(&FsProjectRepo, &mut f.index, &f.root, &[f.scene.clone()]).unwrap();
         let copy = &dup.affected_ids[0];
-        assert_eq!(FsProjectRepo.read_document(&f.root, copy).unwrap(), "Niebla sobre el puerto");
+        assert_eq!(
+            FsProjectRepo.read_document(&f.root, copy).unwrap(),
+            "Niebla sobre el puerto"
+        );
         assert_eq!(dup.binder.word_counts.get(copy), Some(&4));
         assert_eq!(search(&f.index, "niebla", None).unwrap().len(), 2);
     }
@@ -421,24 +474,42 @@ mod tests {
                 id: None,
                 name: "Revisar".into(),
                 color: None,
-                definition: CollectionDefinition::Manual { node_ids: vec![f.scene.clone()] },
+                definition: CollectionDefinition::Manual {
+                    node_ids: vec![f.scene.clone()],
+                },
             },
         )
         .unwrap()
         .affected_ids[0]
             .clone();
 
-        let trashed = trash_nodes(&FsProjectRepo, &mut f.index, &f.root, &[f.chapter.clone()]).unwrap();
-        let trash = trashed.binder.tree.root_with_role(BinderRole::Trash).unwrap().id.clone();
-        assert!(trashed.binder.tree.children_ids(Some(&trash)).contains(&f.chapter));
+        let trashed =
+            trash_nodes(&FsProjectRepo, &mut f.index, &f.root, &[f.chapter.clone()]).unwrap();
+        let trash = trashed
+            .binder
+            .tree
+            .root_with_role(BinderRole::Trash)
+            .unwrap()
+            .id
+            .clone();
+        assert!(trashed
+            .binder
+            .tree
+            .children_ids(Some(&trash))
+            .contains(&f.chapter));
         let in_trash: bool = f
             .index
             .connection()
-            .query_row("SELECT in_trash FROM nodes_index WHERE id = ?1", [&f.scene], |r| r.get(0))
+            .query_row(
+                "SELECT in_trash FROM nodes_index WHERE id = ?1",
+                [&f.scene],
+                |r| r.get(0),
+            )
             .unwrap();
         assert!(in_trash);
 
-        let deleted = delete_nodes(&FsProjectRepo, &mut f.index, &f.root, &[f.chapter.clone()]).unwrap();
+        let deleted =
+            delete_nodes(&FsProjectRepo, &mut f.index, &f.root, &[f.chapter.clone()]).unwrap();
         assert!(deleted.binder.tree.get(&f.scene).is_none());
         assert!(!document_path(&f.root, &f.scene).exists());
         assert!(indexed_title(&f.index, &f.scene).is_none());
@@ -454,14 +525,28 @@ mod tests {
             &mut f.index,
             &f.root,
             TaxonomyKind::Keyword,
-            TaxonomyItemInput { id: None, name: "Noche".into(), color: Some("#123".into()) },
+            TaxonomyItemInput {
+                id: None,
+                name: "Noche".into(),
+                color: Some("#123".into()),
+            },
         )
         .unwrap()
         .affected_ids[0]
             .clone();
 
-        let patch = MetadataPatch { add_keyword_ids: vec![keyword.clone()], ..Default::default() };
-        update_metadata(&FsProjectRepo, &mut f.index, &f.root, &[f.scene.clone()], &patch).unwrap();
+        let patch = MetadataPatch {
+            add_keyword_ids: vec![keyword.clone()],
+            ..Default::default()
+        };
+        update_metadata(
+            &FsProjectRepo,
+            &mut f.index,
+            &f.root,
+            &[f.scene.clone()],
+            &patch,
+        )
+        .unwrap();
 
         let smart = upsert_collection(
             &FsProjectRepo,
@@ -473,7 +558,10 @@ mod tests {
                 color: None,
                 definition: CollectionDefinition::Smart {
                     match_mode: MatchMode::All,
-                    conditions: vec![SmartCondition { negate: false, rule: SmartRule::Keyword(keyword.clone()) }],
+                    conditions: vec![SmartCondition {
+                        negate: false,
+                        rule: SmartRule::Keyword(keyword.clone()),
+                    }],
                 },
             },
         )
@@ -485,13 +573,30 @@ mod tests {
             [f.scene.clone()]
         );
 
-        let after = delete_taxonomy_item(&FsProjectRepo, &mut f.index, &f.root, TaxonomyKind::Keyword, &keyword)
-            .unwrap();
-        assert!(after.binder.tree.get(&f.scene).unwrap().keyword_ids.is_empty());
-        assert!(resolve_collection_ids(&FsProjectRepo, &f.index, &f.root, &smart).unwrap().is_empty());
+        let after = delete_taxonomy_item(
+            &FsProjectRepo,
+            &mut f.index,
+            &f.root,
+            TaxonomyKind::Keyword,
+            &keyword,
+        )
+        .unwrap();
+        assert!(after
+            .binder
+            .tree
+            .get(&f.scene)
+            .unwrap()
+            .keyword_ids
+            .is_empty());
+        assert!(
+            resolve_collection_ids(&FsProjectRepo, &f.index, &f.root, &smart)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     fn rebuild_for_test(f: &mut Fixture) {
-        crate::application::project_service::rebuild_index(&FsProjectRepo, &mut f.index, &f.root).unwrap();
+        crate::application::project_service::rebuild_index(&FsProjectRepo, &mut f.index, &f.root)
+            .unwrap();
     }
 }

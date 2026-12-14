@@ -38,6 +38,10 @@ pub struct PlotGridState {
 
 impl PlotGridState {
     pub fn empty() -> Self {
-        Self { format_version: FORMAT_VERSION, lines: Vec::new(), cells: Vec::new() }
+        Self {
+            format_version: FORMAT_VERSION,
+            lines: Vec::new(),
+            cells: Vec::new(),
+        }
     }
 }

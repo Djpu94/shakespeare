@@ -54,18 +54,26 @@ pub enum AppError {
 
 impl AppError {
     pub fn io(path: &Path, source: io::Error) -> Self {
-        Self::Io { path: path.to_path_buf(), source }
+        Self::Io {
+            path: path.to_path_buf(),
+            source,
+        }
     }
 
     pub fn json(path: &Path, source: serde_json::Error) -> Self {
-        Self::Json { path: path.to_path_buf(), source }
+        Self::Json {
+            path: path.to_path_buf(),
+            source,
+        }
     }
 
     /// Discriminante estable para que el frontend decida qué mostrar.
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Domain(DomainError::InvalidProjectName(_)) => "invalidProjectName",
-            Self::Domain(DomainError::UnsupportedFormatVersion { .. }) => "unsupportedFormatVersion",
+            Self::Domain(DomainError::UnsupportedFormatVersion { .. }) => {
+                "unsupportedFormatVersion"
+            }
             Self::Domain(DomainError::InvalidBinderTree(_)) => "invalidBinderTree",
             Self::Domain(DomainError::NodeNotFound(_)) => "nodeNotFound",
             Self::Domain(DomainError::InvalidMove(_)) => "invalidMove",

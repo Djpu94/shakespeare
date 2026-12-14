@@ -47,7 +47,15 @@ pub async fn create_binder_node(
     position: Option<usize>,
 ) -> AppResult<BinderMutation> {
     with_project(state, move |p| {
-        service::create_node(&STORE, &mut p.index, &p.root, parent_id.as_deref(), kind, &title, position)
+        service::create_node(
+            &STORE,
+            &mut p.index,
+            &p.root,
+            parent_id.as_deref(),
+            kind,
+            &title,
+            position,
+        )
     })
     .await
 }
@@ -58,8 +66,10 @@ pub async fn rename_binder_node(
     node_id: String,
     title: String,
 ) -> AppResult<BinderMutation> {
-    with_project(state, move |p| service::rename_node(&STORE, &mut p.index, &p.root, &node_id, &title))
-        .await
+    with_project(state, move |p| {
+        service::rename_node(&STORE, &mut p.index, &p.root, &node_id, &title)
+    })
+    .await
 }
 
 /// Mueve o reordena uno o varios nodos. `position` es el índice entre los hijos
@@ -72,7 +82,14 @@ pub async fn move_binder_node(
     position: usize,
 ) -> AppResult<BinderMutation> {
     with_project(state, move |p| {
-        service::move_nodes(&STORE, &mut p.index, &p.root, &node_ids, target_parent_id.as_deref(), position)
+        service::move_nodes(
+            &STORE,
+            &mut p.index,
+            &p.root,
+            &node_ids,
+            target_parent_id.as_deref(),
+            position,
+        )
     })
     .await
 }
@@ -82,7 +99,10 @@ pub async fn duplicate_binder_nodes(
     state: State<'_, AppState>,
     node_ids: Vec<String>,
 ) -> AppResult<BinderMutation> {
-    with_project(state, move |p| service::duplicate_nodes(&STORE, &mut p.index, &p.root, &node_ids)).await
+    with_project(state, move |p| {
+        service::duplicate_nodes(&STORE, &mut p.index, &p.root, &node_ids)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -90,7 +110,10 @@ pub async fn trash_binder_nodes(
     state: State<'_, AppState>,
     node_ids: Vec<String>,
 ) -> AppResult<BinderMutation> {
-    with_project(state, move |p| service::trash_nodes(&STORE, &mut p.index, &p.root, &node_ids)).await
+    with_project(state, move |p| {
+        service::trash_nodes(&STORE, &mut p.index, &p.root, &node_ids)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -98,7 +121,10 @@ pub async fn restore_binder_nodes(
     state: State<'_, AppState>,
     node_ids: Vec<String>,
 ) -> AppResult<BinderMutation> {
-    with_project(state, move |p| service::restore_nodes(&STORE, &mut p.index, &p.root, &node_ids)).await
+    with_project(state, move |p| {
+        service::restore_nodes(&STORE, &mut p.index, &p.root, &node_ids)
+    })
+    .await
 }
 
 /// Borrado definitivo; solo admite nodos que ya están en la papelera.
@@ -107,7 +133,10 @@ pub async fn delete_binder_nodes(
     state: State<'_, AppState>,
     node_ids: Vec<String>,
 ) -> AppResult<BinderMutation> {
-    with_project(state, move |p| service::delete_nodes(&STORE, &mut p.index, &p.root, &node_ids)).await
+    with_project(state, move |p| {
+        service::delete_nodes(&STORE, &mut p.index, &p.root, &node_ids)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -128,8 +157,10 @@ pub async fn upsert_taxonomy_item(
     kind: TaxonomyKind,
     item: TaxonomyItemInput,
 ) -> AppResult<BinderMutation> {
-    with_project(state, move |p| service::upsert_taxonomy_item(&STORE, &mut p.index, &p.root, kind, item))
-        .await
+    with_project(state, move |p| {
+        service::upsert_taxonomy_item(&STORE, &mut p.index, &p.root, kind, item)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -149,8 +180,10 @@ pub async fn upsert_collection(
     state: State<'_, AppState>,
     collection: CollectionInput,
 ) -> AppResult<BinderMutation> {
-    with_project(state, move |p| service::upsert_collection(&STORE, &mut p.index, &p.root, collection))
-        .await
+    with_project(state, move |p| {
+        service::upsert_collection(&STORE, &mut p.index, &p.root, collection)
+    })
+    .await
 }
 
 #[tauri::command]

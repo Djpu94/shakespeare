@@ -24,15 +24,31 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let dir = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "la ruta no tiene directorio padre"))?;
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "la ruta no tiene directorio padre",
+            )
+        })?;
     let file_name = path
         .file_name()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "la ruta no tiene nombre de archivo"))?
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "la ruta no tiene nombre de archivo",
+            )
+        })?
         .to_string_lossy();
-    let tmp_path = dir.join(format!(".{file_name}.{}{TMP_SUFFIX}", Uuid::new_v4().simple()));
+    let tmp_path = dir.join(format!(
+        ".{file_name}.{}{TMP_SUFFIX}",
+        Uuid::new_v4().simple()
+    ));
 
     let result: io::Result<()> = (|| {
-        let mut file = OpenOptions::new().write(true).create_new(true).open(&tmp_path)?;
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp_path)?;
         file.write_all(bytes)?;
         file.sync_all()?;
         drop(file); // en Windows no se puede renombrar un archivo con handles abiertos
@@ -93,7 +109,13 @@ mod tests {
         assert_eq!(fs::read(&target).unwrap(), b"version 2");
         let leftovers = fs::read_dir(dir.path())
             .unwrap()
-            .filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().ends_with(TMP_SUFFIX))
+            .filter(|e| {
+                e.as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .ends_with(TMP_SUFFIX)
+            })
             .count();
         assert_eq!(leftovers, 0);
     }

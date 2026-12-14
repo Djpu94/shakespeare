@@ -50,7 +50,10 @@ pub fn ensure_format_version(found: u32) -> Result<(), DomainError> {
     if (1..=FORMAT_VERSION).contains(&found) {
         Ok(())
     } else {
-        Err(DomainError::UnsupportedFormatVersion { found, supported: FORMAT_VERSION })
+        Err(DomainError::UnsupportedFormatVersion {
+            found,
+            supported: FORMAT_VERSION,
+        })
     }
 }
 
@@ -60,11 +63,19 @@ pub fn project_folder_name(title: &str) -> Result<String, DomainError> {
     let cleaned: String = title
         .trim()
         .chars()
-        .map(|c| if c.is_control() || FORBIDDEN_PATH_CHARS.contains(&c) { '-' } else { c })
+        .map(|c| {
+            if c.is_control() || FORBIDDEN_PATH_CHARS.contains(&c) {
+                '-'
+            } else {
+                c
+            }
+        })
         .take(MAX_FOLDER_NAME_CHARS)
         .collect();
     // Windows no admite nombres terminados en punto o espacio.
-    let stem = cleaned.trim_end_matches(|c: char| c == '.' || c.is_whitespace()).trim_start();
+    let stem = cleaned
+        .trim_end_matches(|c: char| c == '.' || c.is_whitespace())
+        .trim_start();
 
     if stem.is_empty() || stem.chars().all(|c| c == '-' || c == '.') {
         return Err(DomainError::InvalidProjectName(
@@ -72,7 +83,10 @@ pub fn project_folder_name(title: &str) -> Result<String, DomainError> {
         ));
     }
     let base = stem.split('.').next().unwrap_or(stem).trim();
-    if RESERVED_WINDOWS_NAMES.iter().any(|r| r.eq_ignore_ascii_case(base)) {
+    if RESERVED_WINDOWS_NAMES
+        .iter()
+        .any(|r| r.eq_ignore_ascii_case(base))
+    {
         return Err(DomainError::InvalidProjectName(format!(
             "«{stem}» es un nombre reservado del sistema"
         )));

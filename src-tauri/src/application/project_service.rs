@@ -7,7 +7,9 @@ use chrono::{DateTime, Utc};
 
 use super::error::{AppError, AppResult};
 use super::ports::{IndexStats, ProjectContents, ProjectIndex, ProjectStore};
-use crate::domain::binder::{BinderDocument, BinderNodeKind, BinderNodeMeta, BinderRole, BinderTreeState};
+use crate::domain::binder::{
+    BinderDocument, BinderNodeKind, BinderNodeMeta, BinderRole, BinderTreeState,
+};
 use crate::domain::collections::CollectionsState;
 use crate::domain::escaleta::EscaletaState;
 use crate::domain::plot::PlotGridState;
@@ -25,20 +27,36 @@ pub fn seed_contents(title: &str, now: DateTime<Utc>) -> ProjectContents {
         .map(|(role, order)| BinderNodeMeta::system_root(*role, order, now))
         .collect();
     let manuscript_id = nodes[0].id.clone();
-    let chapter =
-        BinderNodeMeta::new(BinderNodeKind::Chapter, "Capítulo 1", Some(manuscript_id), 0, now);
-    let scene =
-        BinderNodeMeta::new(BinderNodeKind::Scene, "Escena 1", Some(chapter.id.clone()), 0, now);
+    let chapter = BinderNodeMeta::new(
+        BinderNodeKind::Chapter,
+        "Capítulo 1",
+        Some(manuscript_id),
+        0,
+        now,
+    );
+    let scene = BinderNodeMeta::new(
+        BinderNodeKind::Scene,
+        "Escena 1",
+        Some(chapter.id.clone()),
+        0,
+        now,
+    );
     let documents = [&chapter, &scene]
         .iter()
-        .map(|n| BinderDocument { node_id: n.id.clone(), body: String::new() })
+        .map(|n| BinderDocument {
+            node_id: n.id.clone(),
+            body: String::new(),
+        })
         .collect();
     nodes.push(chapter);
     nodes.push(scene);
 
     ProjectContents {
         meta: ProjectMeta::new(title, now),
-        tree: BinderTreeState { format_version: FORMAT_VERSION, nodes },
+        tree: BinderTreeState {
+            format_version: FORMAT_VERSION,
+            nodes,
+        },
         taxonomy: BinderTaxonomy::default_seed(),
         collections: CollectionsState::empty(),
         documents,
@@ -177,7 +195,10 @@ mod tests {
         ));
         let fake = dir.path().join("vacío.skakespeare");
         fs::create_dir(&fake).unwrap();
-        assert!(matches!(open_project(&FsProjectRepo, &fake), Err(AppError::NotAProject(_))));
+        assert!(matches!(
+            open_project(&FsProjectRepo, &fake),
+            Err(AppError::NotAProject(_))
+        ));
     }
 
     #[test]
@@ -193,7 +214,9 @@ mod tests {
         assert_eq!((stats.nodes, stats.documents, stats.acts), (8, 2, 3));
 
         // Sin cambios en disco: no se reconstruye.
-        assert!(refresh_index_if_stale(&FsProjectRepo, &mut index, &root).unwrap().is_none());
+        assert!(refresh_index_if_stale(&FsProjectRepo, &mut index, &root)
+            .unwrap()
+            .is_none());
 
         // Edición externa del Markdown: se detecta y se reindexa.
         write_atomic(
@@ -201,7 +224,9 @@ mod tests {
             "---\nid: x\n---\n\nLa canción del faro sonaba al amanecer.\n".as_bytes(),
         )
         .unwrap();
-        assert!(refresh_index_if_stale(&FsProjectRepo, &mut index, &root).unwrap().is_some());
+        assert!(refresh_index_if_stale(&FsProjectRepo, &mut index, &root)
+            .unwrap()
+            .is_some());
 
         let (hit, words): (String, u32) = index
             .connection()

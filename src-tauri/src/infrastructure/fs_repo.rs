@@ -57,7 +57,9 @@ pub fn index_path(root: &Path) -> PathBuf {
 }
 
 pub fn document_path(root: &Path, node_id: &str) -> PathBuf {
-    root.join(BINDER_DIR).join(DOCS_DIR).join(format!("{node_id}.md"))
+    root.join(BINDER_DIR)
+        .join(DOCS_DIR)
+        .join(format!("{node_id}.md"))
 }
 
 fn tree_path(root: &Path) -> PathBuf {
@@ -86,7 +88,9 @@ fn checked_document_path(root: &Path, node_id: &str) -> AppResult<PathBuf> {
     if is_safe_id(node_id) {
         Ok(document_path(root, node_id))
     } else {
-        Err(AppError::Internal(format!("id de documento no válido: {node_id}")))
+        Err(AppError::Internal(format!(
+            "id de documento no válido: {node_id}"
+        )))
     }
 }
 
@@ -161,7 +165,10 @@ impl ProjectStore for FsProjectRepo {
         let root_meta = fs::metadata(root).map_err(|e| AppError::io(root, e))?;
         acc.observe_mtime(&root_meta);
         walk(root, &mut acc)?;
-        Ok(format!("{}:{}:{}", acc.files, acc.bytes, acc.latest_mtime_nanos))
+        Ok(format!(
+            "{}:{}:{}",
+            acc.files, acc.bytes, acc.latest_mtime_nanos
+        ))
     }
 
     fn load_tree(&self, root: &Path) -> AppResult<BinderTreeState> {
@@ -239,8 +246,12 @@ fn write_skeleton(repo: &FsProjectRepo, root: &Path, contents: &ProjectContents)
     repo.save_collections(root, &contents.collections)?;
 
     // Documentos antes que el árbol: tree.json nunca apunta a un .md inexistente.
-    let nodes: HashMap<&str, &BinderNodeMeta> =
-        contents.tree.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    let nodes: HashMap<&str, &BinderNodeMeta> = contents
+        .tree
+        .nodes
+        .iter()
+        .map(|n| (n.id.as_str(), n))
+        .collect();
     for doc in &contents.documents {
         let node = nodes.get(doc.node_id.as_str()).ok_or_else(|| {
             AppError::Internal(format!("documento sin nodo en el árbol: {}", doc.node_id))
@@ -269,7 +280,10 @@ fn load_document(
         }
         Err(err) => return Err(AppError::io(&path, err)),
     };
-    Ok(BinderDocument { node_id: node.id.clone(), body })
+    Ok(BinderDocument {
+        node_id: node.id.clone(),
+        body,
+    })
 }
 
 fn load_snapshot_metas(root: &Path, warnings: &mut Vec<String>) -> AppResult<Vec<SnapshotMeta>> {
@@ -290,7 +304,7 @@ fn load_snapshot_metas(root: &Path, warnings: &mut Vec<String>) -> AppResult<Vec
             }
         }
     }
-    snapshots.sort_by(|a, b| a.created_at.cmp(&b.created_at));
+    snapshots.sort_by_key(|s| s.created_at);
     Ok(snapshots)
 }
 
@@ -405,7 +419,10 @@ mod tests {
     #[test]
     fn strips_frontmatter_in_lf_and_crlf() {
         assert_eq!(strip_frontmatter("---\nid: a\n---\n\nHola"), "Hola");
-        assert_eq!(strip_frontmatter("\u{feff}---\r\nid: a\r\n---\r\n\r\nHola"), "Hola");
+        assert_eq!(
+            strip_frontmatter("\u{feff}---\r\nid: a\r\n---\r\n\r\nHola"),
+            "Hola"
+        );
     }
 
     #[test]
@@ -432,8 +449,15 @@ mod tests {
     #[test]
     fn document_paths_reject_unsafe_ids() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(FsProjectRepo.read_document(dir.path(), "../../secreto").is_err());
+        assert!(FsProjectRepo
+            .read_document(dir.path(), "../../secreto")
+            .is_err());
         assert!(FsProjectRepo.delete_document(dir.path(), "..\\x").is_err());
-        assert_eq!(FsProjectRepo.read_document(dir.path(), "no-existe").unwrap(), "");
+        assert_eq!(
+            FsProjectRepo
+                .read_document(dir.path(), "no-existe")
+                .unwrap(),
+            ""
+        );
     }
 }

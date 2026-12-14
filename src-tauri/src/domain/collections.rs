@@ -48,10 +48,19 @@ pub struct SmartCondition {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum CollectionDefinition {
-    Manual { node_ids: Vec<String> },
-    Smart { match_mode: MatchMode, conditions: Vec<SmartCondition> },
+    Manual {
+        node_ids: Vec<String>,
+    },
+    Smart {
+        match_mode: MatchMode,
+        conditions: Vec<SmartCondition>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,7 +97,10 @@ pub struct CollectionsState {
 
 impl CollectionsState {
     pub fn empty() -> Self {
-        Self { format_version: FORMAT_VERSION, collections: Vec::new() }
+        Self {
+            format_version: FORMAT_VERSION,
+            collections: Vec::new(),
+        }
     }
 
     pub fn require(&self, id: &str) -> Result<&BinderCollection, DomainError> {
@@ -100,7 +112,11 @@ impl CollectionsState {
 
     /// Crea o reemplaza una colección. En las manuales se descartan ids
     /// inexistentes y duplicados. Devuelve el id.
-    pub fn upsert(&mut self, input: CollectionInput, tree: &BinderTreeState) -> Result<String, DomainError> {
+    pub fn upsert(
+        &mut self,
+        input: CollectionInput,
+        tree: &BinderTreeState,
+    ) -> Result<String, DomainError> {
         let name = input.name.trim().to_string();
         if name.is_empty() || name.chars().count() > MAX_NAME_CHARS {
             return Err(DomainError::InvalidName(format!(
@@ -133,7 +149,12 @@ impl CollectionsState {
             }
             None => {
                 let id = new_id();
-                self.collections.push(BinderCollection { id: id.clone(), name, color: input.color, definition });
+                self.collections.push(BinderCollection {
+                    id: id.clone(),
+                    name,
+                    color: input.color,
+                    definition,
+                });
                 Ok(id)
             }
         }
@@ -191,19 +212,23 @@ pub fn resolve_collection(
             .filter(|id| tree.get(id).is_some())
             .cloned()
             .collect(),
-        CollectionDefinition::Smart { match_mode, conditions } => {
+        CollectionDefinition::Smart {
+            match_mode,
+            conditions,
+        } => {
             if conditions.is_empty() {
                 return Vec::new();
             }
             tree.display_order()
                 .into_iter()
                 .filter(|id| {
-                    let Some(node) = tree.get(id) else { return false };
+                    let Some(node) = tree.get(id) else {
+                        return false;
+                    };
                     if node.role.is_some() || tree.is_in_trash(id) {
                         return false;
                     }
-                    let mut results =
-                        conditions.iter().map(|c| matches(tree, node, c, text_hits));
+                    let mut results = conditions.iter().map(|c| matches(tree, node, c, text_hits));
                     match match_mode {
                         MatchMode::All => results.all(|ok| ok),
                         MatchMode::Any => results.any(|ok| ok),
@@ -226,9 +251,9 @@ fn matches(
         SmartRule::Status(status) => node.status_id == *status,
         SmartRule::Keyword(keyword) => node.keyword_ids.contains(keyword),
         SmartRule::TitleContains(text) => fold(&node.title).contains(&fold(text)),
-        SmartRule::TextMatches(query) => {
-            text_hits.get(query).is_some_and(|ids| ids.contains(&node.id))
-        }
+        SmartRule::TextMatches(query) => text_hits
+            .get(query)
+            .is_some_and(|ids| ids.contains(&node.id)),
         SmartRule::DescendantOf(ancestor) => {
             node.id != *ancestor && tree.is_self_or_ancestor(ancestor, &node.id)
         }
@@ -262,7 +287,10 @@ mod tests {
     use chrono::Utc;
 
     fn cond(rule: SmartRule) -> SmartCondition {
-        SmartCondition { negate: false, rule }
+        SmartCondition {
+            negate: false,
+            rule,
+        }
     }
 
     fn smart(mode: MatchMode, conditions: Vec<SmartCondition>) -> BinderCollection {
@@ -270,7 +298,10 @@ mod tests {
             id: "c".into(),
             name: "c".into(),
             color: None,
-            definition: CollectionDefinition::Smart { match_mode: mode, conditions },
+            definition: CollectionDefinition::Smart {
+                match_mode: mode,
+                conditions,
+            },
         }
     }
 
@@ -278,7 +309,10 @@ mod tests {
     fn json_shape_is_stable() {
         let json = serde_json::to_value(smart(
             MatchMode::All,
-            vec![SmartCondition { negate: true, rule: SmartRule::Label(None) }],
+            vec![SmartCondition {
+                negate: true,
+                rule: SmartRule::Label(None),
+            }],
         ))
         .unwrap();
         assert_eq!(
@@ -294,35 +328,97 @@ mod tests {
     #[test]
     fn smart_collections_filter_by_rules_and_skip_trash() {
         let now = Utc::now();
-        let mut tree = BinderTreeState { format_version: 1, nodes: Vec::new() };
+        let mut tree = BinderTreeState {
+            format_version: 1,
+            nodes: Vec::new(),
+        };
         let manuscript = ensure_root(&mut tree, BinderRole::Manuscript, now);
-        let cap = create_node(&mut tree, Some(&manuscript), BinderNodeKind::Chapter, "Capítulo", None, now).unwrap();
-        let e1 = create_node(&mut tree, Some(&cap), BinderNodeKind::Scene, "Canción del faro", None, now).unwrap();
-        let e2 = create_node(&mut tree, Some(&cap), BinderNodeKind::Scene, "Huida", None, now).unwrap();
-        let e3 = create_node(&mut tree, Some(&manuscript), BinderNodeKind::Scene, "Epílogo", None, now).unwrap();
+        let cap = create_node(
+            &mut tree,
+            Some(&manuscript),
+            BinderNodeKind::Chapter,
+            "Capítulo",
+            None,
+            now,
+        )
+        .unwrap();
+        let e1 = create_node(
+            &mut tree,
+            Some(&cap),
+            BinderNodeKind::Scene,
+            "Canción del faro",
+            None,
+            now,
+        )
+        .unwrap();
+        let e2 = create_node(
+            &mut tree,
+            Some(&cap),
+            BinderNodeKind::Scene,
+            "Huida",
+            None,
+            now,
+        )
+        .unwrap();
+        let e3 = create_node(
+            &mut tree,
+            Some(&manuscript),
+            BinderNodeKind::Scene,
+            "Epílogo",
+            None,
+            now,
+        )
+        .unwrap();
         tree.require_mut(&e2).unwrap().label_id = Some("L".into());
-        trash_nodes(&mut tree, &[e3.clone()], now).unwrap();
+        trash_nodes(&mut tree, std::slice::from_ref(&e3), now).unwrap();
 
         let none = HashMap::new();
-        let scenes = smart(MatchMode::All, vec![cond(SmartRule::Kind(BinderNodeKind::Scene))]);
-        assert_eq!(resolve_collection(&tree, &scenes, &none), [e1.clone(), e2.clone()]);
+        let scenes = smart(
+            MatchMode::All,
+            vec![cond(SmartRule::Kind(BinderNodeKind::Scene))],
+        );
+        assert_eq!(
+            resolve_collection(&tree, &scenes, &none),
+            [e1.clone(), e2.clone()]
+        );
 
         let unlabeled_scenes = smart(
             MatchMode::All,
-            vec![cond(SmartRule::Kind(BinderNodeKind::Scene)), cond(SmartRule::Label(None))],
+            vec![
+                cond(SmartRule::Kind(BinderNodeKind::Scene)),
+                cond(SmartRule::Label(None)),
+            ],
         );
-        assert_eq!(resolve_collection(&tree, &unlabeled_scenes, &none), [e1.clone()]);
+        assert_eq!(
+            resolve_collection(&tree, &unlabeled_scenes, &none),
+            std::slice::from_ref(&e1)
+        );
 
-        let title = smart(MatchMode::Any, vec![cond(SmartRule::TitleContains("CANCION".into()))]);
-        assert_eq!(resolve_collection(&tree, &title, &none), [e1.clone()]);
+        let title = smart(
+            MatchMode::Any,
+            vec![cond(SmartRule::TitleContains("CANCION".into()))],
+        );
+        assert_eq!(
+            resolve_collection(&tree, &title, &none),
+            std::slice::from_ref(&e1)
+        );
 
         let not_in_cap = smart(
             MatchMode::All,
-            vec![SmartCondition { negate: true, rule: SmartRule::DescendantOf(cap.clone()) }],
+            vec![SmartCondition {
+                negate: true,
+                rule: SmartRule::DescendantOf(cap.clone()),
+            }],
         );
-        assert_eq!(resolve_collection(&tree, &not_in_cap, &none), [cap.clone()]);
+        assert_eq!(
+            resolve_collection(&tree, &not_in_cap, &none),
+            std::slice::from_ref(&cap)
+        );
 
-        let text = smart(MatchMode::All, vec![cond(SmartRule::TextMatches("faro".into()))]);
+        let text = smart(
+            MatchMode::All,
+            vec![cond(SmartRule::TextMatches("faro".into()))],
+        );
         let hits = HashMap::from([("faro".to_string(), HashSet::from([e1.clone(), e3]))]);
         assert_eq!(resolve_collection(&tree, &text, &hits), [e1]);
     }
@@ -330,9 +426,20 @@ mod tests {
     #[test]
     fn manual_collections_drop_unknown_and_deleted_nodes() {
         let now = Utc::now();
-        let mut tree = BinderTreeState { format_version: 1, nodes: Vec::new() };
+        let mut tree = BinderTreeState {
+            format_version: 1,
+            nodes: Vec::new(),
+        };
         let manuscript = ensure_root(&mut tree, BinderRole::Manuscript, now);
-        let a = create_node(&mut tree, Some(&manuscript), BinderNodeKind::Scene, "A", None, now).unwrap();
+        let a = create_node(
+            &mut tree,
+            Some(&manuscript),
+            BinderNodeKind::Scene,
+            "A",
+            None,
+            now,
+        )
+        .unwrap();
 
         let mut state = CollectionsState::empty();
         let id = state
@@ -349,7 +456,10 @@ mod tests {
             )
             .unwrap();
         let collection = state.require(&id).unwrap().clone();
-        assert_eq!(resolve_collection(&tree, &collection, &HashMap::new()), [a.clone()]);
+        assert_eq!(
+            resolve_collection(&tree, &collection, &HashMap::new()),
+            std::slice::from_ref(&a)
+        );
 
         assert!(state.forget_nodes(&[a]));
         assert!(!state.forget_nodes(&["otro".into()]));

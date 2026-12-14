@@ -64,7 +64,12 @@ pub struct BinderTaxonomy {
 
 impl BinderTaxonomy {
     pub fn empty() -> Self {
-        Self { format_version: FORMAT_VERSION, labels: Vec::new(), statuses: Vec::new(), keywords: Vec::new() }
+        Self {
+            format_version: FORMAT_VERSION,
+            labels: Vec::new(),
+            statuses: Vec::new(),
+            keywords: Vec::new(),
+        }
     }
 
     /// Valores iniciales de un proyecto nuevo.
@@ -128,7 +133,11 @@ impl BinderTaxonomy {
 
     /// Crea o actualiza un elemento. Los nombres son únicos por tipo (sin
     /// distinguir mayúsculas). Devuelve el id.
-    pub fn upsert(&mut self, kind: TaxonomyKind, input: TaxonomyItemInput) -> Result<String, DomainError> {
+    pub fn upsert(
+        &mut self,
+        kind: TaxonomyKind,
+        input: TaxonomyItemInput,
+    ) -> Result<String, DomainError> {
         let name = input.name.trim().to_string();
         if name.is_empty() || name.chars().count() > MAX_NAME_CHARS {
             return Err(DomainError::InvalidName(format!(
@@ -139,10 +148,9 @@ impl BinderTaxonomy {
             Some(c) if !c.trim().is_empty() => Some(normalize_color(&c)?),
             _ => None,
         };
-        let duplicate = self
-            .items(kind)
-            .iter()
-            .any(|i| i.name.to_lowercase() == name.to_lowercase() && Some(&i.id) != input.id.as_ref());
+        let duplicate = self.items(kind).iter().any(|i| {
+            i.name.to_lowercase() == name.to_lowercase() && Some(&i.id) != input.id.as_ref()
+        });
         if duplicate {
             return Err(DomainError::InvalidName(format!("ya existe «{name}»")));
         }
@@ -160,7 +168,11 @@ impl BinderTaxonomy {
             }
             None => {
                 let id = new_id();
-                self.items_mut(kind).push(TaxonomyItem { id: id.clone(), name, color });
+                self.items_mut(kind).push(TaxonomyItem {
+                    id: id.clone(),
+                    name,
+                    color,
+                });
                 Ok(id)
             }
         }
@@ -210,9 +222,14 @@ fn normalize_color(input: &str) -> Result<String, DomainError> {
         (true, 6) => Ok(format!("#{}", hex.to_ascii_lowercase())),
         (true, 3) => Ok(format!(
             "#{}",
-            hex.chars().flat_map(|c| [c, c]).collect::<String>().to_ascii_lowercase()
+            hex.chars()
+                .flat_map(|c| [c, c])
+                .collect::<String>()
+                .to_ascii_lowercase()
         )),
-        _ => Err(DomainError::InvalidName(format!("color no válido: {input}"))),
+        _ => Err(DomainError::InvalidName(format!(
+            "color no válido: {input}"
+        ))),
     }
 }
 
@@ -223,20 +240,34 @@ mod tests {
     use chrono::Utc;
 
     fn input(name: &str, color: Option<&str>) -> TaxonomyItemInput {
-        TaxonomyItemInput { id: None, name: name.into(), color: color.map(Into::into) }
+        TaxonomyItemInput {
+            id: None,
+            name: name.into(),
+            color: color.map(Into::into),
+        }
     }
 
     #[test]
     fn upsert_validates_names_and_colors() {
         let mut t = BinderTaxonomy::empty();
-        let id = t.upsert(TaxonomyKind::Keyword, input(" Noche ", Some("#ABC"))).unwrap();
+        let id = t
+            .upsert(TaxonomyKind::Keyword, input(" Noche ", Some("#ABC")))
+            .unwrap();
         assert_eq!(t.keywords[0].name, "Noche");
         assert_eq!(t.keywords[0].color.as_deref(), Some("#aabbcc"));
-        assert!(t.upsert(TaxonomyKind::Keyword, input("noche", None)).is_err());
+        assert!(t
+            .upsert(TaxonomyKind::Keyword, input("noche", None))
+            .is_err());
         assert!(t.upsert(TaxonomyKind::Keyword, input("", None)).is_err());
-        assert!(t.upsert(TaxonomyKind::Keyword, input("Día", Some("rojo"))).is_err());
+        assert!(t
+            .upsert(TaxonomyKind::Keyword, input("Día", Some("rojo")))
+            .is_err());
 
-        let renamed = TaxonomyItemInput { id: Some(id.clone()), name: "NOCHE".into(), color: None };
+        let renamed = TaxonomyItemInput {
+            id: Some(id.clone()),
+            name: "NOCHE".into(),
+            color: None,
+        };
         assert_eq!(t.upsert(TaxonomyKind::Keyword, renamed).unwrap(), id);
         assert_eq!(t.keywords[0].name, "NOCHE");
     }
@@ -247,7 +278,10 @@ mod tests {
         let label = t.labels[0].id.clone();
         let mut node = BinderNodeMeta::new(BinderNodeKind::Scene, "E", None, 0, Utc::now());
         node.label_id = Some(label.clone());
-        let mut tree = BinderTreeState { format_version: 1, nodes: vec![node] };
+        let mut tree = BinderTreeState {
+            format_version: 1,
+            nodes: vec![node],
+        };
 
         assert_eq!(t.delete(TaxonomyKind::Label, &label, &mut tree).unwrap(), 1);
         assert!(tree.nodes[0].label_id.is_none());

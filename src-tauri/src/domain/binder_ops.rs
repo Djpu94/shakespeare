@@ -26,7 +26,9 @@ pub fn create_node(
     if let Some(parent) = parent_id {
         let parent_node = tree.require(parent)?;
         if parent_node.role == Some(BinderRole::Trash) || tree.is_in_trash(parent) {
-            return Err(DomainError::InvalidMove("no se pueden crear elementos en la papelera".into()));
+            return Err(DomainError::InvalidMove(
+                "no se pueden crear elementos en la papelera".into(),
+            ));
         }
     }
 
@@ -97,9 +99,15 @@ pub fn move_nodes(
         .collect();
 
     let current = tree.children_ids(target);
-    let insert_at = current.iter().take(position).filter(|id| !selection.contains(id)).count();
-    let mut new_children: Vec<String> =
-        current.into_iter().filter(|id| !selection.contains(id)).collect();
+    let insert_at = current
+        .iter()
+        .take(position)
+        .filter(|id| !selection.contains(id))
+        .count();
+    let mut new_children: Vec<String> = current
+        .into_iter()
+        .filter(|id| !selection.contains(id))
+        .collect();
     new_children.splice(insert_at..insert_at, selection.iter().cloned());
 
     for (id, old_parent, was_in_trash) in &previous {
@@ -143,7 +151,10 @@ pub fn duplicate_nodes(
         ensure_not_protected(tree, id)?;
     }
 
-    let mut result = Duplication { top_level_ids: Vec::new(), copies: Vec::new() };
+    let mut result = Duplication {
+        top_level_ids: Vec::new(),
+        copies: Vec::new(),
+    };
     for original_id in selection {
         let subtree = tree.subtree_ids(&original_id);
         let mapping: HashMap<String, String> =
@@ -161,7 +172,9 @@ pub fn duplicate_nodes(
             copy.created_at = now;
             copy.updated_at = now;
             clones.push(copy);
-            result.copies.push((old_id.clone(), mapping[old_id].clone()));
+            result
+                .copies
+                .push((old_id.clone(), mapping[old_id].clone()));
         }
 
         let parent = tree.require(&original_id)?.parent_id.clone();
@@ -173,7 +186,10 @@ pub fn duplicate_nodes(
             .into_iter()
             .filter(|id| id != &new_top)
             .collect();
-        let at = siblings.iter().position(|id| id == &original_id).map_or(siblings.len(), |i| i + 1);
+        let at = siblings
+            .iter()
+            .position(|id| id == &original_id)
+            .map_or(siblings.len(), |i| i + 1);
         siblings.insert(at, new_top.clone());
         assign_order(tree, &siblings);
         result.top_level_ids.push(new_top);
@@ -216,21 +232,35 @@ pub fn restore_nodes(
     for id in &selection {
         let original = tree.require(id)?.trashed_from.clone();
         let destination = match original {
-            Some(parent) if tree.get(&parent).is_some() && !tree.is_in_trash(&parent)
-                && tree.root_with_role(BinderRole::Trash).map(|t| t.id.as_str()) != Some(parent.as_str()) =>
+            Some(parent)
+                if tree.get(&parent).is_some()
+                    && !tree.is_in_trash(&parent)
+                    && tree
+                        .root_with_role(BinderRole::Trash)
+                        .map(|t| t.id.as_str())
+                        != Some(parent.as_str()) =>
             {
                 Some(parent)
             }
             _ => Some(ensure_root(tree, BinderRole::Manuscript, now)),
         };
-        move_nodes(tree, std::slice::from_ref(id), destination.as_deref(), usize::MAX, now)?;
+        move_nodes(
+            tree,
+            std::slice::from_ref(id),
+            destination.as_deref(),
+            usize::MAX,
+            now,
+        )?;
     }
     Ok(selection)
 }
 
 /// Elimina definitivamente nodos que ya están en la papelera, con su subárbol.
 /// Devuelve todos los ids eliminados (para borrar sus archivos).
-pub fn delete_nodes(tree: &mut BinderTreeState, ids: &[String]) -> Result<Vec<String>, DomainError> {
+pub fn delete_nodes(
+    tree: &mut BinderTreeState,
+    ids: &[String],
+) -> Result<Vec<String>, DomainError> {
     let selection = top_level_selection(tree, ids)?;
     for id in &selection {
         if !tree.is_in_trash(id) {
@@ -309,7 +339,8 @@ pub fn apply_metadata(
                 node.keyword_ids.push(keyword.clone());
             }
         }
-        node.keyword_ids.retain(|k| !patch.remove_keyword_ids.contains(k));
+        node.keyword_ids
+            .retain(|k| !patch.remove_keyword_ids.contains(k));
         if let Some(include) = patch.include_in_compile {
             node.include_in_compile = include;
         }
@@ -402,12 +433,31 @@ mod tests {
     /// Manuscrito > [Cap 1 > [E1, E2], Cap 2] ; Personajes ; Papelera
     fn sample() -> (BinderTreeState, HashMap<&'static str, String>) {
         let now = Utc::now();
-        let mut tree = BinderTreeState { format_version: 1, nodes: Vec::new() };
+        let mut tree = BinderTreeState {
+            format_version: 1,
+            nodes: Vec::new(),
+        };
         let manuscript = ensure_root(&mut tree, BinderRole::Manuscript, now);
         let characters = ensure_root(&mut tree, BinderRole::Characters, now);
         let trash = ensure_root(&mut tree, BinderRole::Trash, now);
-        let c1 = create_node(&mut tree, Some(&manuscript), BinderNodeKind::Chapter, "Cap 1", None, now).unwrap();
-        let c2 = create_node(&mut tree, Some(&manuscript), BinderNodeKind::Chapter, "Cap 2", None, now).unwrap();
+        let c1 = create_node(
+            &mut tree,
+            Some(&manuscript),
+            BinderNodeKind::Chapter,
+            "Cap 1",
+            None,
+            now,
+        )
+        .unwrap();
+        let c2 = create_node(
+            &mut tree,
+            Some(&manuscript),
+            BinderNodeKind::Chapter,
+            "Cap 2",
+            None,
+            now,
+        )
+        .unwrap();
         let e1 = create_node(&mut tree, Some(&c1), BinderNodeKind::Scene, "E1", None, now).unwrap();
         let e2 = create_node(&mut tree, Some(&c1), BinderNodeKind::Scene, "E2", None, now).unwrap();
         let ids = HashMap::from([
@@ -433,17 +483,48 @@ mod tests {
     #[test]
     fn create_inserts_at_position_and_rejects_trash() {
         let (mut tree, ids) = sample();
-        create_node(&mut tree, Some(&ids["c1"]), BinderNodeKind::Scene, " E0 ", Some(0), Utc::now()).unwrap();
+        create_node(
+            &mut tree,
+            Some(&ids["c1"]),
+            BinderNodeKind::Scene,
+            " E0 ",
+            Some(0),
+            Utc::now(),
+        )
+        .unwrap();
         assert_eq!(titles(&tree, &ids["c1"]), ["E0", "E1", "E2"]);
-        assert!(create_node(&mut tree, Some(&ids["trash"]), BinderNodeKind::Scene, "x", None, Utc::now()).is_err());
-        assert!(create_node(&mut tree, Some(&ids["c1"]), BinderNodeKind::Scene, "  ", None, Utc::now()).is_err());
+        assert!(create_node(
+            &mut tree,
+            Some(&ids["trash"]),
+            BinderNodeKind::Scene,
+            "x",
+            None,
+            Utc::now()
+        )
+        .is_err());
+        assert!(create_node(
+            &mut tree,
+            Some(&ids["c1"]),
+            BinderNodeKind::Scene,
+            "  ",
+            None,
+            Utc::now()
+        )
+        .is_err());
     }
 
     #[test]
     fn move_reorders_within_parent_using_pre_move_index() {
         let (mut tree, ids) = sample();
         // E1 al final de Cap 1: índice 2 en la lista [E1, E2] previa al movimiento.
-        move_nodes(&mut tree, &[ids["e1"].clone()], Some(&ids["c1"]), 2, Utc::now()).unwrap();
+        move_nodes(
+            &mut tree,
+            &[ids["e1"].clone()],
+            Some(&ids["c1"]),
+            2,
+            Utc::now(),
+        )
+        .unwrap();
         assert_eq!(titles(&tree, &ids["c1"]), ["E2", "E1"]);
         tree.validate().unwrap();
     }
@@ -460,9 +541,21 @@ mod tests {
     #[test]
     fn move_rejects_cycles_and_system_roots() {
         let (mut tree, ids) = sample();
-        let err = move_nodes(&mut tree, &[ids["c1"].clone()], Some(&ids["e1"]), 0, Utc::now());
+        let err = move_nodes(
+            &mut tree,
+            &[ids["c1"].clone()],
+            Some(&ids["e1"]),
+            0,
+            Utc::now(),
+        );
         assert!(matches!(err, Err(DomainError::InvalidMove(_))));
-        let err = move_nodes(&mut tree, &[ids["manuscript"].clone()], Some(&ids["characters"]), 0, Utc::now());
+        let err = move_nodes(
+            &mut tree,
+            &[ids["manuscript"].clone()],
+            Some(&ids["characters"]),
+            0,
+            Utc::now(),
+        );
         assert!(matches!(err, Err(DomainError::ProtectedNode(_))));
     }
 
@@ -478,14 +571,20 @@ mod tests {
         )
         .unwrap();
         assert_eq!(moved, [ids["c1"].clone()]);
-        assert_eq!(tree.get(&ids["e1"]).unwrap().parent_id.as_deref(), Some(ids["c1"].as_str()));
+        assert_eq!(
+            tree.get(&ids["e1"]).unwrap().parent_id.as_deref(),
+            Some(ids["c1"].as_str())
+        );
     }
 
     #[test]
     fn duplicate_copies_subtree_after_original() {
         let (mut tree, ids) = sample();
         let dup = duplicate_nodes(&mut tree, &[ids["c1"].clone()], Utc::now()).unwrap();
-        assert_eq!(titles(&tree, &ids["manuscript"]), ["Cap 1", "Cap 1 (copia)", "Cap 2"]);
+        assert_eq!(
+            titles(&tree, &ids["manuscript"]),
+            ["Cap 1", "Cap 1 (copia)", "Cap 2"]
+        );
         assert_eq!(dup.copies.len(), 3);
         assert_eq!(titles(&tree, &dup.top_level_ids[0]), ["E1", "E2"]);
         tree.validate().unwrap();
@@ -496,7 +595,10 @@ mod tests {
         let (mut tree, ids) = sample();
         trash_nodes(&mut tree, &[ids["e1"].clone()], Utc::now()).unwrap();
         assert!(tree.is_in_trash(&ids["e1"]));
-        assert_eq!(tree.get(&ids["e1"]).unwrap().trashed_from.as_deref(), Some(ids["c1"].as_str()));
+        assert_eq!(
+            tree.get(&ids["e1"]).unwrap().trashed_from.as_deref(),
+            Some(ids["c1"].as_str())
+        );
 
         restore_nodes(&mut tree, &[ids["e1"].clone()], Utc::now()).unwrap();
         assert_eq!(titles(&tree, &ids["c1"]), ["E2", "E1"]);
@@ -528,25 +630,46 @@ mod tests {
         let (mut tree, ids) = sample();
         let mut taxonomy = BinderTaxonomy::default_seed();
         let label = taxonomy
-            .upsert(TaxonomyKind::Label, TaxonomyItemInput { id: None, name: "Flashback".into(), color: None })
+            .upsert(
+                TaxonomyKind::Label,
+                TaxonomyItemInput {
+                    id: None,
+                    name: "Flashback".into(),
+                    color: None,
+                },
+            )
             .unwrap();
         let keyword = taxonomy
-            .upsert(TaxonomyKind::Keyword, TaxonomyItemInput { id: None, name: "Noche".into(), color: None })
+            .upsert(
+                TaxonomyKind::Keyword,
+                TaxonomyItemInput {
+                    id: None,
+                    name: "Noche".into(),
+                    color: None,
+                },
+            )
             .unwrap();
         let targets = [ids["e1"].clone(), ids["e2"].clone()];
 
-        let patch: MetadataPatch =
-            serde_json::from_value(serde_json::json!({ "labelId": label, "addKeywordIds": [keyword] })).unwrap();
+        let patch: MetadataPatch = serde_json::from_value(
+            serde_json::json!({ "labelId": label, "addKeywordIds": [keyword] }),
+        )
+        .unwrap();
         apply_metadata(&mut tree, &taxonomy, &targets, &patch, Utc::now()).unwrap();
-        assert_eq!(tree.get(&ids["e2"]).unwrap().label_id.as_deref(), Some(label.as_str()));
+        assert_eq!(
+            tree.get(&ids["e2"]).unwrap().label_id.as_deref(),
+            Some(label.as_str())
+        );
 
-        let clear: MetadataPatch = serde_json::from_value(serde_json::json!({ "labelId": null })).unwrap();
+        let clear: MetadataPatch =
+            serde_json::from_value(serde_json::json!({ "labelId": null })).unwrap();
         assert_eq!(clear.label_id, Some(None));
         apply_metadata(&mut tree, &taxonomy, &targets, &clear, Utc::now()).unwrap();
         assert!(tree.get(&ids["e1"]).unwrap().label_id.is_none());
         assert_eq!(tree.get(&ids["e1"]).unwrap().keyword_ids, [keyword]);
 
-        let bad: MetadataPatch = serde_json::from_value(serde_json::json!({ "statusId": "nope" })).unwrap();
+        let bad: MetadataPatch =
+            serde_json::from_value(serde_json::json!({ "statusId": "nope" })).unwrap();
         assert!(apply_metadata(&mut tree, &taxonomy, &targets, &bad, Utc::now()).is_err());
     }
 }
