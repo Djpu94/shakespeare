@@ -46,6 +46,7 @@ pub fn run() {
             commands::snapshot::diff_snapshot,
             commands::writing::get_writing_stats,
             commands::writing::update_project_targets,
+            commands::writing::record_writing_time,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar skakespeare");

@@ -45,6 +45,7 @@ async function setup() {
         wordCount: countWords(body),
         savedAt: "2026-12-14T00:00:00Z",
         wordDelta: 0,
+        typedDelta: 0,
         today: null,
         indexWarning: null,
       }),
@@ -137,7 +138,7 @@ describe("Scrivenings", () => {
     });
 
     expect(docs.saveDocument).toHaveBeenCalledTimes(1);
-    expect(docs.saveDocument).toHaveBeenCalledWith("e2", "Huida por el puerto. Llovía mucho.");
+    expect(docs.saveDocument).toHaveBeenCalledWith("e2", "Huida por el puerto. Llovía mucho.", undefined);
     expect(binder.getState().snapshot?.wordCounts.e2).toBe(6);
     expect(binder.getState().snapshot?.wordCounts.e1).toBe(3);
   });
@@ -200,8 +201,9 @@ describe("Scrivenings", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(700);
     });
-    expect(docs.saveDocument).toHaveBeenCalledWith("e2", "Huida ");
-    expect(docs.saveDocument).toHaveBeenCalledWith("nueva", "por el puerto.");
-    expect(docs.saveDocument).not.toHaveBeenCalledWith("e1", expect.anything());
+    // El texto pasa de un archivo a otro: ni se escribió ni se borró.
+    expect(docs.saveDocument).toHaveBeenCalledWith("e2", "Huida ", { pasted: 0, movedIn: 0, removed: 3 });
+    expect(docs.saveDocument).toHaveBeenCalledWith("nueva", "por el puerto.", { pasted: 0, movedIn: 3, removed: 0 });
+    expect(docs.saveDocument.mock.calls.map((c) => c[0])).not.toContain("e1");
   });
 });

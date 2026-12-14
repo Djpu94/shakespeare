@@ -8,6 +8,7 @@ const saved = (nodeId: string, body: string): DocumentSaved => ({
   wordCount: body.split(/\s+/).filter(Boolean).length,
   savedAt: "2026-12-14T00:00:00Z",
   wordDelta: 0,
+  typedDelta: 0,
   today: null,
   indexWarning: null,
 });

@@ -37,6 +37,7 @@ async function setup() {
         wordCount: body.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length,
         savedAt: "2026-12-14T00:00:00Z",
         wordDelta: 0,
+        typedDelta: 0,
         today: null,
         indexWarning: null,
       }),
@@ -114,7 +115,7 @@ describe("<SplitEditor /> con el binder", () => {
     await act(() => vi.advanceTimersByTimeAsync(200));
 
     expect(docs.saveDocument).toHaveBeenCalledTimes(1);
-    expect(docs.saveDocument).toHaveBeenCalledWith("e1", "# El faro\n\nLa luz giraba. Y el mar callaba.");
+    expect(docs.saveDocument).toHaveBeenCalledWith("e1", "# El faro\n\nLa luz giraba. Y el mar callaba.", undefined);
     expect(binder.getState().snapshot!.wordCounts.e1).toBe(9);
     expect(within(primary).getByRole("status")).toHaveTextContent("Guardado");
   });
@@ -137,7 +138,7 @@ describe("<SplitEditor /> con el binder", () => {
     select("e2");
     // Muy por debajo de los 600 ms del debounce: lo guarda el desmontaje.
     await act(() => vi.advanceTimersByTimeAsync(50));
-    expect(docs.saveDocument).toHaveBeenCalledWith("e1", "# El faro\n\nLa luz giraba. Fin.");
+    expect(docs.saveDocument).toHaveBeenCalledWith("e1", "# El faro\n\nLa luz giraba. Fin.", undefined);
     vi.useRealTimers();
     expect(await within(primary).findByText("Huida por el puerto.")).toBeInTheDocument();
   });

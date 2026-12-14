@@ -7,7 +7,9 @@ use serde::Serialize;
 
 use super::error::AppResult;
 use super::ports::{ProjectIndex, ProjectStore};
-use crate::domain::writing::{ProjectTargets, WritingDay};
+use chrono::Utc;
+
+use crate::domain::writing::{record_time, ProjectTargets, WritingDay};
 
 /// Respuesta de `get_writing_stats` / `update_project_targets`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -55,6 +57,30 @@ pub fn update_targets(
     })
 }
 
+/// Tiempo activo medido por el frontend (y si empezó una sesión nueva).
+pub fn record_activity(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    today: NaiveDate,
+    active_seconds: u32,
+    new_session: bool,
+) -> AppResult<WritingDay> {
+    let mut meta = store.load_meta(root)?;
+    let day = record_time(
+        &mut meta.writing_log,
+        today,
+        active_seconds,
+        new_session,
+        Utc::now(),
+    );
+    store.save_meta(root, &meta)?;
+    let _ = store
+        .fingerprint(root)
+        .and_then(|fingerprint| index.touch_fingerprint(&fingerprint));
+    Ok(day)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -73,13 +99,19 @@ mod tests {
         let targets = ProjectTargets {
             manuscript_words: Some(80_000),
             daily_words: Some(0),
+            daily_minutes: Some(20),
             session_words: Some(500),
+            rest_days_per_week: 1,
         };
         let stats = update_targets(&FsProjectRepo, &mut index, &root, targets, today).unwrap();
         assert_eq!(stats.targets.daily_words, None);
 
         let reloaded = load_stats(&FsProjectRepo, &root, today).unwrap();
         assert_eq!(reloaded.targets.manuscript_words, Some(80_000));
+        assert_eq!(reloaded.targets.daily_minutes, Some(20));
+
+        let day = record_activity(&FsProjectRepo, &mut index, &root, today, 90, true).unwrap();
+        assert_eq!((day.active_seconds, day.sessions), (90, 1));
         assert!(refresh_index_if_stale(&FsProjectRepo, &mut index, &root)
             .unwrap()
             .is_none());
