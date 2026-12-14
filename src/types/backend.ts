@@ -366,6 +366,7 @@ export type AppErrorKind =
   | "itemNotFound"
   | "invalidName"
   | "notADocument"
+  | "invalidReference"
   | "snapshotCorrupted"
   | "io"
   | "json"
@@ -432,8 +433,135 @@ export interface BackendCommands {
   delete_collection: [{ collectionId: string }, BinderMutation];
   resolve_collection: [{ collectionId: string }, string[]];
   search_binder: [{ query: string; limit: number | null }, SearchHit[]];
+  get_story_bible: [Record<string, never>, StoryBible];
+  save_character_sheet: [{ sheet: CharacterSheet }, StoryBible];
+  save_world_entry: [{ entry: WorldEntry }, StoryBible];
+  upsert_plot_line: [{ input: PlotLineInput }, PlotLineSaved];
+  delete_plot_line: [{ lineId: string }, StoryBible];
+  reorder_plot_lines: [{ lineIds: string[] }, StoryBible];
+  set_plot_scene: [{ lineId: string; nodeId: string; linked: boolean }, StoryBible];
+  save_snowflake: [{ snowflake: SnowflakeState }, StoryBible];
+  generate_snowflake_scenes: [{ parentId: string | null }, SnowflakeScenesGenerated];
+  generate_snowflake_outline: [Record<string, never>, SnowflakeOutlineGenerated];
 }
 
 export type CommandName = keyof BackendCommands;
+
+// ---------------------------------------------------------------------------
+// Biblia (personajes, mundo), tramas y Snowflake. Todo se enlaza por id: el
+// nombre de un personaje o lugar es el título de su nodo del binder.
+// ---------------------------------------------------------------------------
+
+export type CharacterRole = "protagonist" | "antagonist" | "secondary" | "minor" | "other";
+
+/** `bible/characters.json`: una ficha por nodo `character` del binder. */
+export interface CharacterSheet {
+  nodeId: string;
+  role: CharacterRole;
+  motivation: string;
+  goal: string;
+  conflict: string;
+  arc: string;
+  /** Resumen en una frase (Snowflake, paso 3). */
+  summary: string;
+  notes: string;
+  sceneIds: string[];
+  plotLineIds: string[];
+}
+
+export type WorldCategory = "place" | "culture" | "organization" | "system" | "history" | "object" | "other";
+
+export interface WorldRelation {
+  /** Personaje o ficha de mundo (nodo del binder). */
+  targetId: string;
+  label: string;
+}
+
+/** `bible/world.json`: una ficha por nodo del mundo. */
+export interface WorldEntry {
+  nodeId: string;
+  category: WorldCategory;
+  description: string;
+  rules: string;
+  relations: WorldRelation[];
+  sceneIds: string[];
+}
+
+export type PlotCategory = "main" | "subplot" | "characterArc" | "theme";
+
+/** `plots/plot_lines.json`. */
+export interface PlotLine {
+  id: string;
+  title: string;
+  color: string | null;
+  order: number;
+  category: PlotCategory;
+  description: string;
+  targetResolution: string;
+  /** Escena en la que debería quedar resuelta. */
+  resolutionNodeId: string | null;
+  /** Escenas seguidas sin aparecer antes de avisar. */
+  maxGapScenes: number | null;
+}
+
+export type PlotLineInput = Omit<PlotLine, "id" | "order"> & { id: string | null };
+
+/** Celda del Plot Grid (`plots/grid.json`): la trama aparece en la escena. */
+export interface PlotCell {
+  lineId: string;
+  nodeId: string;
+  text: string;
+}
+
+export interface SnowflakeScene {
+  id: string;
+  title: string;
+  summary: string;
+  /** Frase del párrafo (0–4) que desarrolla. */
+  sentence: number | null;
+  characterId: string | null;
+  plotLineId: string | null;
+  /** Nodo generado en el binder (lo decide el backend). */
+  nodeId: string | null;
+  syncedSummary: string;
+}
+
+/** `snowflake.json`. */
+export interface SnowflakeState {
+  formatVersion: number;
+  step: number;
+  premise: string;
+  /** Cinco frases: planteamiento, tres desastres, desenlace. */
+  paragraph: string[];
+  /** Un párrafo por frase. */
+  expanded: string[];
+  scenes: SnowflakeScene[];
+  outline: { sequenceIds: string[]; plotLineId: string | null };
+}
+
+export interface StoryBible {
+  characters: CharacterSheet[];
+  world: WorldEntry[];
+  plotLines: PlotLine[];
+  plotCells: PlotCell[];
+  snowflake: SnowflakeState;
+}
+
+export interface SnowflakeScenesGenerated {
+  story: StoryBible;
+  binder: BinderSnapshot;
+  createdIds: string[];
+}
+
+export interface SnowflakeOutlineGenerated {
+  story: StoryBible;
+  beats: number;
+  plotLineId: string;
+}
+
+export interface PlotLineSaved {
+  story: StoryBible;
+  lineId: string;
+}
 export type CommandArgs<C extends CommandName> = BackendCommands[C][0];
 export type CommandResult<C extends CommandName> = BackendCommands[C][1];

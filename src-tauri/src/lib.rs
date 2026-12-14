@@ -47,6 +47,16 @@ pub fn run() {
             commands::writing::get_writing_stats,
             commands::writing::update_project_targets,
             commands::writing::record_writing_time,
+            commands::story::get_story_bible,
+            commands::story::save_character_sheet,
+            commands::story::save_world_entry,
+            commands::story::upsert_plot_line,
+            commands::story::delete_plot_line,
+            commands::story::reorder_plot_lines,
+            commands::story::set_plot_scene,
+            commands::story::save_snowflake,
+            commands::story::generate_snowflake_scenes,
+            commands::story::generate_snowflake_outline,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar skakespeare");

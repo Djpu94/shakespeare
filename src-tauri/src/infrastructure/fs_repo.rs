@@ -9,8 +9,12 @@
 //! │   ├── taxonomy.json          BinderTaxonomy (labels, estados, keywords)
 //! │   ├── collections.json       CollectionsState
 //! │   └── docs/<nodeId>.md       cuerpo Markdown + frontmatter informativo
-//! ├── plots/grid.json            PlotGridState
+//! ├── bible/characters.json      CharactersState (fichas por nodo del binder)
+//! ├── bible/world.json           WorldState
+//! ├── plots/plot_lines.json      PlotLinesState (tramas)
+//! ├── plots/grid.json            PlotGridState (celdas trama × escena)
 //! ├── escaleta/escaleta.json     EscaletaState
+//! ├── snowflake.json             SnowflakeState (asistente Snowflake)
 //! ├── snapshots/<id>.json         SnapshotMeta (inmutable)
 //! ├── snapshots/blobs/<id>.md    texto de la instantánea (inmutable, solo lectura)
 //! └── .cache/index.sqlite        índice derivado, desechable
@@ -28,13 +32,15 @@ use serde::Serialize;
 use super::atomic_write::{write_atomic, write_immutable, TMP_SUFFIX};
 use crate::application::error::{AppError, AppResult};
 use crate::application::ports::{ProjectContents, ProjectStore};
+use crate::domain::bible::{CharactersState, WorldState};
 use crate::domain::binder::{is_safe_id, BinderDocument, BinderNodeMeta, BinderTreeState};
 use crate::domain::collections::CollectionsState;
 use crate::domain::error::DomainError;
 use crate::domain::escaleta::EscaletaState;
-use crate::domain::plot::PlotGridState;
+use crate::domain::plot::{PlotGridState, PlotLinesState};
 use crate::domain::project::{ensure_format_version, ProjectMeta};
 use crate::domain::snapshot::{content_hash, SnapshotMeta};
+use crate::domain::snowflake::SnowflakeState;
 use crate::domain::taxonomy::BinderTaxonomy;
 
 pub const PROJECT_FILE: &str = "project.json";
@@ -45,6 +51,11 @@ pub const COLLECTIONS_FILE: &str = "collections.json";
 pub const DOCS_DIR: &str = "docs";
 pub const PLOTS_DIR: &str = "plots";
 pub const PLOT_GRID_FILE: &str = "grid.json";
+pub const PLOT_LINES_FILE: &str = "plot_lines.json";
+pub const BIBLE_DIR: &str = "bible";
+pub const CHARACTERS_FILE: &str = "characters.json";
+pub const WORLD_FILE: &str = "world.json";
+pub const SNOWFLAKE_FILE: &str = "snowflake.json";
 pub const ESCALETA_DIR: &str = "escaleta";
 pub const ESCALETA_FILE: &str = "escaleta.json";
 pub const SNAPSHOTS_DIR: &str = "snapshots";
@@ -89,6 +100,18 @@ fn collections_path(root: &Path) -> PathBuf {
 
 fn plot_grid_path(root: &Path) -> PathBuf {
     root.join(PLOTS_DIR).join(PLOT_GRID_FILE)
+}
+
+fn plot_lines_path(root: &Path) -> PathBuf {
+    root.join(PLOTS_DIR).join(PLOT_LINES_FILE)
+}
+
+fn characters_path(root: &Path) -> PathBuf {
+    root.join(BIBLE_DIR).join(CHARACTERS_FILE)
+}
+
+fn world_path(root: &Path) -> PathBuf {
+    root.join(BIBLE_DIR).join(WORLD_FILE)
 }
 
 fn escaleta_path(root: &Path) -> PathBuf {
@@ -164,11 +187,9 @@ impl ProjectStore for FsProjectRepo {
             .map(|node| load_document(root, node, &mut warnings))
             .collect::<AppResult<Vec<_>>>()?;
 
-        let plot_grid = read_json_or(&plot_grid_path(root), PlotGridState::empty)?;
-        ensure_format_version(plot_grid.format_version)?;
-
-        let escaleta = read_json_or(&escaleta_path(root), EscaletaState::empty)?;
-        ensure_format_version(escaleta.format_version)?;
+        let mut plot_grid = self.load_plot_grid(root)?;
+        plot_grid.lines = self.load_plot_lines(root)?.lines;
+        let escaleta = self.load_escaleta(root)?;
 
         let snapshots = load_snapshot_metas(root, &mut warnings)?;
 
@@ -194,6 +215,86 @@ impl ProjectStore for FsProjectRepo {
             "{}:{}:{}",
             acc.files, acc.bytes, acc.latest_mtime_nanos
         ))
+    }
+
+    fn load_plot_lines(&self, root: &Path) -> AppResult<PlotLinesState> {
+        let path = plot_lines_path(root);
+        if path.is_file() {
+            let lines: PlotLinesState = read_json(&path)?;
+            ensure_format_version(lines.format_version)?;
+            return Ok(lines);
+        }
+        // Proyectos anteriores a `plot_lines.json`: las tramas estaban en grid.json.
+        let grid = self.load_plot_grid(root)?;
+        Ok(PlotLinesState {
+            format_version: grid.format_version,
+            lines: grid.lines,
+        })
+    }
+
+    fn save_plot_lines(&self, root: &Path, lines: &PlotLinesState) -> AppResult<()> {
+        write_json_creating_dir(&plot_lines_path(root), lines)
+    }
+
+    fn load_plot_grid(&self, root: &Path) -> AppResult<PlotGridState> {
+        let grid = read_json_or(&plot_grid_path(root), PlotGridState::empty)?;
+        ensure_format_version(grid.format_version)?;
+        Ok(grid)
+    }
+
+    fn save_plot_grid(&self, root: &Path, grid: &PlotGridState) -> AppResult<()> {
+        // Solo `plot_lines.json` es la fuente de las tramas. Se escribe antes que
+        // grid.json, que deja de contenerlas (si no, se perderían al migrar).
+        if !plot_lines_path(root).is_file() {
+            let lines = self.load_plot_lines(root)?;
+            self.save_plot_lines(root, &lines)?;
+        }
+        let cells_only = PlotGridState {
+            lines: Vec::new(),
+            ..grid.clone()
+        };
+        write_json_creating_dir(&plot_grid_path(root), &cells_only)
+    }
+
+    fn load_escaleta(&self, root: &Path) -> AppResult<EscaletaState> {
+        let escaleta = read_json_or(&escaleta_path(root), EscaletaState::empty)?;
+        ensure_format_version(escaleta.format_version)?;
+        Ok(escaleta)
+    }
+
+    fn save_escaleta(&self, root: &Path, escaleta: &EscaletaState) -> AppResult<()> {
+        write_json_creating_dir(&escaleta_path(root), escaleta)
+    }
+
+    fn load_characters(&self, root: &Path) -> AppResult<CharactersState> {
+        let state = read_json_or(&characters_path(root), CharactersState::empty)?;
+        ensure_format_version(state.format_version)?;
+        Ok(state)
+    }
+
+    fn save_characters(&self, root: &Path, characters: &CharactersState) -> AppResult<()> {
+        write_json_creating_dir(&characters_path(root), characters)
+    }
+
+    fn load_world(&self, root: &Path) -> AppResult<WorldState> {
+        let state = read_json_or(&world_path(root), WorldState::empty)?;
+        ensure_format_version(state.format_version)?;
+        Ok(state)
+    }
+
+    fn save_world(&self, root: &Path, world: &WorldState) -> AppResult<()> {
+        write_json_creating_dir(&world_path(root), world)
+    }
+
+    fn load_snowflake(&self, root: &Path) -> AppResult<SnowflakeState> {
+        let state: SnowflakeState =
+            read_json_or(&root.join(SNOWFLAKE_FILE), SnowflakeState::default)?;
+        ensure_format_version(state.format_version)?;
+        Ok(state.normalized())
+    }
+
+    fn save_snowflake(&self, root: &Path, snowflake: &SnowflakeState) -> AppResult<()> {
+        write_json(&root.join(SNOWFLAKE_FILE), snowflake)
     }
 
     fn load_tree(&self, root: &Path) -> AppResult<BinderTreeState> {
@@ -317,7 +418,14 @@ fn write_skeleton(repo: &FsProjectRepo, root: &Path, contents: &ProjectContents)
 
     write_text(&root.join(".gitignore"), &format!("{CACHE_DIR}/\n"))?;
     write_json(&root.join(PROJECT_FILE), &contents.meta)?;
-    write_json(&plot_grid_path(root), &contents.plot_grid)?;
+    repo.save_plot_lines(
+        root,
+        &PlotLinesState {
+            format_version: contents.plot_grid.format_version,
+            lines: contents.plot_grid.lines.clone(),
+        },
+    )?;
+    repo.save_plot_grid(root, &contents.plot_grid)?;
     write_json(&escaleta_path(root), &contents.escaleta)?;
     repo.save_taxonomy(root, &contents.taxonomy)?;
     repo.save_collections(root, &contents.collections)?;
@@ -422,6 +530,14 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> AppResult<()> {
     let mut bytes = serde_json::to_vec_pretty(value).map_err(|e| AppError::json(path, e))?;
     bytes.push(b'\n');
     write_atomic(path, &bytes).map_err(|e| AppError::io(path, e))
+}
+
+/// `write_json` en una carpeta que quizá aún no existe (proyectos antiguos).
+fn write_json_creating_dir<T: Serialize>(path: &Path, value: &T) -> AppResult<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| AppError::io(dir, e))?;
+    }
+    write_json(path, value)
 }
 
 fn write_text(path: &Path, text: &str) -> AppResult<()> {

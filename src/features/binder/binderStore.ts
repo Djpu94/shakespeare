@@ -114,6 +114,8 @@ export interface BinderActions {
   updateSelectionMetadata(patch: MetadataPatch): Promise<void>;
   /** Como `updateSelectionMetadata`, pero sobre nodos concretos y sin tocar la selección. */
   updateNodeMetadata(nodeIds: string[], patch: MetadataPatch): Promise<void>;
+  /** Binder devuelto por otra operación del backend (p. ej. generar escenas desde el Snowflake). */
+  adoptSnapshot(snapshot: BinderSnapshot): void;
   /** Recuento propio de un nodo tras guardarlo en el editor (sin recargar el binder). */
   setWordCount(nodeId: string, count: number): void;
 
@@ -392,6 +394,10 @@ export function createBinderStore(api: BinderApi): BinderStore {
           const created = mutation.affectedIds[0];
           if (created) set({ renamingId: created });
         });
+      },
+
+      adoptSnapshot(snapshot) {
+        applySnapshot(snapshot);
       },
 
       async insertNode(parentId, kind, title, position) {

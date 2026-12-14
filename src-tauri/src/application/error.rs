@@ -87,6 +87,7 @@ impl AppError {
             Self::Domain(DomainError::ItemNotFound(_)) => "itemNotFound",
             Self::Domain(DomainError::InvalidName(_)) => "invalidName",
             Self::Domain(DomainError::NotADocument(_)) => "notADocument",
+            Self::Domain(DomainError::InvalidReference(_)) => "invalidReference",
             Self::Io { .. } => "io",
             Self::Json { .. } => "json",
             Self::Index(_) => "index",
