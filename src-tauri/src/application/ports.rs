@@ -104,6 +104,14 @@ pub trait ProjectIndex {
         documents: &[BinderDocument],
         fingerprint: &str,
     ) -> AppResult<()>;
+    /// Reindexa el texto de un solo documento (FTS y `word_count`) tras
+    /// guardarlo, sin recorrer el árbol: es la operación del autoguardado.
+    fn update_document(
+        &mut self,
+        node: &BinderNodeMeta,
+        document: &BinderDocument,
+        fingerprint: &str,
+    ) -> AppResult<()>;
     fn word_counts(&self) -> AppResult<HashMap<String, u32>>;
     fn search(&self, query: &str, limit: usize) -> AppResult<Vec<SearchHit>>;
     fn matching_ids(&self, query: &str) -> AppResult<HashSet<String>>;

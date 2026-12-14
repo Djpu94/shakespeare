@@ -15,7 +15,7 @@ use crate::application::error::{AppError, AppResult};
 use crate::application::ports::{
     IndexStats, ProjectContents, ProjectIndex, SearchHit, SNIPPET_END, SNIPPET_START,
 };
-use crate::domain::binder::{BinderDocument, BinderRole, BinderTreeState};
+use crate::domain::binder::{BinderDocument, BinderNodeMeta, BinderRole, BinderTreeState};
 use crate::domain::escaleta::EscaletaState;
 use crate::domain::plot::PlotGridState;
 use crate::domain::snapshot::SnapshotMeta;
@@ -304,6 +304,32 @@ impl ProjectIndex for SearchIndex {
             }
         }
         rewrite_keywords(&tx, tree)?;
+        store_fingerprint(&tx, fingerprint)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn update_document(
+        &mut self,
+        node: &BinderNodeMeta,
+        document: &BinderDocument,
+        fingerprint: &str,
+    ) -> AppResult<()> {
+        let tx = self.conn.transaction()?;
+        let updated = tx.execute(
+            "UPDATE nodes_index SET word_count = ?2 WHERE id = ?1",
+            params![node.id, document.word_count()],
+        )?;
+        if updated == 0 {
+            // Índice desfasado (p. ej. nodo creado fuera de la app): se deja
+            // intacto y la próxima apertura lo reconstruye al no cuadrar la huella.
+            return Ok(());
+        }
+        tx.execute("DELETE FROM nodes_fts WHERE node_id = ?1", params![node.id])?;
+        tx.execute(
+            INSERT_FTS_SQL,
+            params![node.id, node.title, node.synopsis, document.body],
+        )?;
         store_fingerprint(&tx, fingerprint)?;
         tx.commit()?;
         Ok(())

@@ -2,6 +2,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { create } from "zustand";
 
 import { call, toAppError } from "../../lib/tauri/call";
+import { autosaveRegistry } from "../editor/autosave";
 import type { AppErrorPayload, ProjectSummary } from "../../types/backend";
 
 interface ProjectState {
@@ -19,6 +20,8 @@ export const useProjectStore = create<ProjectState>()((set) => {
   async function run(task: () => Promise<ProjectSummary | null>) {
     set({ busy: true, error: null });
     try {
+      // El backend cambia de proyecto al abrir otro: antes, guardar lo pendiente.
+      await autosaveRegistry.flushAll();
       const project = await task();
       if (project) set({ project });
     } catch (error) {

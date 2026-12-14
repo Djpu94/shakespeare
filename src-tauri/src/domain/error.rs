@@ -29,4 +29,7 @@ pub enum DomainError {
 
     #[error("nombre no válido: {0}")]
     InvalidName(String),
+
+    #[error("«{0}» es una carpeta y no tiene texto propio")]
+    NotADocument(String),
 }

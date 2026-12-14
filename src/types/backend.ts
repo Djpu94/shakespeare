@@ -227,6 +227,25 @@ export interface ProjectSummary {
   indexStats: IndexStats | null;
 }
 
+// ---------------------------------------------------------------- Documentos
+
+/** Texto de un nodo tal como lo abre el editor (`get_binder_document`). */
+export interface DocumentContent {
+  nodeId: string;
+  /** Markdown sin frontmatter. */
+  body: string;
+  wordCount: number;
+}
+
+/** Respuesta de `save_binder_document`. */
+export interface DocumentSaved {
+  nodeId: string;
+  wordCount: number;
+  savedAt: IsoDateTime;
+  /** El texto se guardó pero el índice no se pudo actualizar. */
+  indexWarning: string | null;
+}
+
 // ---------------------------------------------------------------- Errores
 
 export type AppErrorKind =
@@ -239,6 +258,7 @@ export type AppErrorKind =
   | "notInTrash"
   | "itemNotFound"
   | "invalidName"
+  | "notADocument"
   | "io"
   | "json"
   | "index"
@@ -289,6 +309,8 @@ export interface BackendCommands {
   restore_binder_nodes: [{ nodeIds: string[] }, BinderMutation];
   delete_binder_nodes: [{ nodeIds: string[] }, BinderMutation];
   update_binder_metadata: [{ nodeIds: string[]; patch: MetadataPatch }, BinderMutation];
+  get_binder_document: [{ nodeId: string }, DocumentContent];
+  save_binder_document: [{ nodeId: string; body: string }, DocumentSaved];
   upsert_taxonomy_item: [{ kind: TaxonomyKind; item: TaxonomyItemInput }, BinderMutation];
   delete_taxonomy_item: [{ kind: TaxonomyKind; itemId: string }, BinderMutation];
   upsert_collection: [{ collection: CollectionInput }, BinderMutation];
