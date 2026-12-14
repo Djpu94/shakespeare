@@ -18,10 +18,10 @@ use crate::application::ports::{
 use crate::domain::binder::{BinderDocument, BinderNodeMeta, BinderRole, BinderTreeState};
 use crate::domain::escaleta::EscaletaState;
 use crate::domain::plot::PlotGridState;
-use crate::domain::snapshot::SnapshotMeta;
+use crate::domain::snapshot::{SnapshotKind, SnapshotMeta};
 
 /// Se incrementa con cada cambio de esquema: fuerza la recreación del índice.
-const SCHEMA_VERSION: i32 = 2;
+const SCHEMA_VERSION: i32 = 3;
 
 const FINGERPRINT_KEY: &str = "source_fingerprint";
 
@@ -119,11 +119,13 @@ CREATE TABLE beat_nodes (
 CREATE INDEX idx_beat_nodes_node ON beat_nodes(node_id);
 
 CREATE TABLE snapshots (
-    id         TEXT PRIMARY KEY,
-    node_id    TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    label      TEXT,
-    word_count INTEGER NOT NULL
+    id           TEXT PRIMARY KEY,
+    node_id      TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    label        TEXT,
+    word_count   INTEGER NOT NULL,
+    kind         TEXT NOT NULL DEFAULT 'manual',
+    content_hash TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX idx_snapshots_node ON snapshots(node_id, created_at);
 
@@ -333,6 +335,47 @@ impl ProjectIndex for SearchIndex {
         store_fingerprint(&tx, fingerprint)?;
         tx.commit()?;
         Ok(())
+    }
+
+    fn insert_snapshot(&mut self, meta: &SnapshotMeta, fingerprint: &str) -> AppResult<()> {
+        let tx = self.conn.transaction()?;
+        insert_snapshot_row(&tx, meta)?;
+        store_fingerprint(&tx, fingerprint)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn list_snapshots(&self, node_id: &str) -> AppResult<Vec<SnapshotMeta>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, node_id, created_at, label, word_count, kind, content_hash
+             FROM snapshots WHERE node_id = ?1
+             ORDER BY created_at DESC, id DESC",
+        )?;
+        let rows = stmt.query_map([node_id], |row| {
+            let created_at: String = row.get(2)?;
+            let kind: String = row.get(5)?;
+            Ok((
+                SnapshotMeta {
+                    id: row.get(0)?,
+                    node_id: row.get(1)?,
+                    created_at: Default::default(),
+                    label: row.get(3)?,
+                    word_count: row.get(4)?,
+                    kind: SnapshotKind::parse(&kind),
+                    content_hash: row.get(6)?,
+                },
+                created_at,
+            ))
+        })?;
+        let mut snapshots = Vec::new();
+        for row in rows {
+            let (mut meta, created_at) = row?;
+            meta.created_at = chrono::DateTime::parse_from_rfc3339(&created_at)
+                .map_err(|e| AppError::Index(format!("fecha de instantánea no válida: {e}")))?
+                .with_timezone(&Utc);
+            snapshots.push(meta);
+        }
+        Ok(snapshots)
     }
 
     fn word_counts(&self) -> AppResult<HashMap<String, u32>> {
@@ -548,20 +591,27 @@ fn insert_escaleta(
 }
 
 fn insert_snapshots(tx: &Transaction<'_>, snapshots: &[SnapshotMeta]) -> AppResult<usize> {
-    let mut insert = tx.prepare(
-        "INSERT OR REPLACE INTO snapshots (id, node_id, created_at, label, word_count)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
-    )?;
     for snapshot in snapshots {
-        insert.execute(params![
+        insert_snapshot_row(tx, snapshot)?;
+    }
+    Ok(snapshots.len())
+}
+
+fn insert_snapshot_row(conn: &Connection, snapshot: &SnapshotMeta) -> rusqlite::Result<()> {
+    conn.execute(
+        "INSERT OR REPLACE INTO snapshots (id, node_id, created_at, label, word_count, kind, content_hash)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![
             snapshot.id,
             snapshot.node_id,
             snapshot.created_at.to_rfc3339(),
             snapshot.label,
             snapshot.word_count,
-        ])?;
-    }
-    Ok(snapshots.len())
+            snapshot.kind.as_str(),
+            snapshot.content_hash,
+        ],
+    )?;
+    Ok(())
 }
 
 fn remove_index_files(path: &Path) -> AppResult<()> {

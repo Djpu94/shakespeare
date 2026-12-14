@@ -89,6 +89,17 @@ export class DocumentAutosaver {
     return this.chain;
   }
 
+  /**
+   * Olvida los cambios pendientes sin guardarlos. Solo tras sustituir el
+   * documento en disco (restaurar una instantánea): guardarlos pisaría lo restaurado.
+   */
+  discard(): void {
+    this.clearTimer();
+    this.dirty = false;
+    this.unsaved = null;
+    this.emit({ status: "saved", error: null });
+  }
+
   /** Último guardado del editor que se desmonta. */
   detach(): Promise<void> {
     const done = this.flush();
@@ -183,6 +194,10 @@ export class AutosaveRegistry {
 
   async flushAll(): Promise<void> {
     await Promise.all([...this.savers].map((saver) => saver.flush()));
+  }
+
+  discardNode(nodeId: string): void {
+    for (const saver of this.savers) if (saver.nodeId === nodeId) saver.discard();
   }
 
   /** Guarda lo pendiente de un documento (incluido un editor recién cerrado). */

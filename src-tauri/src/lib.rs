@@ -40,6 +40,10 @@ pub fn run() {
             commands::binder::search_binder,
             commands::document::get_binder_document,
             commands::document::save_binder_document,
+            commands::snapshot::create_snapshot,
+            commands::snapshot::list_snapshots,
+            commands::snapshot::restore_snapshot,
+            commands::snapshot::diff_snapshot,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar skakespeare");

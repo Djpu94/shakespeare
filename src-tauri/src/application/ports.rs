@@ -87,6 +87,13 @@ pub trait ProjectStore {
     fn write_document(&self, root: &Path, node: &BinderNodeMeta, body: &str) -> AppResult<()>;
     /// Borra el `.md` del nodo; no falla si ya no existe.
     fn delete_document(&self, root: &Path, node_id: &str) -> AppResult<()>;
+
+    /// Guarda una instantánea nueva: primero el blob, después sus metadatos.
+    /// Ambos son inmutables: falla si ya existe alguno de los dos.
+    fn save_snapshot(&self, root: &Path, meta: &SnapshotMeta, body: &str) -> AppResult<()>;
+    fn load_snapshot(&self, root: &Path, snapshot_id: &str) -> AppResult<SnapshotMeta>;
+    /// Texto de la instantánea, verificado contra `meta.content_hash`.
+    fn read_snapshot_body(&self, root: &Path, meta: &SnapshotMeta) -> AppResult<String>;
 }
 
 /// Caché derivada (SQLite): siempre reconstruible desde `ProjectStore`.
@@ -113,6 +120,10 @@ pub trait ProjectIndex {
         fingerprint: &str,
     ) -> AppResult<()>;
     fn word_counts(&self) -> AppResult<HashMap<String, u32>>;
+    /// Registra una instantánea recién creada y la huella de disco.
+    fn insert_snapshot(&mut self, meta: &SnapshotMeta, fingerprint: &str) -> AppResult<()>;
+    /// Instantáneas de un nodo, de la más reciente a la más antigua.
+    fn list_snapshots(&self, node_id: &str) -> AppResult<Vec<SnapshotMeta>>;
     fn search(&self, query: &str, limit: usize) -> AppResult<Vec<SearchHit>>;
     fn matching_ids(&self, query: &str) -> AppResult<HashSet<String>>;
 }
