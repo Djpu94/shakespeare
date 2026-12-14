@@ -7,13 +7,14 @@
 
 use std::path::Path;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
 
 use super::error::AppResult;
 use super::ports::{ProjectIndex, ProjectStore};
 use crate::domain::binder::{count_words, BinderDocument, BinderNodeMeta};
 use crate::domain::error::DomainError;
+use crate::domain::writing::{record_writing, WritingDay};
 
 /// Texto de un documento tal como lo abre el editor.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -32,6 +33,11 @@ pub struct DocumentSaved {
     pub node_id: String,
     pub word_count: u32,
     pub saved_at: DateTime<Utc>,
+    /// Palabras tras guardar menos palabras antes (negativo si se borró texto).
+    pub word_delta: i64,
+    /// Actividad de hoy tras apuntar este guardado; `None` si no cambió el
+    /// recuento o no se pudo actualizar `project.json` (el texto sí se guardó).
+    pub today: Option<WritingDay>,
     /// El texto está a salvo en disco pero el índice no se pudo actualizar;
     /// se reconstruirá en la próxima apertura (la huella no coincidirá).
     pub index_warning: Option<String>,
@@ -52,6 +58,7 @@ pub fn load_document(
     })
 }
 
+/// Guarda sin apuntar actividad de escritura (restaurar, tests).
 pub fn save_document(
     store: &impl ProjectStore,
     index: &mut impl ProjectIndex,
@@ -59,16 +66,52 @@ pub fn save_document(
     node_id: &str,
     body: &str,
 ) -> AppResult<DocumentSaved> {
+    save(store, index, root, node_id, body, None)
+}
+
+/// Guardado del editor: además suma la diferencia de palabras al día `today`
+/// del registro de escritura (`project.json`).
+pub fn save_document_tracked(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    node_id: &str,
+    body: &str,
+    today: NaiveDate,
+) -> AppResult<DocumentSaved> {
+    save(store, index, root, node_id, body, Some(today))
+}
+
+fn save(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    node_id: &str,
+    body: &str,
+    track: Option<NaiveDate>,
+) -> AppResult<DocumentSaved> {
     // El árbol se lee en cada guardado: un nodo borrado mientras el editor
     // seguía abierto falla con `nodeNotFound` en vez de resucitar su `.md`.
     let tree = store.load_tree(root)?;
     let node = require_text_node(tree.require(node_id)?)?;
 
+    let before = count_words(&store.read_document(root, &node.id)?);
     let document = BinderDocument {
         node_id: node.id.clone(),
         body: normalize_body(body),
     };
     store.write_document(root, node, &document.body)?;
+    let now = Utc::now();
+    let word_delta = i64::from(document.word_count()) - i64::from(before);
+
+    // Antes de calcular la huella: así el índice ya cuenta con `project.json`.
+    let today = match track {
+        Some(date) if word_delta != 0 => store.load_meta(root).ok().and_then(|mut meta| {
+            let day = record_writing(&mut meta.writing_log, date, word_delta, now);
+            store.save_meta(root, &meta).ok().map(|_| day)
+        }),
+        _ => None,
+    };
 
     let index_warning = store
         .fingerprint(root)
@@ -79,7 +122,9 @@ pub fn save_document(
     Ok(DocumentSaved {
         node_id: document.node_id.clone(),
         word_count: document.word_count(),
-        saved_at: Utc::now(),
+        saved_at: now,
+        word_delta,
+        today,
         index_warning,
     })
 }
@@ -233,6 +278,56 @@ mod tests {
         let saved =
             save_document(&FsProjectRepo, &mut f.index, &f.root, &note, "sigue viva").unwrap();
         assert_eq!(saved.word_count, 2);
+    }
+
+    #[test]
+    fn tracked_saves_log_the_word_delta_per_day() {
+        let mut f = fixture();
+        let today = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+        let saved = save_document_tracked(
+            &FsProjectRepo,
+            &mut f.index,
+            &f.root,
+            &f.scene,
+            "uno dos tres cuatro",
+            today,
+        )
+        .unwrap();
+        assert_eq!(saved.word_delta, 4);
+        assert_eq!(saved.today.as_ref().map(|d| d.words_added), Some(4));
+
+        let saved = save_document_tracked(
+            &FsProjectRepo,
+            &mut f.index,
+            &f.root,
+            &f.scene,
+            "uno",
+            today,
+        )
+        .unwrap();
+        assert_eq!(saved.word_delta, -3);
+        let meta = FsProjectRepo.load_meta(&f.root).unwrap();
+        assert_eq!(meta.writing_log.len(), 1);
+        assert_eq!(meta.writing_log[0].words_deleted, 3);
+        assert_eq!(meta.writing_log[0].net_words(), 1);
+
+        // Sin cambio de recuento no se reescribe project.json.
+        let saved = save_document_tracked(
+            &FsProjectRepo,
+            &mut f.index,
+            &f.root,
+            &f.scene,
+            "dos",
+            today,
+        )
+        .unwrap();
+        assert_eq!(saved.today, None);
+        // Y la huella sigue al día: abrir no reindexa.
+        assert!(
+            refresh_index_if_stale(&FsProjectRepo, &mut f.index, &f.root)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]

@@ -337,6 +337,13 @@ impl ProjectIndex for SearchIndex {
         Ok(())
     }
 
+    fn touch_fingerprint(&mut self, fingerprint: &str) -> AppResult<()> {
+        let tx = self.conn.transaction()?;
+        store_fingerprint(&tx, fingerprint)?;
+        tx.commit()?;
+        Ok(())
+    }
+
     fn insert_snapshot(&mut self, meta: &SnapshotMeta, fingerprint: &str) -> AppResult<()> {
         let tx = self.conn.transaction()?;
         insert_snapshot_row(&tx, meta)?;

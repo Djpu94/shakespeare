@@ -5,8 +5,8 @@ import { useEffect } from "react";
 import type { BinderIndex } from "../binder/binderModel";
 import type { BinderStore } from "../binder/binderStore";
 import type { AutosaveRegistry } from "./autosave";
-import type { EditorStore } from "./editorStore";
-import { isDocumentNode, resolveSelection, sameIds } from "./scrivenings/groupModel";
+import type { EditorStore, PaneId } from "./editorStore";
+import { documentsOfItems, isDocumentNode, resolveSelection, sameIds } from "./scrivenings/groupModel";
 
 /** Tiempo máximo que el cierre espera a los guardados pendientes. */
 const CLOSE_FLUSH_TIMEOUT_MS = 5000;
@@ -26,7 +26,15 @@ export function useEditorWorkspace(binder: BinderStore, editor: EditorStore, reg
   useEffect(
     () =>
       binder.subscribe((s, prev) => {
-        if (s.index !== prev.index) editor.getState().pruneMissing((id) => isDocument(s.index, id));
+        if (s.index !== prev.index) {
+          const state = editor.getState();
+          state.pruneMissing((id) => isDocument(s.index, id));
+          // Reordenar o crear nodos (desde Corkboard, Outliner o al dividir una
+          // escena) cambia los documentos de los grupos abiertos.
+          for (const [pane, group] of Object.entries(editor.getState().groups)) {
+            if (group) state.syncGroup(pane as PaneId, documentsOfItems(s.index, group.items));
+          }
+        }
         // Recargar el binder crea arrays nuevos con el mismo contenido: no es otra selección.
         if (s.focusedId === prev.focusedId && sameIds(s.selectedIds, prev.selectedIds)) return;
         // Ctrl+clic que deja un único nodo sin foco (se acaba de deseleccionar otro): nada.
@@ -38,6 +46,7 @@ export function useEditorWorkspace(binder: BinderStore, editor: EditorStore, reg
         } else if (target.type === "group") {
           editor.getState().openGroup(target.nodeIds, {
             sourceId: target.sourceId,
+            items: target.items,
             ...(target.mode ? { mode: target.mode } : {}),
             current: target.current,
           });

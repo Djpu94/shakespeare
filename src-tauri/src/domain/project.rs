@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::error::DomainError;
+use super::writing::{ProjectTargets, WritingDay};
 
 /// Extensión de la carpeta de proyecto (`mi-novela.skakespeare/`).
 pub const PROJECT_EXTENSION: &str = "skakespeare";
@@ -26,6 +27,12 @@ pub struct ProjectMeta {
     pub title: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// Objetivos de palabras del proyecto.
+    #[serde(default)]
+    pub targets: ProjectTargets,
+    /// Registro de escritura, un elemento por día con actividad (orden por fecha).
+    #[serde(default)]
+    pub writing_log: Vec<WritingDay>,
 }
 
 impl ProjectMeta {
@@ -36,6 +43,8 @@ impl ProjectMeta {
             title: title.trim().to_string(),
             created_at: now,
             updated_at: now,
+            targets: ProjectTargets::default(),
+            writing_log: Vec::new(),
         }
     }
 }

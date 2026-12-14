@@ -14,6 +14,39 @@ export interface ProjectMeta {
   title: string;
   createdAt: IsoDateTime;
   updatedAt: IsoDateTime;
+  targets: ProjectTargets;
+  writingLog: WritingDay[];
+}
+
+// ------------------------------------------------- Objetivos y estadísticas
+
+/** Fecha local `YYYY-MM-DD`. */
+export type IsoDate = string;
+
+/** `null` = sin objetivo. */
+export interface ProjectTargets {
+  manuscriptWords: number | null;
+  dailyWords: number | null;
+  sessionWords: number | null;
+}
+
+/** Actividad de escritura de un día (domain/writing.rs). */
+export interface WritingDay {
+  date: IsoDate;
+  wordsAdded: number;
+  wordsDeleted: number;
+  /** Sesiones separadas por pausas de más de 30 min. */
+  sessions: number;
+  activeSeconds: number;
+  firstAt: IsoDateTime;
+  lastAt: IsoDateTime;
+}
+
+export interface WritingStats {
+  targets: ProjectTargets;
+  /** De más antiguo a más reciente. */
+  days: WritingDay[];
+  today: IsoDate;
 }
 
 // ---------------------------------------------------------------- Binder
@@ -37,6 +70,8 @@ export interface BinderNodeMeta {
   statusId: string | null;
   keywordIds: string[];
   includeInCompile: boolean;
+  /** Objetivo de palabras; ausente = sin objetivo. En contenedores, frente al total. */
+  targetWords?: number | null;
   /** Padre original mientras el nodo está en la papelera. */
   trashedFrom: string | null;
   createdAt: IsoDateTime;
@@ -136,6 +171,8 @@ export interface MetadataPatch {
   removeKeywordIds?: string[];
   includeInCompile?: boolean;
   synopsis?: string;
+  /** `null` o 0 quita el objetivo. */
+  targetWords?: number | null;
 }
 
 /** Marcadores de resaltado dentro de `SearchHit.snippet`. */
@@ -284,6 +321,10 @@ export interface DocumentSaved {
   nodeId: string;
   wordCount: number;
   savedAt: IsoDateTime;
+  /** Palabras después menos palabras antes. */
+  wordDelta: number;
+  /** Actividad de hoy tras este guardado; `null` si no cambió el recuento. */
+  today: WritingDay | null;
   /** El texto se guardó pero el índice no se pudo actualizar. */
   indexWarning: string | null;
 }
@@ -358,6 +399,8 @@ export interface BackendCommands {
   list_snapshots: [{ nodeId: string }, SnapshotMeta[]];
   restore_snapshot: [{ snapshotId: string }, SnapshotRestoreResult];
   diff_snapshot: [{ snapshotId: string }, SnapshotDiffResult];
+  get_writing_stats: [Record<string, never>, WritingStats];
+  update_project_targets: [{ targets: ProjectTargets }, WritingStats];
   upsert_taxonomy_item: [{ kind: TaxonomyKind; item: TaxonomyItemInput }, BinderMutation];
   delete_taxonomy_item: [{ kind: TaxonomyKind; itemId: string }, BinderMutation];
   upsert_collection: [{ collection: CollectionInput }, BinderMutation];

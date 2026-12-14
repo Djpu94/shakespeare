@@ -25,6 +25,7 @@ describe("grupos de documentos", () => {
     expect(resolveSelection(index, ["cap1"], "cap1")).toEqual({
       type: "group",
       nodeIds: ["cap1", "e1", "e2"],
+      items: ["cap1"],
       sourceId: "cap1",
       mode: "single",
       current: "cap1",
@@ -35,6 +36,7 @@ describe("grupos de documentos", () => {
     expect(resolveSelection(index, ["parte"], "parte")).toEqual({
       type: "group",
       nodeIds: ["e3"],
+      items: ["parte"],
       sourceId: "parte",
       current: null,
     });
@@ -45,6 +47,7 @@ describe("grupos de documentos", () => {
     expect(target).toEqual({
       type: "group",
       nodeIds: ["cap1", "e1", "e2", "aria"],
+      items: ["cap1", "e2", "aria"],
       sourceId: null,
       current: "e2",
     });

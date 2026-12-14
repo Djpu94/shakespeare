@@ -44,6 +44,8 @@ async function setup() {
         nodeId,
         wordCount: countWords(body),
         savedAt: "2026-12-14T00:00:00Z",
+        wordDelta: 0,
+        today: null,
         indexWarning: null,
       }),
     ),
@@ -159,7 +161,7 @@ describe("Scrivenings", () => {
     await user.click(within(primary()).getByRole("button", { name: /Scrivenings/ }));
     const editor = await compositeEditor();
     expect(segmentsOf(editor.state.doc).map((s) => s.nodeId)).toEqual(["cap1", "e1", "e2"]);
-    expect(ui.getState().preferScrivenings).toBe(true);
+    expect(ui.getState().groupMode).toBe("scrivenings");
 
     // El cursor en otro fragmento cambia el documento actual (inspector, instantáneas).
     act(() => caretAfter(editor, "Huida"));

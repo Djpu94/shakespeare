@@ -1,3 +1,4 @@
+import { Target } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useBinderStoreApi } from "./features/binder/binderStore";
@@ -10,6 +11,8 @@ import { DocumentInspector } from "./features/inspector/DocumentInspector";
 import { ProjectGate } from "./features/project/ProjectGate";
 import { useProjectStore } from "./features/project/projectStore";
 import { SnapshotDiffDialog } from "./features/snapshots/components/SnapshotDiffDialog";
+import { StatsPanel } from "./features/stats/StatsPanel";
+import { useStats, useStatsStoreApi } from "./features/stats/statsStore";
 import { tauriSnapshotApi } from "./features/snapshots/snapshotApi";
 import { createSnapshotStore, SnapshotStoreContext } from "./features/snapshots/snapshotStore";
 
@@ -20,6 +23,8 @@ export function App() {
   const { registry } = useEditorServices();
   const focusMode = useEditorUi((s) => s.focusMode);
   const inspectorOpen = useEditorUi((s) => s.inspectorOpen);
+  const stats = useStatsStoreApi();
+  const statsOpen = useStats((s) => s.panelOpen);
 
   // Instantáneas ↔ editor: antes de leer el documento se guarda lo pendiente;
   // tras restaurar se descarta lo pendiente y el editor se recarga desde disco.
@@ -35,6 +40,12 @@ export function App() {
   );
 
   useEditorWorkspace(binder, editor, registry);
+
+  // Objetivos y registro de escritura del proyecto abierto; la sesión empieza al abrirlo.
+  useEffect(() => {
+    stats.getState().reset();
+    if (project) void stats.getState().load();
+  }, [project, stats]);
 
   // Al cerrar o cambiar de proyecto se vacían binder y paneles (los editores
   // guardan al desmontarse); <BinderTree> (con `key` por proyecto) carga el nuevo.
@@ -59,7 +70,17 @@ export function App() {
           className="flex h-9 shrink-0 items-center border-b border-line bg-surface-1 px-3 text-sm"
         >
           <span className="font-medium">{project.meta.title}</span>
-          <span className="ml-2 truncate text-xs text-ink-muted">{project.path}</span>
+          <span className="ml-2 min-w-0 flex-1 truncate text-xs text-ink-muted">{project.path}</span>
+          <button
+            type="button"
+            aria-pressed={statsOpen}
+            onClick={() => stats.getState().setPanelOpen(!statsOpen)}
+            className={`flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs hover:bg-surface-2 ${
+              statsOpen ? "bg-surface-3 text-ink" : "text-ink-muted"
+            }`}
+          >
+            <Target className="size-3.5" aria-hidden /> Objetivos
+          </button>
         </header>
         <div className="flex min-h-0 flex-1">
           <aside hidden={focusMode} className="w-80 shrink-0 border-r border-line">
@@ -69,6 +90,7 @@ export function App() {
             <SplitEditor />
           </main>
           {inspectorOpen && !focusMode && <DocumentInspector />}
+          {statsOpen && !focusMode && <StatsPanel />}
         </div>
       </div>
       <SnapshotDiffDialog />
