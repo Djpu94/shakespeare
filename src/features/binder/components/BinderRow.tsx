@@ -63,7 +63,8 @@ export function BinderRow(props: BinderRowProps) {
       onDrop={props.onDrop}
       onDragEnd={props.onDragEnd}
       className={[
-        "group relative flex h-7 cursor-default items-center gap-1.5 rounded-md pr-2 text-sm",
+        "group relative flex h-7 cursor-default items-center gap-1.5 rounded-md pr-2 text-sm transition-colors",
+        isRoot && depth === 0 ? "mt-3 first:mt-0" : "",
         selected ? "bg-surface-3 text-ink" : "text-ink/90 hover:bg-surface-2",
         focused && !selected ? "ring-1 ring-inset ring-line" : "",
         dropIndicator === "inside" ? "ring-1 ring-inset ring-accent bg-accent/10" : "",
@@ -105,7 +106,11 @@ export function BinderRow(props: BinderRowProps) {
         />
       ) : (
         <span className="flex min-w-0 flex-1 items-baseline gap-2">
-          <span className={`truncate ${isRoot ? "text-xs font-semibold uppercase tracking-wide" : ""}`}>
+          <span
+            className={`truncate ${isRoot ? "text-[11px] font-semibold uppercase tracking-wider text-ink-muted group-hover:text-ink" : ""} ${
+              isRoot && selected ? "text-ink" : ""
+            }`}
+          >
             {node.title}
           </span>
           {props.context && <span className="truncate text-xs text-ink-muted">{props.context}</span>}

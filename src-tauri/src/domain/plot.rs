@@ -233,6 +233,30 @@ impl PlotGridState {
         }
     }
 
+    /// Nota de la trama en la escena: crea la celda si no existía.
+    pub fn set_text(&mut self, line_id: &str, node_id: &str, text: &str) -> bool {
+        let text = clamp_text(text.to_string());
+        match self
+            .cells
+            .iter_mut()
+            .find(|c| c.line_id == line_id && c.node_id == node_id)
+        {
+            Some(cell) if cell.text == text => false,
+            Some(cell) => {
+                cell.text = text;
+                true
+            }
+            None => {
+                self.cells.push(PlotCell {
+                    line_id: line_id.to_string(),
+                    node_id: node_id.to_string(),
+                    text,
+                });
+                true
+            }
+        }
+    }
+
     /// Quita celdas de tramas o escenas que ya no existen.
     pub fn prune(&mut self, lines: &HashSet<&str>, tree: &BinderTreeState) -> bool {
         let before = self.cells.len();
@@ -347,6 +371,9 @@ mod tests {
         assert_eq!(grid.cells[0].text, "aparece");
         assert!(grid.set_cell("t", "n", false, ""));
         assert!(grid.cells.is_empty());
+        assert!(grid.set_text("t", "n", "nota"));
+        assert!(!grid.set_text("t", "n", "nota"));
+        assert_eq!(grid.cells[0].text, "nota");
     }
 
     #[test]

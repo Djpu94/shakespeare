@@ -1,10 +1,11 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type {
   BinderNodeMeta,
   CharacterSheet,
+  EscaletaState,
   PlotLine,
   PlotLineInput,
   SnowflakeState,
@@ -14,7 +15,8 @@ import type {
 import type { BinderApi } from "../binder/binderApi";
 import { BinderStoreContext, createBinderStore } from "../binder/binderStore";
 import { mutation, node, root, sampleNodes, snapshot } from "../binder/testing/fixtures";
-import { SectionTabs, StoryWorkspace } from "./components/StoryWorkspace";
+import { ViewSwitcher } from "../shell/ViewSwitcher";
+import { StoryWorkspace } from "./components/StoryWorkspace";
 import { emptySnowflakeScene } from "./storyModel";
 import { createStoryStore, StoryStoreContext, type StoryApi } from "./storyStore";
 
@@ -27,6 +29,8 @@ const SNOWFLAKE: SnowflakeState = {
   scenes: [],
   outline: { sequenceIds: [], plotLineId: null },
 };
+
+const ESCALETA: EscaletaState = { formatVersion: 1, acts: [] };
 
 /** Backend falso: binder y biblia comparten nodos, como en disco. */
 function fakeBackend() {
@@ -42,6 +46,7 @@ function fakeBackend() {
     plotLines: [],
     plotCells: [],
     snowflake: SNOWFLAKE,
+    escaleta: ESCALETA,
   };
   let created = 0;
   const binderSnapshot = () => snapshot(nodes);
@@ -102,6 +107,15 @@ function fakeBackend() {
       return { story: copy(), binder: binderSnapshot(), createdIds: ids };
     }),
     generateOutline: vi.fn(async () => ({ story: copy(), beats: 5, plotLineId: "t1" })),
+    saveEscaleta: vi.fn(async (escaleta: EscaletaState) => {
+      story = { ...story, escaleta };
+      return copy();
+    }),
+    setPlotCellText: vi.fn(async (lineId: string, nodeId: string, text: string) => {
+      const rest = story.plotCells.filter((c) => !(c.lineId === lineId && c.nodeId === nodeId));
+      story = { ...story, plotCells: [...rest, { lineId, nodeId, text }] };
+      return copy();
+    }),
   } satisfies StoryApi;
 
   return { binderApi, storyApi, seed: (patch: Partial<StoryBible>) => (story = { ...story, ...patch }) };
@@ -120,7 +134,7 @@ async function setup(seed: Partial<StoryBible> = {}) {
   render(
     <BinderStoreContext.Provider value={binder}>
       <StoryStoreContext.Provider value={story}>
-        <SectionTabs />
+        <ViewSwitcher />
         <StoryWorkspace />
       </StoryStoreContext.Provider>
     </BinderStoreContext.Provider>,
@@ -137,7 +151,7 @@ describe("storyStore", () => {
     backend.storyApi.saveCharacter.mockImplementationOnce(
       (sheet: CharacterSheet) =>
         new Promise((resolve) => {
-          release = () => resolve({ characters: [sheet], world: [], plotLines: [], plotCells: [], snowflake: SNOWFLAKE });
+          release = () => resolve({ characters: [sheet], world: [], plotLines: [], plotCells: [], snowflake: SNOWFLAKE, escaleta: ESCALETA });
         }),
     );
     const store = createStoryStore(backend.storyApi, { delayMs: 10 });
@@ -234,7 +248,7 @@ describe("vistas de la historia", () => {
 
   it("tramas: crear, marcar apariciones y avisar de huecos", async () => {
     const { open, user, storyApi } = await setup();
-    await open("Tramas");
+    await open("Plot Grid");
     await open("Nueva trama");
     await waitFor(() => expect(storyApi.upsertPlotLine).toHaveBeenCalled());
     const plot = await screen.findByRole("article", { name: "Trama" });
@@ -298,5 +312,71 @@ describe("vistas de la historia", () => {
     await open("Añadir personaje");
     expect(binderApi.createNode).toHaveBeenCalledWith("characters", "character", "Nuevo personaje", 1);
     expect(await screen.findByRole("group", { name: "Nuevo personaje" })).toBeInTheDocument();
+  });
+
+  it("Plot Grid: escenas × tramas, notas por celda y avisos", async () => {
+    const line: PlotLine = {
+      id: "t1",
+      title: "Venganza",
+      color: "#aa0000",
+      order: 0,
+      category: "main",
+      description: "",
+      targetResolution: "",
+      resolutionNodeId: null,
+      maxGapScenes: null,
+    };
+    const { open, user, storyApi } = await setup({ plotLines: [line], plotCells: [{ lineId: "t1", nodeId: "e1", text: "" }] });
+    await open("Plot Grid");
+    const grid = screen.getByRole("table", { name: "Plot Grid" });
+    expect(within(grid).getAllByRole("row")).toHaveLength(6); // cabecera + cap1, e1, e2, cap2, e3
+    // Las escenas sin ninguna trama se señalan.
+    expect(within(grid).getAllByText("Escena sin avance de trama")).toHaveLength(2);
+
+    const note = within(grid).getByRole("textbox", { name: "Nota de «Venganza» en «Canción del faro»" });
+    await user.type(note, "Aria jura vengarse");
+    await user.tab();
+    expect(storyApi.setPlotCellText).toHaveBeenLastCalledWith("t1", "e1", "Aria jura vengarse");
+
+    await user.click(within(grid).getByRole("button", { name: "Añadir «Venganza» en «Regreso»" }));
+    expect(storyApi.setPlotScene).toHaveBeenLastCalledWith("t1", "e3", true);
+    expect(await within(grid).findByRole("textbox", { name: "Nota de «Venganza» en «Regreso»" })).toBeInTheDocument();
+
+    // La cabecera de la columna abre la ficha de la trama.
+    await user.click(within(grid).getByRole("button", { name: "Trama Venganza" }));
+    expect(screen.getByRole("complementary", { name: "Detalle de la trama" })).toBeInTheDocument();
+  });
+
+  it("Escaleta: aplicar plantilla, editar un beat y enlazar escenas", async () => {
+    const { open, user, storyApi } = await setup();
+    await open("Escaleta");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Plantilla" }), "saveTheCat");
+    await open("Aplicar plantilla");
+    await waitFor(() => expect(storyApi.saveEscaleta).toHaveBeenCalled());
+    const saved = storyApi.saveEscaleta.mock.lastCall![0];
+    expect(saved.acts).toHaveLength(3);
+    expect(saved.acts.flatMap((a) => a.sequences.flatMap((s) => s.beats))).toHaveLength(15);
+
+    const catalyst = screen.getByRole("article", { name: "Catalizador" });
+    await user.type(within(catalyst).getByLabelText("Objetivo"), "Salir del puerto");
+    await user.selectOptions(within(catalyst).getByRole("combobox", { name: "Punto de vista" }), "aria");
+    await user.selectOptions(within(catalyst).getByRole("combobox", { name: "Vincular escena" }), "e2");
+    await waitFor(() => {
+      const beat = storyApi.saveEscaleta.mock.lastCall![0].acts[0]!.sequences[0]!.beats[3]!;
+      expect(beat).toMatchObject({
+        tag: "Catalyst",
+        goal: "Salir del puerto",
+        povCharacterId: "aria",
+        linkedNodeIds: ["e2"],
+      });
+    });
+    expect(within(catalyst).getByRole("button", { name: "Desvincular Huida" })).toBeInTheDocument();
+  });
+
+  it("el selector de vistas marca la sección activa", async () => {
+    const { story } = await setup();
+    act(() => story.getState().setSection("world"));
+    expect(screen.getByRole("button", { name: "Mundo" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "Editor" })).not.toHaveAttribute("aria-current");
   });
 });

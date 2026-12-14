@@ -7,6 +7,7 @@ import type {
   AppErrorPayload,
   BinderSnapshot,
   CharacterSheet,
+  EscaletaState,
   PlotCell,
   PlotLine,
   PlotLineInput,
@@ -31,6 +32,8 @@ export interface StoryApi {
   saveSnowflake(snowflake: SnowflakeState): Promise<StoryBible>;
   generateScenes(parentId: string | null): Promise<SnowflakeScenesGenerated>;
   generateOutline(): Promise<SnowflakeOutlineGenerated>;
+  saveEscaleta(escaleta: EscaletaState): Promise<StoryBible>;
+  setPlotCellText(lineId: string, nodeId: string, text: string): Promise<StoryBible>;
 }
 
 export const tauriStoryApi: StoryApi = {
@@ -44,10 +47,12 @@ export const tauriStoryApi: StoryApi = {
   saveSnowflake: (snowflake) => call("save_snowflake", { snowflake }),
   generateScenes: (parentId) => call("generate_snowflake_scenes", { parentId }),
   generateOutline: () => call("generate_snowflake_outline", {}),
+  saveEscaleta: (escaleta) => call("save_escaleta", { escaleta }),
+  setPlotCellText: (lineId, nodeId, text) => call("set_plot_cell_text", { lineId, nodeId, text }),
 };
 
 /** Sección principal de la ventana: el editor o una de las vistas de la historia. */
-export type StorySection = "writing" | "characters" | "world" | "plots" | "snowflake";
+export type StorySection = "writing" | "plotgrid" | "escaleta" | "characters" | "world" | "snowflake";
 
 export interface StoryData {
   story: StoryBible | null;
@@ -60,6 +65,7 @@ export interface StoryData {
   characterDrafts: Record<string, CharacterSheet>;
   worldDrafts: Record<string, WorldEntry>;
   snowflakeDraft: SnowflakeState | null;
+  escaletaDraft: EscaletaState | null;
   /** Resultado de la última generación del Snowflake (para mostrarlo). */
   notice: string | null;
   busy: boolean;
@@ -77,6 +83,8 @@ export interface StoryActions {
   updateCharacter(nodeId: string, patch: Partial<CharacterSheet>): void;
   updateWorld(nodeId: string, patch: Partial<WorldEntry>): void;
   updateSnowflake(patch: Partial<SnowflakeState>): void;
+  /** Sustituye la escaleta (se guarda tras una pausa). */
+  updateEscaleta(next: EscaletaState): void;
   /** Guarda ya todo lo pendiente. Nunca rechaza. */
   flush(): Promise<void>;
 
@@ -85,6 +93,8 @@ export interface StoryActions {
   deletePlotLine(lineId: string): Promise<void>;
   movePlotLine(lineId: string, delta: -1 | 1): Promise<void>;
   setPlotScene(lineId: string, nodeId: string, linked: boolean): Promise<void>;
+  /** Nota de la trama en la escena; la marca como presente. */
+  setPlotCellText(lineId: string, nodeId: string, text: string): Promise<void>;
 
   generateScenes(parentId: string | null): Promise<string[]>;
   generateOutline(): Promise<void>;
@@ -111,6 +121,7 @@ const INITIAL: StoryData = {
   characterDrafts: {},
   worldDrafts: {},
   snowflakeDraft: null,
+  escaletaDraft: null,
   notice: null,
   busy: false,
 };
@@ -157,6 +168,10 @@ export const worldEntriesOf = (state: StoryData): readonly WorldEntry[] => state
 
 export function snowflakeOf(state: StoryData): SnowflakeState | null {
   return state.snowflakeDraft ?? state.story?.snowflake ?? null;
+}
+
+export function escaletaOf(state: StoryData): EscaletaState | null {
+  return state.escaletaDraft ?? state.story?.escaleta ?? null;
 }
 
 export function createStoryStore(api: StoryApi = tauriStoryApi, options: StoryStoreOptions = {}): StoryStore {
@@ -232,6 +247,11 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
       if (get().snowflakeDraft === sent) set({ snowflakeDraft: null });
     };
 
+    const saveEscaleta = async (sent: EscaletaState) => {
+      await perform(() => api.saveEscaleta(sent), (story) => story);
+      if (get().escaletaDraft === sent) set({ escaletaDraft: null });
+    };
+
     const flushAll = async () => {
       const pending = [...tasks.values()];
       for (const timer of timers.values()) clearTimeout(timer);
@@ -289,6 +309,11 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
         schedule("snowflake", () => saveSnowflake(next));
       },
 
+      updateEscaleta(next) {
+        set({ escaletaDraft: next });
+        schedule("escaleta", () => saveEscaleta(next));
+      },
+
       flush: flushAll,
 
       async savePlotLine(input) {
@@ -317,6 +342,10 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
 
       async setPlotScene(lineId, nodeId, linked) {
         await perform(() => api.setPlotScene(lineId, nodeId, linked), (story) => story);
+      },
+
+      async setPlotCellText(lineId, nodeId, text) {
+        await perform(() => api.setPlotCellText(lineId, nodeId, text), (story) => story);
       },
 
       async generateScenes(parentId) {

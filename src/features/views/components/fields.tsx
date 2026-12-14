@@ -160,7 +160,7 @@ export function ProgressBar({ ratio, label, className = "" }: { ratio: number | 
         className="h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-surface-3"
       >
         <span
-          className={`block h-full rounded-full ${done ? "bg-emerald-400" : "bg-accent"}`}
+          className={`block h-full rounded-full ${done ? "bg-emerald-400" : "progress-gradient"}`}
           style={{ width: `${Math.min(100, ratio * 100)}%` }}
         />
       </span>

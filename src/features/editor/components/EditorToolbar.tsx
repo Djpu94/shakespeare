@@ -50,7 +50,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
     <div
       role="toolbar"
       aria-label="Formato"
-      className="flex shrink-0 flex-wrap items-center gap-0.5 border-b border-line px-2 py-1"
+      className="flex shrink-0 flex-wrap items-center justify-center gap-0.5 border-b border-line bg-surface-1/40 px-2 py-1"
     >
       <IconButton keepFocus label="Párrafo" pressed={state.paragraph} onClick={() => chain().setParagraph().run()}>
         <Pilcrow className="size-4" />

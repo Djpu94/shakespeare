@@ -1,16 +1,44 @@
 @import "tailwindcss";
 
-/* Paleta oscura del escritorio: superficies pizarra, acento índigo. */
+/*
+ * Sistema de diseño (ver docs de UI en las maquetas):
+ * - superficies grafito en cuatro niveles (fondo, paneles, controles, activo);
+ * - acento cian para la acción y la selección; ámbar para foco, avisos y progreso;
+ * - sans para la interfaz y serif para el texto del manuscrito.
+ */
 @theme {
-  --color-surface-0: #14171d;
-  --color-surface-1: #1a1e26;
-  --color-surface-2: #222733;
-  --color-surface-3: #2b3140;
-  --color-line: #2f3544;
-  --color-ink: #d7dce5;
-  --color-ink-muted: #8b93a5;
-  --color-accent: #7c83f7;
+  --color-surface-0: #111318;
+  --color-surface-1: #171a20;
+  --color-surface-2: #1f232b;
+  --color-surface-3: #2a2f39;
+  --color-line: #2a2f3a;
+  --color-ink: #e3e6ec;
+  --color-ink-muted: #8d94a3;
+  --color-accent: #22b8d6;
+  --color-accent-ink: #06222a;
+  --color-highlight: #f2a93b;
   --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-serif: "Literata", "Merriweather", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --radius-card: 0.75rem;
+}
+
+/* Progreso: degradado cian → ámbar, como en la barra de estado. */
+.progress-gradient {
+  background-image: linear-gradient(90deg, var(--color-accent), #4fb6a5 55%, var(--color-highlight));
+}
+
+/* Etiqueta de sección (binder, inspector, paneles laterales). */
+.section-label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-accent) 70%, transparent);
+  outline-offset: 1px;
 }
 
 html,
@@ -60,9 +88,9 @@ textarea {
   outline: none;
   user-select: text;
   min-height: 12rem;
-  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  font-family: var(--font-serif);
   font-size: 1.125rem;
-  line-height: 1.75;
+  line-height: 1.8;
   color: var(--color-ink);
   caret-color: var(--color-accent);
   overflow-wrap: break-word;
@@ -73,8 +101,8 @@ textarea {
 .rich-text h1,
 .rich-text h2,
 .rich-text h3 {
-  font-family: var(--font-sans);
-  font-weight: 600;
+  font-family: var(--font-serif);
+  font-weight: 700;
   line-height: 1.3;
   margin-top: 1.6em;
 }
@@ -187,6 +215,12 @@ textarea {
 [data-focus-mode] .rich-text.ProseMirror-focused > :not(.has-focus) {
   opacity: 0.35;
 }
+/* El párrafo activo se marca con una banda ámbar a la izquierda. */
+[data-focus-mode] .rich-text.ProseMirror-focused .has-focus:is(p, li, blockquote, h1, h2, h3) {
+  background: color-mix(in srgb, var(--color-highlight) 9%, transparent);
+  box-shadow: -1.25rem 0 0 color-mix(in srgb, var(--color-highlight) 9%, transparent),
+    -1.5rem 0 0 var(--color-highlight);
+}
 /* En Scrivenings el bloque activo está dentro del segmento activo. */
 [data-focus-mode] .rich-text.ProseMirror-focused .scriv-segment-content > * {
   transition: opacity 0.2s ease;
@@ -201,7 +235,12 @@ textarea {
 /* ------------------------------------------------------ Corkboard */
 
 .corkboard {
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+}
+/* Fondo punteado de los tableros (Corkboard, celdas vacías del Plot Grid). */
+.dot-grid {
+  background-image: radial-gradient(color-mix(in srgb, var(--color-ink-muted) 22%, transparent) 1px, transparent 1px);
+  background-size: 14px 14px;
 }
 /* Dónde caerá la tarjeta arrastrada: una línea a su izquierda o derecha. */
 .corkboard-card[data-drop="before"] {

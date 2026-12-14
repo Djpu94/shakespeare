@@ -12,6 +12,7 @@ import type { DocumentApi } from "../../editor/documentApi";
 import { EditorServicesContext } from "../../editor/editorContext";
 import { createEditorStore, EditorStoreContext, type EditorStore } from "../../editor/editorStore";
 import { useEditorWorkspace } from "../../editor/useEditorWorkspace";
+import { ViewSwitcher } from "../../shell/ViewSwitcher";
 
 const WORDS = { e1: 300, e2: 120, cap1: 10 };
 
@@ -50,7 +51,12 @@ function fakeBinderApi() {
 
 function Workspace({ binder, ui, registry }: { binder: ReturnType<typeof createBinderStore>; ui: EditorStore; registry: AutosaveRegistry }) {
   useEditorWorkspace(binder, ui, registry);
-  return <SplitEditor />;
+  return (
+    <>
+      <ViewSwitcher />
+      <SplitEditor />
+    </>
+  );
 }
 
 async function setup() {
@@ -85,7 +91,7 @@ describe("Corkboard", () => {
   async function openCorkboard() {
     const ctx = await setup();
     ctx.select("cap1");
-    await ctx.user.click(within(pane()).getByRole("button", { name: /Corkboard/ }));
+    await ctx.user.click(screen.getByRole("button", { name: "Corkboard" }));
     return ctx;
   }
 
@@ -153,7 +159,7 @@ describe("Outliner", () => {
   async function openOutliner() {
     const ctx = await setup();
     ctx.select("manuscript");
-    await ctx.user.click(within(pane()).getByRole("button", { name: /Outliner/ }));
+    await ctx.user.click(screen.getByRole("button", { name: "Outliner" }));
     return ctx;
   }
 

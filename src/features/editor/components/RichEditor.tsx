@@ -12,6 +12,7 @@ import { useEditorStoreApi } from "../editorStore";
 import { createExtensions } from "../tiptap/extensions";
 import { SCROLL_CONTAINER_ATTR } from "../tiptap/typewriterScroll";
 import { EditorToolbar } from "./EditorToolbar";
+import { SelectionBubble } from "./SelectionBubble";
 import { SynopsisField } from "./SynopsisField";
 
 type LoadState =
@@ -140,6 +141,7 @@ function LoadedEditor({ document, showToolbar }: { document: DocumentContent; sh
         <div className="editor-column mx-auto w-full px-10 py-8">
           <SynopsisField nodeId={nodeId} />
           <EditorContent editor={editor} />
+          <SelectionBubble editor={editor} />
         </div>
       </div>
     </div>

@@ -18,10 +18,10 @@ import {
 import type { BinderNodeKind, BinderNodeMeta, BinderRole } from "../../../types/backend";
 
 const ROLE_ICONS: Record<BinderRole, { icon: LucideIcon; className: string }> = {
-  manuscript: { icon: BookOpen, className: "text-sky-400" },
+  manuscript: { icon: BookOpen, className: "text-accent" },
   characters: { icon: Users, className: "text-violet-400" },
   world: { icon: Earth, className: "text-emerald-400" },
-  research: { icon: FlaskConical, className: "text-amber-400" },
+  research: { icon: FlaskConical, className: "text-highlight" },
   templates: { icon: LayoutTemplate, className: "text-slate-400" },
   trash: { icon: Trash2, className: "text-slate-500" },
 };

@@ -3,17 +3,11 @@ import { useEffect } from "react";
 
 import { childrenOf } from "../../binder/binderModel";
 import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
-import {
-  characterIds,
-  incomingRelations,
-  labelOf,
-  titleOf,
-  WORLD_CATEGORIES,
-  worldIds,
-} from "../storyModel";
+import { characterIds, incomingRelations, labelOf, titleOf, WORLD_CATEGORIES, worldIds } from "../storyModel";
 import { useStory, useStoryStoreApi, worldEntriesOf, worldEntryOf } from "../storyStore";
 import {
   EmptyState,
+  FormCard,
   NodeNameInput,
   OpenDocumentButton,
   ScenePicker,
@@ -82,7 +76,7 @@ function WorldItem({ nodeId, selected }: { nodeId: string; selected: boolean }) 
   const category = useStory((s) => worldEntryOf(s, nodeId).category);
   return (
     <SideItem selected={selected} onSelect={() => story.getState().selectWorld(nodeId)}>
-      <Globe2 className="size-4 shrink-0" aria-hidden />
+      <Globe2 className="size-4 shrink-0 text-emerald-400" aria-hidden />
       <span className="min-w-0 flex-1 truncate">{title}</span>
       <span className="shrink-0 text-[11px] text-ink-muted">{labelOf(WORLD_CATEGORIES, category)}</span>
     </SideItem>
@@ -109,30 +103,32 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
         </div>
         <OpenDocumentButton nodeId={nodeId} />
       </header>
-      <div className="max-w-xs">
-        <SelectField
-          label="Categoría"
-          value={entry.category}
-          options={WORLD_CATEGORIES}
-          onChange={(category) => update({ category })}
+      <FormCard title="Ficha">
+        <div className="max-w-xs">
+          <SelectField
+            label="Categoría"
+            value={entry.category}
+            options={WORLD_CATEGORIES}
+            onChange={(category) => update({ category })}
+          />
+        </div>
+        <TextField
+          label="Descripción"
+          rows={5}
+          value={entry.description}
+          onChange={(description) => update({ description })}
         />
-      </div>
-      <TextField
-        label="Descripción"
-        rows={5}
-        value={entry.description}
-        onChange={(description) => update({ description })}
-      />
-      <TextField
-        label="Reglas"
-        rows={4}
-        value={entry.rules}
-        placeholder="Lo que la historia no puede romper: costes, límites, leyes…"
-        onChange={(rules) => update({ rules })}
-      />
+        <TextField
+          label="Reglas"
+          rows={4}
+          value={entry.rules}
+          placeholder="Lo que la historia no puede romper: costes, límites, leyes…"
+          onChange={(rules) => update({ rules })}
+        />
+      </FormCard>
 
-      <section aria-label="Relaciones" className="space-y-2">
-        <h3 className="text-xs font-medium text-ink-muted">Relaciones</h3>
+      <section aria-label="Relaciones" className="space-y-2 rounded-card border border-line bg-surface-1 p-4">
+        <h3 className="section-label">Relaciones</h3>
         {entry.relations.length === 0 && <p className="text-xs italic text-ink-muted/70">Sin relaciones.</p>}
         <ul className="space-y-1">
           {entry.relations.map((relation, i) => (
@@ -152,7 +148,11 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
               <button
                 type="button"
                 aria-label={`Quitar relación con ${titleOf(index, relation.targetId)}`}
-                onClick={() => update({ relations: entry.relations.filter((_, k) => k !== i) })}
+                onClick={() =>
+                  update({
+                    relations: entry.relations.filter((_, k) => k !== i),
+                  })
+                }
                 className="rounded p-1 text-ink-muted hover:bg-surface-2 hover:text-ink"
               >
                 <Trash2 className="size-3.5" aria-hidden />
@@ -165,7 +165,10 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
           value=""
           disabled={targets.length === 0}
           onChange={(e) =>
-            e.target.value && update({ relations: [...entry.relations, { targetId: e.target.value, label: "" }] })
+            e.target.value &&
+            update({
+              relations: [...entry.relations, { targetId: e.target.value, label: "" }],
+            })
           }
           className="w-full rounded-md border border-line bg-surface-0 px-2 py-1.5 text-xs outline-none focus:border-accent/70"
         >
@@ -190,7 +193,9 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
         )}
       </section>
 
-      <ScenePicker label="Escenas" value={entry.sceneIds} onChange={(sceneIds) => update({ sceneIds })} />
+      <FormCard title="En la historia">
+        <ScenePicker label="Escenas" value={entry.sceneIds} onChange={(sceneIds) => update({ sceneIds })} />
+      </FormCard>
     </article>
   );
 }

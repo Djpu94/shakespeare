@@ -48,7 +48,7 @@ export function ProjectGate() {
             <button
               type="submit"
               disabled={busy || !title.trim()}
-              className="flex items-center gap-1 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+              className="flex items-center gap-1 rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-accent-ink hover:bg-accent/90 disabled:opacity-50"
             >
               <Plus className="size-4" /> Crear…
             </button>

@@ -23,6 +23,7 @@ import {
 import { createExtensions } from "../tiptap/extensions";
 import { SCROLL_CONTAINER_ATTR } from "../tiptap/typewriterScroll";
 import { EditorToolbar } from "./EditorToolbar";
+import { SelectionBubble } from "./SelectionBubble";
 
 type LoadState =
   | { status: "loading" }
@@ -283,6 +284,7 @@ function LoadedScrivenings({
       <div {...{ [SCROLL_CONTAINER_ATTR]: "" }} className="editor-scroll min-h-0 flex-1 overflow-y-auto">
         <div className="editor-column mx-auto w-full px-10 py-8">
           <EditorContent editor={editor} />
+          <SelectionBubble editor={editor} />
         </div>
       </div>
     </div>

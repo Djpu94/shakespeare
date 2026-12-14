@@ -1,6 +1,8 @@
 import { TriangleAlert, X } from "lucide-react";
 import { useEffect } from "react";
 
+import { formatNumber, percent } from "../../stats/statsModel";
+import { useStats, useStatsStoreApi } from "../../stats/statsStore";
 import { ancestorsOf } from "../binderModel";
 import { useBinder, useBinderStoreApi } from "../binderStore";
 import { BinderSearchBar } from "./BinderSearchBar";
@@ -25,8 +27,8 @@ export function BinderTree() {
 
   return (
     <nav aria-label="Binder" className="flex h-full min-h-0 flex-col bg-surface-1 text-ink">
-      <header className="flex items-center justify-between px-3 pt-3 pb-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Binder</h2>
+      <header className="flex items-center justify-between px-3 pt-3 pb-1">
+        <h2 className="section-label">Binder</h2>
       </header>
 
       <BinderToolbar />
@@ -85,6 +87,54 @@ function BinderFooter() {
       : `Manuscrito · ${words.toLocaleString("es")} palabras`;
 
   return (
-    <footer className="border-t border-line px-3 py-1.5 text-xs text-ink-muted tabular-nums">{label}</footer>
+    <footer className="space-y-2 border-t border-line p-2.5 text-xs text-ink-muted tabular-nums">
+      <ManuscriptProgress />
+      <p aria-live="polite" className="px-1">
+        {label}
+      </p>
+    </footer>
+  );
+}
+
+/** Tarjeta «Progreso del manuscrito»: palabras frente al objetivo del proyecto. */
+function ManuscriptProgress() {
+  const stats = useStatsStoreApi();
+  const target = useStats((s) => s.stats?.targets.manuscriptWords ?? null);
+  const words = useBinder((s) => {
+    const root = s.index.roots.manuscript;
+    return root ? (s.totals[root] ?? 0) : 0;
+  });
+  if (!target) {
+    return (
+      <button
+        type="button"
+        onClick={() => stats.getState().setPanelOpen(true)}
+        className="w-full rounded-lg border border-dashed border-line px-2.5 py-2 text-left hover:border-accent/50 hover:text-ink"
+      >
+        Fija un objetivo para el manuscrito
+      </button>
+    );
+  }
+  const ratio = Math.min(1, words / target);
+  return (
+    <section aria-label="Progreso del manuscrito" className="rounded-lg border border-line bg-surface-2/60 p-2.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="section-label">Progreso manuscrito</span>
+        <span className="font-semibold text-ink">{percent(ratio)}</span>
+      </div>
+      <p className="mt-1 text-ink">
+        {formatNumber(words)} <span className="text-ink-muted">/ {formatNumber(target)} palabras</span>
+      </p>
+      <div
+        role="progressbar"
+        aria-label="Palabras del manuscrito"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(ratio * 100)}
+        className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-3"
+      >
+        <div className="progress-gradient h-full rounded-full" style={{ width: percent(ratio) }} />
+      </div>
+    </section>
   );
 }
