@@ -173,7 +173,7 @@ mod tests {
             "binder/tree.json",
             "binder/taxonomy.json",
             "binder/collections.json",
-            "plots/grid.json",
+            "plots/plot_cells.json",
             "escaleta/escaleta.json",
             "snapshots",
             ".cache",

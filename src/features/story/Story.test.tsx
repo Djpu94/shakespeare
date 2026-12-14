@@ -6,6 +6,7 @@ import type {
   BinderNodeMeta,
   CharacterSheet,
   EscaletaState,
+  PlotCell,
   PlotLine,
   PlotLineInput,
   SnowflakeState,
@@ -17,6 +18,7 @@ import { BinderStoreContext, createBinderStore } from "../binder/binderStore";
 import { mutation, node, root, sampleNodes, snapshot } from "../binder/testing/fixtures";
 import { ViewSwitcher } from "../shell/ViewSwitcher";
 import { StoryWorkspace } from "./components/StoryWorkspace";
+import { applyCellEdit, emptyCell } from "./plotGridModel";
 import { emptySnowflakeScene } from "./storyModel";
 import { createStoryStore, StoryStoreContext, type StoryApi } from "./storyStore";
 
@@ -85,10 +87,14 @@ function fakeBackend() {
     }),
     deletePlotLine: vi.fn(),
     reorderPlotLines: vi.fn(),
-    setPlotScene: vi.fn(async (lineId: string, nodeId: string, linked: boolean) => {
-      const rest = story.plotCells.filter((c) => !(c.lineId === lineId && c.nodeId === nodeId));
-      story = { ...story, plotCells: linked ? [...rest, { lineId, nodeId, text: "" }] : rest };
+    upsertPlotCell: vi.fn(async (cell: PlotCell) => {
+      story = { ...story, plotCells: applyCellEdit(story.plotCells, cell) };
       return copy();
+    }),
+    reorderPlotRows: vi.fn(async (ids: string[]) => {
+      // Como el backend: cada fila conserva su contenedor; cambia su orden entre hermanos.
+      nodes = nodes.map((n) => (ids.includes(n.id) ? { ...n, order: ids.indexOf(n.id) } : n));
+      return { story: copy(), binder: binderSnapshot() };
     }),
     saveSnowflake: vi.fn(async (snowflake: SnowflakeState) => {
       story = { ...story, snowflake };
@@ -111,11 +117,7 @@ function fakeBackend() {
       story = { ...story, escaleta };
       return copy();
     }),
-    setPlotCellText: vi.fn(async (lineId: string, nodeId: string, text: string) => {
-      const rest = story.plotCells.filter((c) => !(c.lineId === lineId && c.nodeId === nodeId));
-      story = { ...story, plotCells: [...rest, { lineId, nodeId, text }] };
-      return copy();
-    }),
+
   } satisfies StoryApi;
 
   return { binderApi, storyApi, seed: (patch: Partial<StoryBible>) => (story = { ...story, ...patch }) };
@@ -252,7 +254,7 @@ describe("vistas de la historia", () => {
     await open("Nueva trama");
     await waitFor(() => expect(storyApi.upsertPlotLine).toHaveBeenCalled());
     const plot = await screen.findByRole("article", { name: "Trama" });
-    expect(within(plot).getByText("Aún no aparece en ninguna escena.")).toBeInTheDocument();
+    expect(within(plot).getByText("«Trama 1» aún no aparece en ninguna escena.")).toBeInTheDocument();
 
     await user.type(within(plot).getByRole("textbox", { name: "Hueco máximo entre apariciones" }), "1{Enter}");
     await waitFor(() =>
@@ -261,9 +263,9 @@ describe("vistas de la historia", () => {
     // Escenas en orden de lectura: cap1, e1, e2, cap2, e3.
     await user.click(within(plot).getByRole("button", { name: "Capítulo uno" }));
     await user.click(within(plot).getByRole("button", { name: "Regreso" }));
-    expect(storyApi.setPlotScene).toHaveBeenLastCalledWith("t1", "e3", true);
+    expect(storyApi.upsertPlotCell).toHaveBeenLastCalledWith(expect.objectContaining({ lineId: "t1", nodeId: "e3", role: "mention" }));
     expect(
-      await within(plot).findByText("3 escenas sin aparecer entre «Capítulo uno» y «Regreso» (máximo 1)."),
+      await within(plot).findByText("«Trama 1»: 3 escenas sin aparecer entre «Capítulo uno» y «Regreso» (máximo 1)."),
     ).toBeInTheDocument();
     expect(within(plot).getByRole("button", { name: "Regreso" })).toHaveAttribute("aria-pressed", "true");
   });
@@ -314,7 +316,7 @@ describe("vistas de la historia", () => {
     expect(await screen.findByRole("group", { name: "Nuevo personaje" })).toBeInTheDocument();
   });
 
-  it("Plot Grid: escenas × tramas, notas por celda y avisos", async () => {
+  it("Plot Grid: cuadrícula navegable, editor rápido de celda y alertas", async () => {
     const line: PlotLine = {
       id: "t1",
       title: "Venganza",
@@ -326,25 +328,88 @@ describe("vistas de la historia", () => {
       resolutionNodeId: null,
       maxGapScenes: null,
     };
-    const { open, user, storyApi } = await setup({ plotLines: [line], plotCells: [{ lineId: "t1", nodeId: "e1", text: "" }] });
+    const { open, user, storyApi } = await setup({
+      plotLines: [line],
+      plotCells: [{ ...emptyCell("t1", "e1"), role: "setup", summary: "Aria jura vengarse" }],
+    });
     await open("Plot Grid");
-    const grid = screen.getByRole("table", { name: "Plot Grid" });
+    const grid = screen.getByRole("grid", { name: "Plot Grid" });
     expect(within(grid).getAllByRole("row")).toHaveLength(6); // cabecera + cap1, e1, e2, cap2, e3
-    // Las escenas sin ninguna trama se señalan.
-    expect(within(grid).getAllByText("Escena sin avance de trama")).toHaveLength(2);
+    expect(within(grid).getAllByText("Escena sin avance de trama")).toHaveLength(2); // e2, e3
 
-    const note = within(grid).getByRole("textbox", { name: "Nota de «Venganza» en «Canción del faro»" });
-    await user.type(note, "Aria jura vengarse");
-    await user.tab();
-    expect(storyApi.setPlotCellText).toHaveBeenLastCalledWith("t1", "e1", "Aria jura vengarse");
+    // Una sola celda tabulable; las flechas mueven el foco.
+    const first = within(grid).getByRole("gridcell", { name: /«Venganza» en «Capítulo uno»/ });
+    expect(first).toHaveAttribute("tabindex", "0");
+    first.focus();
+    await user.keyboard("{ArrowDown}");
+    const e1 = within(grid).getByRole("gridcell", { name: /«Venganza» en «Canción del faro»: Planteamiento/ });
+    expect(e1).toHaveFocus();
+    expect(first).toHaveAttribute("tabindex", "-1");
 
-    await user.click(within(grid).getByRole("button", { name: "Añadir «Venganza» en «Regreso»" }));
-    expect(storyApi.setPlotScene).toHaveBeenLastCalledWith("t1", "e3", true);
-    expect(await within(grid).findByRole("textbox", { name: "Nota de «Venganza» en «Regreso»" })).toBeInTheDocument();
+    // Intensidad con un número; Espacio marca la trama en una celda vacía.
+    await user.keyboard("4");
+    expect(storyApi.upsertPlotCell).toHaveBeenLastCalledWith(expect.objectContaining({ nodeId: "e1", role: "setup", intensity: 4 }));
+    await user.keyboard("{ArrowDown}{ }");
+    expect(storyApi.upsertPlotCell).toHaveBeenLastCalledWith(expect.objectContaining({ nodeId: "e2", role: "mention" }));
+    await waitFor(() => expect(within(grid).getAllByText("Escena sin avance de trama")).toHaveLength(1));
+
+    // Intro abre el editor rápido: papel, resumen, intensidad y personajes.
+    await user.keyboard("{Enter}");
+    const editor = screen.getByRole("dialog", { name: "Editar «Venganza» en «Huida»" });
+    await user.click(within(editor).getByRole("button", { name: "Giro" }));
+    await user.type(within(editor).getByLabelText("Resumen"), "Huye con el mapa");
+    await user.click(within(editor).getByRole("button", { name: "Intensidad 5" }));
+    await user.click(within(editor).getByRole("button", { name: /Aria/ }));
+    await user.click(within(editor).getByRole("button", { name: "Guardar" }));
+    expect(storyApi.upsertPlotCell).toHaveBeenLastCalledWith({
+      lineId: "t1",
+      nodeId: "e2",
+      role: "twist",
+      summary: "Huye con el mapa",
+      intensity: 5,
+      characterIds: ["aria"],
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await within(grid).findByText("Huye con el mapa")).toBeInTheDocument();
+    expect(within(grid).getByRole("gridcell", { name: /en «Huida»: Giro, intensidad 5/ })).toHaveFocus();
+
+    // Alertas de coherencia: falta resolución y una escena sin trama; llevan a la celda.
+    await open("Alertas (2)");
+    const panel = screen.getByRole("complementary", { name: "Alertas de coherencia" });
+    expect(within(panel).getByText(/«Venganza» no tiene resolución/)).toBeInTheDocument();
+    await user.click(within(panel).getByText("«Regreso» no hace avanzar ninguna trama."));
+    expect(within(grid).getByRole("rowheader", { name: /Regreso/ })).toHaveFocus();
 
     // La cabecera de la columna abre la ficha de la trama.
     await user.click(within(grid).getByRole("button", { name: "Trama Venganza" }));
     expect(screen.getByRole("complementary", { name: "Detalle de la trama" })).toBeInTheDocument();
+  });
+
+  it("Plot Grid: Alt+flechas reordena escenas dentro de su capítulo", async () => {
+    const line: PlotLine = {
+      id: "t1",
+      title: "Venganza",
+      color: null,
+      order: 0,
+      category: "main",
+      description: "",
+      targetResolution: "",
+      resolutionNodeId: null,
+      maxGapScenes: null,
+    };
+    const { open, user, storyApi, binder } = await setup({ plotLines: [line] });
+    await open("Plot Grid");
+    const grid = screen.getByRole("grid", { name: "Plot Grid" });
+    within(grid).getByRole("gridcell", { name: /en «Huida»/ }).focus();
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    expect(storyApi.reorderPlotRows).toHaveBeenCalledWith(["cap1", "e2", "e1", "cap2", "e3"]);
+    await waitFor(() => expect(binder.getState().index.childrenOf.cap1).toEqual(["e2", "e1"]));
+    const titles = within(grid)
+      .getAllByRole("rowheader")
+      .map((th) => th.getAttribute("data-pos")!.split("|")[0]);
+    expect(titles).toEqual(["cap1", "e2", "e1", "cap2", "e3"]);
+    // La primera escena del capítulo no puede subir más (no cambia de capítulo).
+    expect(within(grid).getByRole("button", { name: "Subir «Huida»" })).toBeDisabled();
   });
 
   it("Escaleta: aplicar plantilla, editar un beat y enlazar escenas", async () => {

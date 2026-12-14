@@ -3,7 +3,7 @@ import { BookOpenText } from "lucide-react";
 import { useStory } from "../storyStore";
 import { CharactersView } from "./CharactersView";
 import { EscaletaView } from "./EscaletaView";
-import { PlotGridView } from "./PlotGridView";
+import { PlotGrid } from "./PlotGrid";
 import { SnowflakeWizard } from "./SnowflakeWizard";
 import { WorldView } from "./WorldView";
 
@@ -30,7 +30,7 @@ export function StoryWorkspace() {
         ) : section === "world" ? (
           <WorldView />
         ) : section === "plotgrid" ? (
-          <PlotGridView />
+          <PlotGrid />
         ) : section === "escaleta" ? (
           <EscaletaView />
         ) : (

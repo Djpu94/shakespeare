@@ -90,7 +90,8 @@ pub trait ProjectStore {
     /// Tramas: `plots/plot_lines.json` (o, en proyectos antiguos, las de `grid.json`).
     fn load_plot_lines(&self, root: &Path) -> AppResult<PlotLinesState>;
     fn save_plot_lines(&self, root: &Path, lines: &PlotLinesState) -> AppResult<()>;
-    /// Celdas trama × escena (`plots/grid.json`); se escribe sin `lines`.
+    /// Celdas trama × escena: `plots/plot_cells.json` (o, en proyectos antiguos,
+    /// las de `grid.json`, que deja de leerse en cuanto se guarda).
     fn load_plot_grid(&self, root: &Path) -> AppResult<PlotGridState>;
     fn save_plot_grid(&self, root: &Path, grid: &PlotGridState) -> AppResult<()>;
     fn load_escaleta(&self, root: &Path) -> AppResult<EscaletaState>;

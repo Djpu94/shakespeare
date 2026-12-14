@@ -567,7 +567,7 @@ fn insert_plot_grid(tx: &Transaction<'_>, grid: &PlotGridState) -> AppResult<(us
         "INSERT OR REPLACE INTO plot_cells (line_id, node_id, text) VALUES (?1, ?2, ?3)",
     )?;
     for cell in &grid.cells {
-        insert_cell.execute(params![cell.line_id, cell.node_id, cell.text])?;
+        insert_cell.execute(params![cell.line_id, cell.node_id, cell.summary])?;
     }
     Ok((grid.lines.len(), grid.cells.len()))
 }

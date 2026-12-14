@@ -9,7 +9,6 @@ import type {
   CharacterRole,
   CharacterSheet,
   PlotCategory,
-  PlotCell,
   PlotLine,
   PlotLineInput,
   SnowflakeScene,
@@ -141,66 +140,6 @@ export function sceneContainers(index: BinderIndex): string[] {
 
 export const titleOf = (index: BinderIndex, id: string | null | undefined) =>
   (id && index.nodes[id]?.title) || "(eliminado)";
-
-export interface PlotGap {
-  /** Última escena en la que aparece antes del hueco (`null`: desde el principio). */
-  afterId: string | null;
-  /** Primera escena en la que vuelve a aparecer. */
-  beforeId: string;
-  /** Escenas seguidas sin la trama. */
-  length: number;
-}
-
-export interface PlotCoverage {
-  /** Escenas (en orden de lectura) en las que aparece la trama. */
-  sceneIds: string[];
-  /** Huecos que superan `maxGapScenes`. */
-  gaps: PlotGap[];
-  warnings: string[];
-}
-
-/** Dónde aparece la trama y qué conviene revisar (huecos largos, resolución). */
-export function plotCoverage(
-  line: PlotLine,
-  cells: readonly PlotCell[],
-  scenes: readonly string[],
-  index: BinderIndex,
-): PlotCoverage {
-  const linked = new Set(cells.filter((c) => c.lineId === line.id).map((c) => c.nodeId));
-  const positions = scenes.flatMap((id, i) => (linked.has(id) ? [i] : []));
-  const sceneIds = positions.map((i) => scenes[i]!);
-  const gaps: PlotGap[] = [];
-  const warnings: string[] = [];
-
-  if (positions.length === 0) {
-    warnings.push("Aún no aparece en ninguna escena.");
-  }
-  const max = line.maxGapScenes;
-  if (max && positions.length > 0) {
-    for (let k = 1; k < positions.length; k++) {
-      const length = positions[k]! - positions[k - 1]! - 1;
-      if (length > max) gaps.push({ afterId: scenes[positions[k - 1]!]!, beforeId: scenes[positions[k]!]!, length });
-    }
-    for (const gap of gaps) {
-      warnings.push(
-        `${gap.length} escenas sin aparecer entre «${titleOf(index, gap.afterId)}» y «${titleOf(index, gap.beforeId)}» (máximo ${max}).`,
-      );
-    }
-  }
-  if (line.resolutionNodeId) {
-    const target = scenes.indexOf(line.resolutionNodeId);
-    if (target === -1) {
-      warnings.push("La escena de resolución ya no está en el manuscrito.");
-    } else if (!linked.has(line.resolutionNodeId)) {
-      warnings.push(`No aparece en su escena de resolución, «${titleOf(index, line.resolutionNodeId)}».`);
-    }
-    const last = positions.at(-1);
-    if (target !== -1 && last !== undefined && last > target) {
-      warnings.push("Sigue apareciendo después de su escena de resolución.");
-    }
-  }
-  return { sceneIds, gaps, warnings };
-}
 
 /** Relaciones que otras fichas de mundo tienen hacia `nodeId` (vista inversa). */
 export function incomingRelations(world: readonly WorldEntry[], nodeId: string): { fromId: string; label: string }[] {

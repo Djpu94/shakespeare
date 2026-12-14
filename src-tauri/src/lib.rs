@@ -53,12 +53,12 @@ pub fn run() {
             commands::story::upsert_plot_line,
             commands::story::delete_plot_line,
             commands::story::reorder_plot_lines,
-            commands::story::set_plot_scene,
             commands::story::save_snowflake,
             commands::story::generate_snowflake_scenes,
             commands::story::generate_snowflake_outline,
             commands::story::save_escaleta,
-            commands::story::set_plot_cell_text,
+            commands::story::upsert_plot_cell,
+            commands::story::reorder_plot_rows,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar skakespeare");
