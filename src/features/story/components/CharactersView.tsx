@@ -1,0 +1,146 @@
+import { Plus, UserRound } from "lucide-react";
+import { useEffect } from "react";
+
+import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
+import { childrenOf } from "../../binder/binderModel";
+import { characterIds, CHARACTER_ROLES, labelOf, titleOf } from "../storyModel";
+import { characterOf, plotLinesOf, useStory, useStoryStoreApi } from "../storyStore";
+import {
+  EmptyState,
+  NodeNameInput,
+  OpenDocumentButton,
+  PlotToggles,
+  ScenePicker,
+  SelectField,
+  SideItem,
+  SideList,
+  TextField,
+} from "./storyFields";
+
+/** Personajes: lista (nodos del binder bajo «Personajes») y ficha del elegido. */
+export function CharactersView() {
+  const binder = useBinderStoreApi();
+  const story = useStoryStoreApi();
+  const index = useBinder((s) => s.index);
+  const selected = useStory((s) => s.selectedCharacterId);
+  const ids = characterIds(index);
+  const current = selected && ids.includes(selected) ? selected : (ids[0] ?? null);
+  const focused = useBinder((s) => s.focusedId);
+
+  // Elegir la ficha en el binder la abre aquí.
+  useEffect(() => {
+    if (focused && ids.includes(focused)) story.getState().selectCharacter(focused);
+    // `ids` cambia de identidad en cada render: basta con reaccionar al foco.
+  }, [focused, story]);
+
+  const create = async () => {
+    const root = index.roots.characters;
+    if (!root) return;
+    const id = await binder
+      .getState()
+      .insertNode(root, "character", "Nuevo personaje", childrenOf(index, root).length);
+    if (id) story.getState().selectCharacter(id);
+  };
+
+  return (
+    <div className="flex h-full min-h-0">
+      <SideList
+        title="Personajes"
+        action={
+          <button
+            type="button"
+            onClick={() => void create()}
+            className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
+          >
+            <Plus className="size-3.5" aria-hidden /> Nuevo personaje
+          </button>
+        }
+      >
+        {ids.length === 0 && <p className="p-2 text-xs text-ink-muted">Aún no hay personajes.</p>}
+        {ids.map((id) => (
+          <CharacterItem key={id} nodeId={id} selected={id === current} />
+        ))}
+      </SideList>
+      <div className="min-w-0 flex-1 overflow-y-auto">
+        {current ? (
+          <CharacterSheetForm key={current} nodeId={current} />
+        ) : (
+          <EmptyState>Crea un personaje para empezar su ficha.</EmptyState>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CharacterItem({ nodeId, selected }: { nodeId: string; selected: boolean }) {
+  const story = useStoryStoreApi();
+  const title = useBinder((s) => titleOf(s.index, nodeId));
+  const role = useStory((s) => characterOf(s, nodeId).role);
+  return (
+    <SideItem selected={selected} onSelect={() => story.getState().selectCharacter(nodeId)}>
+      <UserRound className="size-4 shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">{title}</span>
+      <span className="shrink-0 text-[11px] text-ink-muted">{labelOf(CHARACTER_ROLES, role)}</span>
+    </SideItem>
+  );
+}
+
+export function CharacterSheetForm({ nodeId }: { nodeId: string }) {
+  const story = useStoryStoreApi();
+  const sheet = useStory((s) => characterOf(s, nodeId));
+  const lines = useStory(plotLinesOf);
+  const update = (patch: Parameters<ReturnType<typeof story.getState>["updateCharacter"]>[1]) =>
+    story.getState().updateCharacter(nodeId, patch);
+
+  return (
+    <article aria-label="Ficha de personaje" className="mx-auto max-w-3xl space-y-4 p-6">
+      <header className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <NodeNameInput nodeId={nodeId} label="Nombre del personaje" />
+        </div>
+        <OpenDocumentButton nodeId={nodeId} />
+      </header>
+      <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
+        <SelectField label="Rol" value={sheet.role} options={CHARACTER_ROLES} onChange={(role) => update({ role })} />
+        <TextField
+          label="En una frase"
+          rows={1}
+          value={sheet.summary}
+          placeholder="Quién es y qué le pasa, en una frase"
+          onChange={(summary) => update({ summary })}
+        />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField
+          label="Motivación"
+          value={sheet.motivation}
+          placeholder="Qué le mueve en el fondo"
+          onChange={(motivation) => update({ motivation })}
+        />
+        <TextField
+          label="Meta"
+          value={sheet.goal}
+          placeholder="Qué quiere conseguir"
+          onChange={(goal) => update({ goal })}
+        />
+        <TextField
+          label="Conflicto"
+          value={sheet.conflict}
+          placeholder="Qué se lo impide"
+          onChange={(conflict) => update({ conflict })}
+        />
+        <TextField
+          label="Arco"
+          value={sheet.arc}
+          placeholder="Cómo cambia (epifanía)"
+          onChange={(arc) => update({ arc })}
+        />
+      </div>
+      <TextField label="Notas" rows={5} value={sheet.notes} onChange={(notes) => update({ notes })} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <ScenePicker label="Escenas" value={sheet.sceneIds} onChange={(sceneIds) => update({ sceneIds })} />
+        <PlotToggles lines={lines} value={sheet.plotLineIds} onChange={(plotLineIds) => update({ plotLineIds })} />
+      </div>
+    </article>
+  );
+}

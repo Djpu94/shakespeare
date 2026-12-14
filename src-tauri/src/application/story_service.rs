@@ -1,0 +1,793 @@
+//! Casos de uso de la biblia (personajes, mundo), las tramas y el asistente
+//! Snowflake. Igual que el binder: se lee de disco, se aplica la operación pura
+//! del dominio, se escribe y se actualiza la huella (y las tablas del índice
+//! que derivan de tramas y escaleta).
+
+use std::path::Path;
+
+use chrono::Utc;
+use serde::Serialize;
+
+use super::binder_service::{load_binder, BinderSnapshot};
+use super::error::AppResult;
+use super::ports::{ProjectIndex, ProjectStore};
+use crate::domain::bible::{is_character_node, CharacterSheet, WorldEntry};
+use crate::domain::binder::{BinderDocument, BinderNodeKind, BinderRole};
+use crate::domain::binder_ops;
+use crate::domain::error::DomainError;
+use crate::domain::plot::{is_scene, PlotCategory, PlotCell, PlotLine, PlotLineInput};
+use crate::domain::snowflake::{SnowflakeState, PARAGRAPH_SENTENCES};
+
+/// Título y color de la trama que crea el asistente Snowflake.
+pub const MAIN_PLOT_TITLE: &str = "Trama principal";
+const MAIN_PLOT_COLOR: &str = "#d97706";
+
+/// Todo lo que consumen las vistas de personajes, mundo, tramas y Snowflake.
+/// Las referencias rotas (nodos borrados) ya vienen podadas.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoryBible {
+    pub characters: Vec<CharacterSheet>,
+    pub world: Vec<WorldEntry>,
+    /// Ordenadas por `order`.
+    pub plot_lines: Vec<PlotLine>,
+    pub plot_cells: Vec<PlotCell>,
+    pub snowflake: SnowflakeState,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnowflakeScenesGenerated {
+    pub story: StoryBible,
+    pub binder: BinderSnapshot,
+    pub created_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnowflakeOutlineGenerated {
+    pub story: StoryBible,
+    pub beats: usize,
+    pub plot_line_id: String,
+}
+
+pub fn load_story(store: &impl ProjectStore, root: &Path) -> AppResult<StoryBible> {
+    let tree = store.load_tree(root)?;
+    let mut lines = store.load_plot_lines(root)?;
+    lines.prune(&tree);
+    lines.lines.sort_by_key(|l| l.order);
+    let line_ids = lines.ids();
+    let mut grid = store.load_plot_grid(root)?;
+    grid.prune(&line_ids, &tree);
+    let mut characters = store.load_characters(root)?;
+    characters.prune(&tree, &line_ids);
+    let mut world = store.load_world(root)?;
+    world.prune(&tree);
+    let mut snowflake = store.load_snowflake(root)?;
+    for scene in &mut snowflake.scenes {
+        if scene
+            .node_id
+            .as_deref()
+            .is_some_and(|id| tree.get(id).is_none())
+        {
+            scene.node_id = None;
+        }
+        if scene
+            .plot_line_id
+            .as_deref()
+            .is_some_and(|id| !line_ids.contains(id))
+        {
+            scene.plot_line_id = None;
+        }
+        if scene
+            .character_id
+            .as_deref()
+            .is_some_and(|id| !is_character_node(&tree, id))
+        {
+            scene.character_id = None;
+        }
+    }
+    Ok(StoryBible {
+        characters: characters.characters,
+        world: world.entries,
+        plot_lines: lines.lines,
+        plot_cells: grid.cells,
+        snowflake,
+    })
+}
+
+pub fn save_character(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    sheet: CharacterSheet,
+) -> AppResult<StoryBible> {
+    let tree = store.load_tree(root)?;
+    let lines = store.load_plot_lines(root)?;
+    let mut characters = store.load_characters(root)?;
+    characters.prune(&tree, &lines.ids());
+    characters.upsert(sheet, &tree, &lines.ids())?;
+    store.save_characters(root, &characters)?;
+    touch(store, index, root)?;
+    load_story(store, root)
+}
+
+pub fn save_world_entry(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    entry: WorldEntry,
+) -> AppResult<StoryBible> {
+    let tree = store.load_tree(root)?;
+    let mut world = store.load_world(root)?;
+    world.prune(&tree);
+    world.upsert(entry, &tree)?;
+    store.save_world(root, &world)?;
+    touch(store, index, root)?;
+    load_story(store, root)
+}
+
+/// Crea o edita una trama. Devuelve la biblia y el id de la trama.
+pub fn upsert_plot_line(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    input: PlotLineInput,
+) -> AppResult<(StoryBible, String)> {
+    let tree = store.load_tree(root)?;
+    let mut lines = store.load_plot_lines(root)?;
+    let id = lines.upsert(input, &tree)?;
+    store.save_plot_lines(root, &lines)?;
+    sync_story(store, index, root)?;
+    Ok((load_story(store, root)?, id))
+}
+
+/// Borra una trama y todo lo que la referencia (celdas, fichas, Snowflake).
+pub fn delete_plot_line(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    line_id: &str,
+) -> AppResult<StoryBible> {
+    let tree = store.load_tree(root)?;
+    let mut lines = store.load_plot_lines(root)?;
+    lines.delete(line_id)?;
+    store.save_plot_lines(root, &lines)?;
+
+    let mut grid = store.load_plot_grid(root)?;
+    if grid.prune(&lines.ids(), &tree) {
+        store.save_plot_grid(root, &grid)?;
+    }
+    let mut characters = store.load_characters(root)?;
+    if characters.prune(&tree, &lines.ids()) {
+        store.save_characters(root, &characters)?;
+    }
+    let mut snowflake = store.load_snowflake(root)?;
+    let mut changed = false;
+    for scene in &mut snowflake.scenes {
+        if scene.plot_line_id.as_deref() == Some(line_id) {
+            scene.plot_line_id = None;
+            changed = true;
+        }
+    }
+    if snowflake.outline.plot_line_id.as_deref() == Some(line_id) {
+        snowflake.outline.plot_line_id = None;
+        changed = true;
+    }
+    if changed {
+        store.save_snowflake(root, &snowflake)?;
+    }
+    sync_story(store, index, root)?;
+    load_story(store, root)
+}
+
+pub fn reorder_plot_lines(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    ids: &[String],
+) -> AppResult<StoryBible> {
+    let mut lines = store.load_plot_lines(root)?;
+    lines.reorder(ids);
+    store.save_plot_lines(root, &lines)?;
+    sync_story(store, index, root)?;
+    load_story(store, root)
+}
+
+/// La trama aparece (o deja de aparecer) en la escena: celda del Plot Grid.
+pub fn set_plot_scene(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    line_id: &str,
+    node_id: &str,
+    linked: bool,
+) -> AppResult<StoryBible> {
+    let tree = store.load_tree(root)?;
+    let lines = store.load_plot_lines(root)?;
+    lines.require(line_id)?;
+    let node = tree.require(node_id)?;
+    if !is_scene(&tree, node_id) {
+        return Err(DomainError::InvalidReference(format!(
+            "«{}» no es una escena ni un capítulo",
+            node.title
+        ))
+        .into());
+    }
+    let mut grid = store.load_plot_grid(root)?;
+    if grid.set_cell(line_id, node_id, linked, "") {
+        store.save_plot_grid(root, &grid)?;
+        sync_story(store, index, root)?;
+    }
+    load_story(store, root)
+}
+
+pub fn save_snowflake(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    edit: SnowflakeState,
+) -> AppResult<StoryBible> {
+    let merged = store.load_snowflake(root)?.merge_edit(edit);
+    store.save_snowflake(root, &merged)?;
+    touch(store, index, root)?;
+    load_story(store, root)
+}
+
+/// Paso 5 → binder: crea una escena por cada escena de la lista que aún no
+/// tenga nodo (bajo `parent_id`, por defecto el manuscrito), con su resumen
+/// como sinopsis; la vincula a su trama (Plot Grid) y a su personaje (ficha).
+///
+/// Las ya generadas no se duplican: si su sinopsis no se tocó en el binder,
+/// se actualiza con el resumen refinado. Los títulos del binder no se tocan.
+pub fn generate_snowflake_scenes(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    parent_id: Option<&str>,
+) -> AppResult<SnowflakeScenesGenerated> {
+    let now = Utc::now();
+    let mut tree = store.load_tree(root)?;
+    let parent = match parent_id {
+        Some(id) => {
+            if tree.require(id)?.kind == BinderNodeKind::Scene {
+                return Err(DomainError::InvalidMove(
+                    "las escenas se generan dentro de una carpeta o capítulo".into(),
+                )
+                .into());
+            }
+            id.to_string()
+        }
+        None => binder_ops::ensure_root(&mut tree, BinderRole::Manuscript, now),
+    };
+    let mut snowflake = store.load_snowflake(root)?;
+    let lines = store.load_plot_lines(root)?;
+    let line_ids = lines.ids();
+    let mut grid = store.load_plot_grid(root)?;
+    let mut characters = store.load_characters(root)?;
+
+    let mut created = Vec::new();
+    let mut documents = Vec::new();
+    for (n, scene) in snowflake.scenes.iter_mut().enumerate() {
+        let alive = scene
+            .node_id
+            .as_deref()
+            .filter(|id| tree.get(id).is_some() && !tree.is_in_trash(id))
+            .map(String::from);
+        let node_id = match alive {
+            Some(id) => {
+                let node = tree.require_mut(&id)?;
+                if node.synopsis == scene.synced_summary && node.synopsis != scene.summary {
+                    node.synopsis.clone_from(&scene.summary);
+                    node.updated_at = now;
+                }
+                id
+            }
+            None => {
+                let title = if scene.title.trim().is_empty() {
+                    format!("Escena {}", n + 1)
+                } else {
+                    scene.title.clone()
+                };
+                let id = binder_ops::create_node(
+                    &mut tree,
+                    Some(&parent),
+                    BinderNodeKind::Scene,
+                    &title,
+                    None,
+                    now,
+                )?;
+                tree.require_mut(&id)?.synopsis.clone_from(&scene.summary);
+                documents.push(BinderDocument {
+                    node_id: id.clone(),
+                    body: String::new(),
+                });
+                created.push(id.clone());
+                id
+            }
+        };
+        if tree.require(&node_id)?.synopsis == scene.summary {
+            scene.synced_summary.clone_from(&scene.summary);
+        }
+        if let Some(line) = scene
+            .plot_line_id
+            .as_deref()
+            .filter(|l| line_ids.contains(l))
+        {
+            grid.set_cell(line, &node_id, true, &scene.summary);
+        }
+        if let Some(character) = scene
+            .character_id
+            .as_deref()
+            .filter(|c| is_character_node(&tree, c))
+        {
+            let sheet = characters.entry(character);
+            if !sheet.scene_ids.contains(&node_id) {
+                sheet.scene_ids.push(node_id.clone());
+            }
+        }
+        scene.node_id = Some(node_id);
+    }
+
+    // Documentos antes que el árbol: tree.json nunca apunta a un .md inexistente.
+    for document in &documents {
+        store.write_document(root, tree.require(&document.node_id)?, "")?;
+    }
+    store.save_tree(root, &tree)?;
+    store.save_plot_grid(root, &grid)?;
+    store.save_characters(root, &characters)?;
+    store.save_snowflake(root, &snowflake)?;
+
+    let fingerprint = store.fingerprint(root)?;
+    index.sync_binder(&tree, &documents, &fingerprint)?;
+    sync_story(store, index, root)?;
+    Ok(SnowflakeScenesGenerated {
+        story: load_story(store, root)?,
+        binder: load_binder(store, &*index, root)?,
+        created_ids: created,
+    })
+}
+
+/// Párrafo → escaleta (una secuencia por acto, un beat por frase, vinculados a
+/// las escenas generadas) y trama principal (premisa y desenlace). Regenerar
+/// actualiza los beats; de la trama, si ya existe, solo completa lo vacío.
+pub fn generate_snowflake_outline(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+) -> AppResult<SnowflakeOutlineGenerated> {
+    let tree = store.load_tree(root)?;
+    let mut snowflake = store.load_snowflake(root)?;
+    let mut escaleta = store.load_escaleta(root)?;
+    let beats = snowflake.apply_to_escaleta(&mut escaleta);
+
+    let ending_sentence = u8::try_from(PARAGRAPH_SENTENCES - 1).ok();
+    let ending = [&snowflake.expanded, &snowflake.paragraph]
+        .into_iter()
+        .filter_map(|texts| texts.last())
+        .map(|t| t.trim())
+        .find(|t| !t.is_empty())
+        .unwrap_or_default()
+        .to_string();
+    let ending_scene = snowflake
+        .scenes
+        .iter()
+        .rev()
+        .filter(|s| s.sentence == ending_sentence)
+        .find_map(|s| s.node_id.clone());
+
+    let mut lines = store.load_plot_lines(root)?;
+    let existing = snowflake
+        .outline
+        .plot_line_id
+        .as_deref()
+        .and_then(|id| lines.require(id).ok())
+        .cloned();
+    let fill = |current: String, generated: &str| {
+        if current.trim().is_empty() {
+            generated.to_string()
+        } else {
+            current
+        }
+    };
+    let input = match existing {
+        Some(line) => PlotLineInput {
+            id: Some(line.id),
+            title: line.title,
+            color: line.color,
+            category: line.category,
+            description: fill(line.description, &snowflake.premise),
+            target_resolution: fill(line.target_resolution, &ending),
+            resolution_node_id: line.resolution_node_id.or(ending_scene),
+            max_gap_scenes: line.max_gap_scenes,
+        },
+        None => PlotLineInput {
+            id: None,
+            title: MAIN_PLOT_TITLE.to_string(),
+            color: Some(MAIN_PLOT_COLOR.to_string()),
+            category: PlotCategory::Main,
+            description: snowflake.premise.clone(),
+            target_resolution: ending,
+            resolution_node_id: ending_scene,
+            max_gap_scenes: None,
+        },
+    };
+    let plot_line_id = lines.upsert(input, &tree)?;
+    snowflake.outline.plot_line_id = Some(plot_line_id.clone());
+
+    store.save_escaleta(root, &escaleta)?;
+    store.save_plot_lines(root, &lines)?;
+    store.save_snowflake(root, &snowflake)?;
+    sync_story(store, index, root)?;
+    Ok(SnowflakeOutlineGenerated {
+        story: load_story(store, root)?,
+        beats,
+        plot_line_id,
+    })
+}
+
+/// Tras cambiar solo la biblia o el Snowflake (no indexados).
+fn touch(store: &impl ProjectStore, index: &mut impl ProjectIndex, root: &Path) -> AppResult<()> {
+    let fingerprint = store.fingerprint(root)?;
+    index.touch_fingerprint(&fingerprint)
+}
+
+/// Tras cambiar tramas, celdas o escaleta: se reindexan esas tablas.
+fn sync_story(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+) -> AppResult<()> {
+    let mut grid = store.load_plot_grid(root)?;
+    grid.lines = store.load_plot_lines(root)?.lines;
+    let escaleta = store.load_escaleta(root)?;
+    let fingerprint = store.fingerprint(root)?;
+    index.sync_story(&grid, &escaleta, &fingerprint)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+    use crate::application::binder_service::{create_node, delete_nodes, rename_node, trash_nodes};
+    use crate::application::project_service::{create_project, refresh_index_if_stale};
+    use crate::domain::bible::{WorldCategory, WorldRelation};
+    use crate::domain::snowflake::SnowflakeScene;
+    use crate::infrastructure::fs_repo::{index_path, FsProjectRepo};
+    use crate::infrastructure::search_index::SearchIndex;
+
+    const REPO: FsProjectRepo = FsProjectRepo;
+
+    struct Fixture {
+        _dir: tempfile::TempDir,
+        root: PathBuf,
+        index: SearchIndex,
+    }
+
+    impl Fixture {
+        fn root_of(&self, role: BinderRole) -> String {
+            REPO.load_tree(&self.root)
+                .unwrap()
+                .root_with_role(role)
+                .unwrap()
+                .id
+                .clone()
+        }
+
+        fn create(&mut self, role: BinderRole, kind: BinderNodeKind, title: &str) -> String {
+            let parent = self.root_of(role);
+            create_node(
+                &REPO,
+                &mut self.index,
+                &self.root,
+                Some(&parent),
+                kind,
+                title,
+                None,
+            )
+            .unwrap()
+            .affected_ids[0]
+                .clone()
+        }
+
+        /// La próxima apertura no tiene que reindexar: la huella está al día.
+        #[track_caller]
+        fn assert_index_fresh(&mut self) {
+            assert!(refresh_index_if_stale(&REPO, &mut self.index, &self.root)
+                .unwrap()
+                .is_none());
+        }
+
+        fn line(&mut self, title: &str) -> String {
+            upsert_plot_line(
+                &REPO,
+                &mut self.index,
+                &self.root,
+                PlotLineInput {
+                    title: title.into(),
+                    ..PlotLineInput::default()
+                },
+            )
+            .unwrap()
+            .1
+        }
+    }
+
+    fn fixture() -> Fixture {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, _) = create_project(&REPO, dir.path(), "Novela").unwrap();
+        let mut index = SearchIndex::open(&index_path(&root)).unwrap();
+        refresh_index_if_stale(&REPO, &mut index, &root).unwrap();
+        Fixture {
+            _dir: dir,
+            root,
+            index,
+        }
+    }
+
+    #[test]
+    fn sheets_are_linked_by_id_and_survive_renames() {
+        let mut f = fixture();
+        let ana = f.create(BinderRole::Characters, BinderNodeKind::Character, "Ana");
+        let port = f.create(BinderRole::World, BinderNodeKind::Location, "Puerto");
+        let scene = f.create(BinderRole::Manuscript, BinderNodeKind::Scene, "Llegada");
+        let line = f.line("Venganza");
+
+        save_character(
+            &REPO,
+            &mut f.index,
+            &f.root,
+            CharacterSheet {
+                node_id: ana.clone(),
+                goal: "Volver".into(),
+                scene_ids: vec![scene.clone()],
+                plot_line_ids: vec![line.clone()],
+                ..CharacterSheet::default()
+            },
+        )
+        .unwrap();
+        let story = save_world_entry(
+            &REPO,
+            &mut f.index,
+            &f.root,
+            WorldEntry {
+                node_id: port.clone(),
+                category: WorldCategory::Place,
+                relations: vec![WorldRelation {
+                    target_id: ana.clone(),
+                    label: "hogar de".into(),
+                }],
+                ..WorldEntry::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(story.world[0].relations[0].target_id, ana);
+        f.assert_index_fresh();
+
+        // Renombrar en el binder o la trama no toca las fichas: solo hay ids.
+        rename_node(&REPO, &mut f.index, &f.root, &ana, "Ana María").unwrap();
+        upsert_plot_line(
+            &REPO,
+            &mut f.index,
+            &f.root,
+            PlotLineInput {
+                id: Some(line.clone()),
+                title: "Venganza fría".into(),
+                ..PlotLineInput::default()
+            },
+        )
+        .unwrap();
+        let story = load_story(&REPO, &f.root).unwrap();
+        assert_eq!(story.characters[0].plot_line_ids, vec![line.clone()]);
+        assert_eq!(story.plot_lines[0].title, "Venganza fría");
+
+        f.assert_index_fresh();
+
+        // Borrar la escena (definitivamente) poda las referencias al leer.
+        trash_nodes(&REPO, &mut f.index, &f.root, std::slice::from_ref(&scene)).unwrap();
+        delete_nodes(&REPO, &mut f.index, &f.root, std::slice::from_ref(&scene)).unwrap();
+        let story = load_story(&REPO, &f.root).unwrap();
+        assert!(story.characters[0].scene_ids.is_empty());
+    }
+
+    #[test]
+    fn plot_lines_migrate_out_of_the_grid_and_cascade_on_delete() {
+        let mut f = fixture();
+        // Proyecto antiguo: las tramas dentro de grid.json.
+        let legacy = r##"{"formatVersion":1,"lines":[{"id":"old","title":"Antigua","color":"#112233","order":0}],"cells":[]}"##;
+        std::fs::write(f.root.join("plots").join("grid.json"), legacy).unwrap();
+        std::fs::remove_file(f.root.join("plots").join("plot_lines.json")).unwrap();
+        let scene = f.create(BinderRole::Manuscript, BinderNodeKind::Scene, "Una");
+        let story = load_story(&REPO, &f.root).unwrap();
+        assert_eq!(story.plot_lines[0].title, "Antigua");
+
+        let story = set_plot_scene(&REPO, &mut f.index, &f.root, "old", &scene, true).unwrap();
+        assert_eq!(story.plot_cells.len(), 1);
+        assert!(f.root.join("plots").join("plot_lines.json").is_file());
+        let grid = REPO.load_plot_grid(&f.root).unwrap();
+        assert!(grid.lines.is_empty(), "grid.json ya no guarda las tramas");
+        assert_eq!(REPO.load_plot_lines(&f.root).unwrap().lines[0].id, "old");
+        f.assert_index_fresh();
+
+        let ana = f.create(BinderRole::Characters, BinderNodeKind::Character, "Ana");
+        save_character(
+            &REPO,
+            &mut f.index,
+            &f.root,
+            CharacterSheet {
+                node_id: ana,
+                plot_line_ids: vec!["old".into()],
+                ..CharacterSheet::default()
+            },
+        )
+        .unwrap();
+        let story = delete_plot_line(&REPO, &mut f.index, &f.root, "old").unwrap();
+        assert!(story.plot_lines.is_empty());
+        assert!(story.plot_cells.is_empty());
+        assert!(story.characters[0].plot_line_ids.is_empty());
+        assert!(REPO.load_characters(&f.root).unwrap().characters[0]
+            .plot_line_ids
+            .is_empty());
+        f.assert_index_fresh();
+
+        // Una carpeta no puede llevar trama.
+        let line = f.line("Nueva");
+        let folder = f.root_of(BinderRole::Manuscript);
+        assert!(set_plot_scene(&REPO, &mut f.index, &f.root, &line, &folder, true).is_err());
+    }
+
+    #[test]
+    fn snowflake_generates_scenes_once_and_refreshes_untouched_synopses() {
+        let mut f = fixture();
+        let ana = f.create(BinderRole::Characters, BinderNodeKind::Character, "Ana");
+        let line = f.line("Viaje");
+        let scene = |id: &str, title: &str, summary: &str| SnowflakeScene {
+            id: id.into(),
+            title: title.into(),
+            summary: summary.into(),
+            sentence: Some(0),
+            character_id: Some(ana.clone()),
+            plot_line_id: Some(line.clone()),
+            ..SnowflakeScene::default()
+        };
+        save_snowflake(
+            &REPO,
+            &mut f.index,
+            &f.root,
+            SnowflakeState {
+                premise: "Ana vuelve a casa".into(),
+                scenes: vec![scene("a", "Llegada", "Llega"), scene("b", "", "Duda")],
+                ..SnowflakeState::default()
+            },
+        )
+        .unwrap();
+
+        let generated = generate_snowflake_scenes(&REPO, &mut f.index, &f.root, None).unwrap();
+        assert_eq!(generated.created_ids.len(), 2);
+        let tree = &generated.binder.tree;
+        let first = tree.require(&generated.created_ids[0]).unwrap();
+        assert_eq!(first.title, "Llegada");
+        assert_eq!(first.synopsis, "Llega");
+        assert_eq!(
+            tree.require(&generated.created_ids[1]).unwrap().title,
+            "Escena 2"
+        );
+        assert!(tree.is_self_or_ancestor(&f.root_of(BinderRole::Manuscript), &first.id));
+        assert_eq!(generated.story.plot_cells.len(), 2);
+        assert_eq!(
+            generated.story.characters[0].scene_ids,
+            generated.created_ids
+        );
+        f.assert_index_fresh();
+
+        // Refinar: la sinopsis intacta se actualiza; la cambiada en el binder, no.
+        let (a_node, b_node) = (
+            generated.created_ids[0].clone(),
+            generated.created_ids[1].clone(),
+        );
+        crate::application::binder_service::update_metadata(
+            &REPO,
+            &mut f.index,
+            &f.root,
+            std::slice::from_ref(&b_node),
+            &crate::domain::binder_ops::MetadataPatch {
+                synopsis: Some("Mi sinopsis".into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let mut edit = generated.story.snowflake.clone();
+        edit.scenes[0].summary = "Llega de noche".into();
+        edit.scenes[1].summary = "Duda mucho".into();
+        // El editor no puede desvincular lo generado.
+        edit.scenes[0].node_id = None;
+        save_snowflake(&REPO, &mut f.index, &f.root, edit).unwrap();
+
+        let again = generate_snowflake_scenes(&REPO, &mut f.index, &f.root, None).unwrap();
+        assert!(again.created_ids.is_empty());
+        assert_eq!(
+            again.binder.tree.require(&a_node).unwrap().synopsis,
+            "Llega de noche"
+        );
+        assert_eq!(
+            again.binder.tree.require(&b_node).unwrap().synopsis,
+            "Mi sinopsis"
+        );
+        assert_eq!(again.story.characters[0].scene_ids.len(), 2);
+        assert_eq!(again.story.plot_cells.len(), 2);
+
+        // Una escena no es contenedor válido.
+        assert!(generate_snowflake_scenes(&REPO, &mut f.index, &f.root, Some(&a_node)).is_err());
+    }
+
+    #[test]
+    fn snowflake_outline_builds_escaleta_and_main_plot_once() {
+        let mut f = fixture();
+        let mut paragraph: Vec<String> = (1..=5).map(|i| format!("Frase {i}")).collect();
+        save_snowflake(
+            &REPO,
+            &mut f.index,
+            &f.root,
+            SnowflakeState {
+                premise: "Premisa".into(),
+                paragraph: paragraph.clone(),
+                scenes: vec![SnowflakeScene {
+                    id: "fin".into(),
+                    title: "Final".into(),
+                    sentence: Some(4),
+                    ..SnowflakeScene::default()
+                }],
+                ..SnowflakeState::default()
+            },
+        )
+        .unwrap();
+        let scenes = generate_snowflake_scenes(&REPO, &mut f.index, &f.root, None).unwrap();
+
+        let outline = generate_snowflake_outline(&REPO, &mut f.index, &f.root).unwrap();
+        assert_eq!(outline.beats, 5);
+        let main = &outline.story.plot_lines[0];
+        assert_eq!(main.title, MAIN_PLOT_TITLE);
+        assert_eq!(main.category, PlotCategory::Main);
+        assert_eq!(main.description, "Premisa");
+        assert_eq!(main.target_resolution, "Frase 5");
+        assert_eq!(
+            main.resolution_node_id.as_deref(),
+            Some(scenes.created_ids[0].as_str())
+        );
+        let escaleta = REPO.load_escaleta(&f.root).unwrap();
+        let last_act = &escaleta.acts[2].sequences[0];
+        assert_eq!(last_act.beats[0].linked_node_ids, scenes.created_ids);
+        f.assert_index_fresh();
+
+        // Regenerar: no duplica la trama ni las secuencias, y respeta lo editado.
+        upsert_plot_line(
+            &REPO,
+            &mut f.index,
+            &f.root,
+            PlotLineInput {
+                id: Some(main.id.clone()),
+                title: "La gran huida".into(),
+                description: "Editada a mano".into(),
+                ..PlotLineInput::default()
+            },
+        )
+        .unwrap();
+        paragraph[0] = "Frase uno".into();
+        let mut edit = outline.story.snowflake.clone();
+        edit.paragraph = paragraph;
+        save_snowflake(&REPO, &mut f.index, &f.root, edit).unwrap();
+        let again = generate_snowflake_outline(&REPO, &mut f.index, &f.root).unwrap();
+        assert_eq!(again.story.plot_lines.len(), 1);
+        assert_eq!(again.story.plot_lines[0].title, "La gran huida");
+        assert_eq!(again.story.plot_lines[0].description, "Editada a mano");
+        assert_eq!(again.story.plot_lines[0].target_resolution, "Frase 5");
+        let escaleta = REPO.load_escaleta(&f.root).unwrap();
+        assert_eq!(escaleta.acts.len(), 3);
+        assert_eq!(escaleta.acts[0].sequences.len(), 1);
+        assert_eq!(
+            escaleta.acts[0].sequences[0].beats[0].description,
+            "Frase uno"
+        );
+    }
+}

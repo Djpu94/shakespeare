@@ -1,5 +1,6 @@
 import { Target } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useStore } from "zustand";
 
 import { useBinderStoreApi } from "./features/binder/binderStore";
 import { BinderTree } from "./features/binder/components/BinderTree";
@@ -14,6 +15,8 @@ import { SnapshotDiffDialog } from "./features/snapshots/components/SnapshotDiff
 import { StatsPanel } from "./features/stats/StatsPanel";
 import { useStats, useStatsStoreApi } from "./features/stats/statsStore";
 import { useActivityTracking } from "./features/stats/useActivityTracking";
+import { SectionTabs, StoryWorkspace } from "./features/story/components/StoryWorkspace";
+import { createStoryStore, StoryStoreContext, tauriStoryApi } from "./features/story/storyStore";
 import { tauriSnapshotApi } from "./features/snapshots/snapshotApi";
 import { createSnapshotStore, SnapshotStoreContext } from "./features/snapshots/snapshotStore";
 
@@ -42,6 +45,18 @@ export function App() {
     }),
   );
 
+  // Biblia, tramas y Snowflake. Generar escenas devuelve un binder nuevo.
+  const [story] = useState(() =>
+    createStoryStore(tauriStoryApi, { onBinder: (snapshot) => binder.getState().adoptSnapshot(snapshot) }),
+  );
+  const currentSection = useStore(story, (s) => s.section);
+  // Cambiar de proyecto o cerrar la ventana guarda antes las fichas pendientes.
+  useEffect(() => registry.addFlusher(() => story.getState().flush()), [registry, story]);
+  useEffect(() => {
+    story.getState().reset();
+    if (project) void story.getState().load();
+  }, [project, story]);
+
   useEditorWorkspace(binder, editor, registry);
 
   // Tiempo activo del proyecto abierto (se anota antes de cerrarlo).
@@ -69,6 +84,7 @@ export function App() {
   // En modo foco la interfaz se oculta pero no se desmonta: el editor conserva
   // cursor e historial, y el binder su estado.
   return (
+    <StoryStoreContext.Provider value={story}>
     <SnapshotStoreContext.Provider value={snapshots}>
       <div className="flex h-full flex-col">
         <header
@@ -77,6 +93,8 @@ export function App() {
         >
           <span className="font-medium">{project.meta.title}</span>
           <span className="ml-2 min-w-0 flex-1 truncate text-xs text-ink-muted">{project.path}</span>
+          <SectionTabs />
+          <span className="mx-2 h-4 w-px bg-line" aria-hidden />
           <button
             type="button"
             aria-pressed={statsOpen}
@@ -92,14 +110,21 @@ export function App() {
           <aside hidden={focusMode} className="w-80 shrink-0 border-r border-line">
             <BinderTree key={project.path} />
           </aside>
-          <main className="min-w-0 flex-1 bg-surface-0">
+          {/* El editor no se desmonta al cambiar de sección: conserva cursor e historial. */}
+          <main hidden={currentSection !== "writing"} className="min-w-0 flex-1 bg-surface-0">
             <SplitEditor />
           </main>
-          {inspectorOpen && !focusMode && <DocumentInspector />}
+          {currentSection !== "writing" && (
+            <main className="min-w-0 flex-1 bg-surface-0">
+              <StoryWorkspace />
+            </main>
+          )}
+          {inspectorOpen && !focusMode && currentSection === "writing" && <DocumentInspector />}
           {statsOpen && !focusMode && <StatsPanel />}
         </div>
       </div>
       <SnapshotDiffDialog />
     </SnapshotStoreContext.Provider>
+    </StoryStoreContext.Provider>
   );
 }

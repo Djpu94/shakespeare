@@ -344,6 +344,28 @@ impl ProjectIndex for SearchIndex {
         Ok(())
     }
 
+    fn sync_story(
+        &mut self,
+        plot_grid: &PlotGridState,
+        escaleta: &EscaletaState,
+        fingerprint: &str,
+    ) -> AppResult<()> {
+        let tx = self.conn.transaction()?;
+        tx.execute_batch(
+            "DELETE FROM beat_nodes;
+             DELETE FROM escaleta_beats;
+             DELETE FROM escaleta_sequences;
+             DELETE FROM escaleta_acts;
+             DELETE FROM plot_cells;
+             DELETE FROM plot_lines;",
+        )?;
+        insert_plot_grid(&tx, plot_grid)?;
+        insert_escaleta(&tx, escaleta)?;
+        store_fingerprint(&tx, fingerprint)?;
+        tx.commit()?;
+        Ok(())
+    }
+
     fn insert_snapshot(&mut self, meta: &SnapshotMeta, fingerprint: &str) -> AppResult<()> {
         let tx = self.conn.transaction()?;
         insert_snapshot_row(&tx, meta)?;

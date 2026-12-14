@@ -32,4 +32,7 @@ pub enum DomainError {
 
     #[error("«{0}» es una carpeta y no tiene texto propio")]
     NotADocument(String),
+
+    #[error("referencia no válida: {0}")]
+    InvalidReference(String),
 }

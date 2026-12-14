@@ -182,6 +182,14 @@ export class DocumentAutosaver {
 /** Autoguardados vivos, para guardarlo todo antes de cerrar la ventana o el proyecto. */
 export class AutosaveRegistry {
   private readonly savers = new Set<DocumentAutosaver>();
+  /** Otros guardados diferidos (fichas de la biblia, Snowflake) que también deben vaciarse. */
+  private readonly flushers = new Set<() => Promise<void>>();
+
+  /** Registra un guardado más para `flushAll`; devuelve cómo quitarlo. */
+  addFlusher(flush: () => Promise<void>): () => void {
+    this.flushers.add(flush);
+    return () => this.flushers.delete(flush);
+  }
 
   add(saver: DocumentAutosaver): void {
     this.savers.add(saver);
@@ -196,7 +204,10 @@ export class AutosaveRegistry {
   }
 
   async flushAll(): Promise<void> {
-    await Promise.all([...this.savers].map((saver) => saver.flush()));
+    await Promise.all([
+      ...[...this.savers].map((saver) => saver.flush()),
+      ...[...this.flushers].map((flush) => flush()),
+    ]);
   }
 
   discardNode(nodeId: string): void {

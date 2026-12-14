@@ -1,0 +1,196 @@
+import { Globe2, Plus, Trash2 } from "lucide-react";
+import { useEffect } from "react";
+
+import { childrenOf } from "../../binder/binderModel";
+import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
+import {
+  characterIds,
+  incomingRelations,
+  labelOf,
+  titleOf,
+  WORLD_CATEGORIES,
+  worldIds,
+} from "../storyModel";
+import { useStory, useStoryStoreApi, worldEntriesOf, worldEntryOf } from "../storyStore";
+import {
+  EmptyState,
+  NodeNameInput,
+  OpenDocumentButton,
+  ScenePicker,
+  SelectField,
+  SideItem,
+  SideList,
+  TextField,
+} from "./storyFields";
+
+/** Mundo: lugares, culturas, sistemas... (nodos del binder bajo «Mundo»). */
+export function WorldView() {
+  const binder = useBinderStoreApi();
+  const story = useStoryStoreApi();
+  const index = useBinder((s) => s.index);
+  const selected = useStory((s) => s.selectedWorldId);
+  const ids = worldIds(index);
+  const current = selected && ids.includes(selected) ? selected : (ids[0] ?? null);
+  const focused = useBinder((s) => s.focusedId);
+
+  // Elegir la ficha en el binder la abre aquí.
+  useEffect(() => {
+    if (focused && ids.includes(focused)) story.getState().selectWorld(focused);
+    // `ids` cambia de identidad en cada render: basta con reaccionar al foco.
+  }, [focused, story]);
+
+  const create = async () => {
+    const root = index.roots.world;
+    if (!root) return;
+    const id = await binder.getState().insertNode(root, "location", "Nuevo elemento", childrenOf(index, root).length);
+    if (id) story.getState().selectWorld(id);
+  };
+
+  return (
+    <div className="flex h-full min-h-0">
+      <SideList
+        title="Mundo"
+        action={
+          <button
+            type="button"
+            onClick={() => void create()}
+            className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
+          >
+            <Plus className="size-3.5" aria-hidden /> Nuevo elemento
+          </button>
+        }
+      >
+        {ids.length === 0 && <p className="p-2 text-xs text-ink-muted">Aún no hay elementos del mundo.</p>}
+        {ids.map((id) => (
+          <WorldItem key={id} nodeId={id} selected={id === current} />
+        ))}
+      </SideList>
+      <div className="min-w-0 flex-1 overflow-y-auto">
+        {current ? (
+          <WorldEntryForm key={current} nodeId={current} />
+        ) : (
+          <EmptyState>Crea un lugar, cultura o sistema para empezar su ficha.</EmptyState>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function WorldItem({ nodeId, selected }: { nodeId: string; selected: boolean }) {
+  const story = useStoryStoreApi();
+  const title = useBinder((s) => titleOf(s.index, nodeId));
+  const category = useStory((s) => worldEntryOf(s, nodeId).category);
+  return (
+    <SideItem selected={selected} onSelect={() => story.getState().selectWorld(nodeId)}>
+      <Globe2 className="size-4 shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1 truncate">{title}</span>
+      <span className="shrink-0 text-[11px] text-ink-muted">{labelOf(WORLD_CATEGORIES, category)}</span>
+    </SideItem>
+  );
+}
+
+export function WorldEntryForm({ nodeId }: { nodeId: string }) {
+  const story = useStoryStoreApi();
+  const index = useBinder((s) => s.index);
+  const entry = useStory((s) => worldEntryOf(s, nodeId));
+  const world = useStory(worldEntriesOf);
+  const update = (patch: Partial<typeof entry>) => story.getState().updateWorld(nodeId, patch);
+  // Destinos posibles: personajes y otras fichas de mundo.
+  const targets = [...characterIds(index), ...worldIds(index)].filter(
+    (id) => id !== nodeId && !entry.relations.some((r) => r.targetId === id),
+  );
+  const incoming = incomingRelations(world, nodeId);
+
+  return (
+    <article aria-label="Ficha de mundo" className="mx-auto max-w-3xl space-y-4 p-6">
+      <header className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <NodeNameInput nodeId={nodeId} label="Nombre del elemento" />
+        </div>
+        <OpenDocumentButton nodeId={nodeId} />
+      </header>
+      <div className="max-w-xs">
+        <SelectField
+          label="Categoría"
+          value={entry.category}
+          options={WORLD_CATEGORIES}
+          onChange={(category) => update({ category })}
+        />
+      </div>
+      <TextField
+        label="Descripción"
+        rows={5}
+        value={entry.description}
+        onChange={(description) => update({ description })}
+      />
+      <TextField
+        label="Reglas"
+        rows={4}
+        value={entry.rules}
+        placeholder="Lo que la historia no puede romper: costes, límites, leyes…"
+        onChange={(rules) => update({ rules })}
+      />
+
+      <section aria-label="Relaciones" className="space-y-2">
+        <h3 className="text-xs font-medium text-ink-muted">Relaciones</h3>
+        {entry.relations.length === 0 && <p className="text-xs italic text-ink-muted/70">Sin relaciones.</p>}
+        <ul className="space-y-1">
+          {entry.relations.map((relation, i) => (
+            <li key={relation.targetId} className="flex items-center gap-2 text-sm">
+              <input
+                aria-label={`Relación con ${titleOf(index, relation.targetId)}`}
+                value={relation.label}
+                placeholder="relación (p. ej. capital de)"
+                onChange={(e) =>
+                  update({
+                    relations: entry.relations.map((r, k) => (k === i ? { ...r, label: e.target.value } : r)),
+                  })
+                }
+                className="w-48 rounded-md border border-line bg-surface-0 px-2 py-1 text-xs outline-none focus:border-accent/70"
+              />
+              <span className="min-w-0 flex-1 truncate">{titleOf(index, relation.targetId)}</span>
+              <button
+                type="button"
+                aria-label={`Quitar relación con ${titleOf(index, relation.targetId)}`}
+                onClick={() => update({ relations: entry.relations.filter((_, k) => k !== i) })}
+                className="rounded p-1 text-ink-muted hover:bg-surface-2 hover:text-ink"
+              >
+                <Trash2 className="size-3.5" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+        <select
+          aria-label="Añadir relación"
+          value=""
+          disabled={targets.length === 0}
+          onChange={(e) =>
+            e.target.value && update({ relations: [...entry.relations, { targetId: e.target.value, label: "" }] })
+          }
+          className="w-full rounded-md border border-line bg-surface-0 px-2 py-1.5 text-xs outline-none focus:border-accent/70"
+        >
+          <option value="">Añadir relación con…</option>
+          {targets.map((id) => (
+            <option key={id} value={id}>
+              {titleOf(index, id)}
+            </option>
+          ))}
+        </select>
+        {incoming.length > 0 && (
+          <p className="text-xs text-ink-muted">
+            Mencionado en:{" "}
+            {incoming.map((r, i) => (
+              <span key={r.fromId}>
+                {i > 0 && ", "}
+                {titleOf(index, r.fromId)}
+                {r.label && ` (${r.label})`}
+              </span>
+            ))}
+          </p>
+        )}
+      </section>
+
+      <ScenePicker label="Escenas" value={entry.sceneIds} onChange={(sceneIds) => update({ sceneIds })} />
+    </article>
+  );
+}

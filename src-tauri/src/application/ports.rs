@@ -7,12 +7,14 @@ use std::path::Path;
 use serde::Serialize;
 
 use super::error::AppResult;
+use crate::domain::bible::{CharactersState, WorldState};
 use crate::domain::binder::{BinderDocument, BinderNodeMeta, BinderTreeState};
 use crate::domain::collections::CollectionsState;
 use crate::domain::escaleta::EscaletaState;
-use crate::domain::plot::PlotGridState;
+use crate::domain::plot::{PlotGridState, PlotLinesState};
 use crate::domain::project::ProjectMeta;
 use crate::domain::snapshot::SnapshotMeta;
+use crate::domain::snowflake::SnowflakeState;
 use crate::domain::taxonomy::BinderTaxonomy;
 
 /// Todo lo que hay en disco y es relevante para el índice.
@@ -24,6 +26,7 @@ pub struct ProjectContents {
     pub collections: CollectionsState,
     /// Un cuerpo por cada nodo con texto (`kind.has_text()`).
     pub documents: Vec<BinderDocument>,
+    /// Celdas del Plot Grid, con las tramas de `plot_lines.json` en `lines`.
     pub plot_grid: PlotGridState,
     pub escaleta: EscaletaState,
     pub snapshots: Vec<SnapshotMeta>,
@@ -84,6 +87,21 @@ pub trait ProjectStore {
     fn load_collections(&self, root: &Path) -> AppResult<CollectionsState>;
     fn save_collections(&self, root: &Path, collections: &CollectionsState) -> AppResult<()>;
 
+    /// Tramas: `plots/plot_lines.json` (o, en proyectos antiguos, las de `grid.json`).
+    fn load_plot_lines(&self, root: &Path) -> AppResult<PlotLinesState>;
+    fn save_plot_lines(&self, root: &Path, lines: &PlotLinesState) -> AppResult<()>;
+    /// Celdas trama × escena (`plots/grid.json`); se escribe sin `lines`.
+    fn load_plot_grid(&self, root: &Path) -> AppResult<PlotGridState>;
+    fn save_plot_grid(&self, root: &Path, grid: &PlotGridState) -> AppResult<()>;
+    fn load_escaleta(&self, root: &Path) -> AppResult<EscaletaState>;
+    fn save_escaleta(&self, root: &Path, escaleta: &EscaletaState) -> AppResult<()>;
+    fn load_characters(&self, root: &Path) -> AppResult<CharactersState>;
+    fn save_characters(&self, root: &Path, characters: &CharactersState) -> AppResult<()>;
+    fn load_world(&self, root: &Path) -> AppResult<WorldState>;
+    fn save_world(&self, root: &Path, world: &WorldState) -> AppResult<()>;
+    fn load_snowflake(&self, root: &Path) -> AppResult<SnowflakeState>;
+    fn save_snowflake(&self, root: &Path, snowflake: &SnowflakeState) -> AppResult<()>;
+
     /// Cuerpo del documento sin frontmatter; vacío si el archivo no existe.
     fn read_document(&self, root: &Path, node_id: &str) -> AppResult<String>;
     fn write_document(&self, root: &Path, node: &BinderNodeMeta, body: &str) -> AppResult<()>;
@@ -125,6 +143,14 @@ pub trait ProjectIndex {
     /// Registra la huella de disco tras un cambio que no afecta al contenido
     /// indexado (p. ej. `project.json`), para no reindexar en la próxima apertura.
     fn touch_fingerprint(&mut self, fingerprint: &str) -> AppResult<()>;
+    /// Sustituye las tramas, celdas y escaleta indexadas (tras editarlas) y
+    /// registra la huella de disco.
+    fn sync_story(
+        &mut self,
+        plot_grid: &PlotGridState,
+        escaleta: &EscaletaState,
+        fingerprint: &str,
+    ) -> AppResult<()>;
     /// Registra una instantánea recién creada y la huella de disco.
     fn insert_snapshot(&mut self, meta: &SnapshotMeta, fingerprint: &str) -> AppResult<()>;
     /// Instantáneas de un nodo, de la más reciente a la más antigua.
