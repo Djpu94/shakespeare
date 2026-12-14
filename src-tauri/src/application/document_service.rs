@@ -84,7 +84,7 @@ pub fn save_document(
     })
 }
 
-fn require_text_node(node: &BinderNodeMeta) -> Result<&BinderNodeMeta, DomainError> {
+pub(crate) fn require_text_node(node: &BinderNodeMeta) -> Result<&BinderNodeMeta, DomainError> {
     if node.kind.has_text() {
         Ok(node)
     } else {

@@ -1,4 +1,4 @@
-import { Check, CircleAlert, Columns2, LoaderCircle, Maximize2, PenLine, Rows2, X } from "lucide-react";
+import { Check, CircleAlert, Columns2, LoaderCircle, Maximize2, PanelRight, PenLine, Rows2, X } from "lucide-react";
 
 import { useBinder } from "../../binder/binderStore";
 import { NodeIcon } from "../../binder/components/NodeIcon";
@@ -14,6 +14,8 @@ export function EditorPane({ pane }: { pane: PaneId }) {
   const isSplit = useEditorUi((s) => s.panes.secondary !== undefined);
   const focusMode = useEditorUi((s) => s.focusMode);
   const node = useBinder((s) => (nodeId ? s.index.nodes[nodeId] : undefined));
+  const revision = useEditorUi((s) => (nodeId ? s.revisions[nodeId] ?? 0 : 0));
+  const inspectorOpen = useEditorUi((s) => s.inspectorOpen);
 
   const actions = ui.getState();
   const label = pane === "primary" ? "Panel principal" : "Panel secundario";
@@ -58,6 +60,15 @@ export function EditorPane({ pane }: { pane: PaneId }) {
               <Maximize2 className="size-4" />
             </IconButton>
           )}
+          {pane === "primary" && (
+            <IconButton
+              label="Inspector y instantáneas"
+              pressed={inspectorOpen}
+              onClick={() => actions.setInspectorOpen(!inspectorOpen)}
+            >
+              <PanelRight className="size-4" />
+            </IconButton>
+          )}
           {(isSplit || nodeId) && (
             <IconButton label={isSplit ? "Cerrar panel" : "Cerrar documento"} onClick={() => actions.closePane(pane)}>
               <X className="size-4" />
@@ -67,7 +78,8 @@ export function EditorPane({ pane }: { pane: PaneId }) {
       )}
       <div className="min-h-0 flex-1">
         {nodeId && node ? (
-          <RichEditor key={nodeId} nodeId={nodeId} showToolbar={!focusMode} />
+          // La revisión cambia al restaurar una instantánea: el editor se recrea con el texto nuevo.
+          <RichEditor key={`${nodeId}:${revision}`} nodeId={nodeId} showToolbar={!focusMode} />
         ) : (
           <EmptyPane isSplit={isSplit} />
         )}

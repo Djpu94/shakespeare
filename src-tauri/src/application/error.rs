@@ -48,6 +48,11 @@ pub enum AppError {
     #[error("no hay ningún proyecto abierto")]
     NoProjectOpen,
 
+    /// El blob no coincide con el hash de sus metadatos (o falta): se modificó
+    /// o se dañó fuera de la app y no se usa para no restaurar texto erróneo.
+    #[error("la instantánea {0} está dañada o se modificó fuera de skakespeare")]
+    SnapshotCorrupted(String),
+
     #[error("error interno: {0}")]
     Internal(String),
 }
@@ -89,6 +94,7 @@ impl AppError {
             Self::NotAProject(_) => "notAProject",
             Self::DirectoryNotFound(_) => "directoryNotFound",
             Self::NoProjectOpen => "noProjectOpen",
+            Self::SnapshotCorrupted(_) => "snapshotCorrupted",
             Self::Internal(_) => "internal",
         }
     }

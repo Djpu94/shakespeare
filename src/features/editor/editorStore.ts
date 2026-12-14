@@ -25,6 +25,8 @@ export interface EditorPrefs {
   /** Ancho de la columna de texto en modo foco, en px. */
   focusWidth: number;
   typewriter: boolean;
+  /** Panel derecho con el inspector del documento activo. */
+  inspectorOpen: boolean;
 }
 
 export interface EditorData extends EditorPrefs {
@@ -34,6 +36,8 @@ export interface EditorData extends EditorPrefs {
   focusMode: boolean;
   /** Estado de guardado por id de nodo. */
   saveStates: Record<string, SaveState>;
+  /** Se incrementa cuando el texto cambia en disco por otra vía (restaurar): el editor se recarga. */
+  revisions: Record<string, number>;
 }
 
 export interface EditorActions {
@@ -54,6 +58,9 @@ export interface EditorActions {
   setFocusWidth(px: number): void;
   setTypewriter(on: boolean): void;
   setSaveState(nodeId: string, state: SaveState): void;
+  /** Vuelve a cargar el documento desde disco en los paneles que lo muestran. */
+  reloadDocument(nodeId: string): void;
+  setInspectorOpen(open: boolean): void;
   reset(): void;
 }
 
@@ -68,6 +75,7 @@ export const DEFAULT_PREFS: EditorPrefs = {
   splitRatio: 0.5,
   focusWidth: 720,
   typewriter: true,
+  inspectorOpen: false,
 };
 
 const PREFS_KEY = "skakespeare.editor.prefs";
@@ -87,6 +95,7 @@ function sanitizePrefs(raw: unknown): EditorPrefs {
         ? clamp(Math.round(p.focusWidth), FOCUS_WIDTH_RANGE.min, FOCUS_WIDTH_RANGE.max)
         : DEFAULT_PREFS.focusWidth,
     typewriter: typeof p.typewriter === "boolean" ? p.typewriter : DEFAULT_PREFS.typewriter,
+    inspectorOpen: typeof p.inspectorOpen === "boolean" ? p.inspectorOpen : DEFAULT_PREFS.inspectorOpen,
   };
 }
 
@@ -106,6 +115,7 @@ function initialData(prefs: EditorPrefs): EditorData {
     activePane: "primary",
     focusMode: false,
     saveStates: {},
+    revisions: {},
   };
 }
 
@@ -204,9 +214,17 @@ export function createEditorStore({ storage = null }: EditorStoreOptions = {}): 
         set((s) => ({ saveStates: { ...s.saveStates, [nodeId]: state } }));
       },
 
+      reloadDocument(nodeId) {
+        set((s) => ({ revisions: { ...s.revisions, [nodeId]: (s.revisions[nodeId] ?? 0) + 1 } }));
+      },
+
+      setInspectorOpen(open) {
+        if (get().inspectorOpen !== open) set({ inspectorOpen: open });
+      },
+
       reset() {
-        const { orientation, splitRatio, focusWidth, typewriter } = get();
-        set(initialData({ orientation, splitRatio, focusWidth, typewriter }));
+        const { orientation, splitRatio, focusWidth, typewriter, inspectorOpen } = get();
+        set(initialData({ orientation, splitRatio, focusWidth, typewriter, inspectorOpen }));
       },
     };
   });
@@ -219,6 +237,7 @@ export function createEditorStore({ storage = null }: EditorStoreOptions = {}): 
         splitRatio: s.splitRatio,
         focusWidth: s.focusWidth,
         typewriter: s.typewriter,
+        inspectorOpen: s.inspectorOpen,
       };
       const json = JSON.stringify(prefs);
       if (json === last) return;

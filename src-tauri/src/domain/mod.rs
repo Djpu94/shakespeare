@@ -7,3 +7,4 @@ pub mod plot;
 pub mod project;
 pub mod snapshot;
 pub mod taxonomy;
+pub mod text_diff;

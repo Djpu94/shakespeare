@@ -11,7 +11,8 @@
 //! │   └── docs/<nodeId>.md       cuerpo Markdown + frontmatter informativo
 //! ├── plots/grid.json            PlotGridState
 //! ├── escaleta/escaleta.json     EscaletaState
-//! ├── snapshots/<id>.json|.md    SnapshotMeta + texto
+//! ├── snapshots/<id>.json         SnapshotMeta (inmutable)
+//! ├── snapshots/blobs/<id>.md    texto de la instantánea (inmutable, solo lectura)
 //! └── .cache/index.sqlite        índice derivado, desechable
 //! ```
 
@@ -24,15 +25,16 @@ use std::time::UNIX_EPOCH;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
-use super::atomic_write::{write_atomic, TMP_SUFFIX};
+use super::atomic_write::{write_atomic, write_immutable, TMP_SUFFIX};
 use crate::application::error::{AppError, AppResult};
 use crate::application::ports::{ProjectContents, ProjectStore};
 use crate::domain::binder::{is_safe_id, BinderDocument, BinderNodeMeta, BinderTreeState};
 use crate::domain::collections::CollectionsState;
+use crate::domain::error::DomainError;
 use crate::domain::escaleta::EscaletaState;
 use crate::domain::plot::PlotGridState;
 use crate::domain::project::{ensure_format_version, ProjectMeta};
-use crate::domain::snapshot::SnapshotMeta;
+use crate::domain::snapshot::{content_hash, SnapshotMeta};
 use crate::domain::taxonomy::BinderTaxonomy;
 
 pub const PROJECT_FILE: &str = "project.json";
@@ -46,6 +48,7 @@ pub const PLOT_GRID_FILE: &str = "grid.json";
 pub const ESCALETA_DIR: &str = "escaleta";
 pub const ESCALETA_FILE: &str = "escaleta.json";
 pub const SNAPSHOTS_DIR: &str = "snapshots";
+pub const BLOBS_DIR: &str = "blobs";
 pub const CACHE_DIR: &str = ".cache";
 pub const INDEX_FILE: &str = "index.sqlite";
 
@@ -60,6 +63,16 @@ pub fn document_path(root: &Path, node_id: &str) -> PathBuf {
     root.join(BINDER_DIR)
         .join(DOCS_DIR)
         .join(format!("{node_id}.md"))
+}
+
+pub fn snapshot_meta_path(root: &Path, snapshot_id: &str) -> PathBuf {
+    root.join(SNAPSHOTS_DIR).join(format!("{snapshot_id}.json"))
+}
+
+pub fn snapshot_blob_path(root: &Path, snapshot_id: &str) -> PathBuf {
+    root.join(SNAPSHOTS_DIR)
+        .join(BLOBS_DIR)
+        .join(format!("{snapshot_id}.md"))
 }
 
 fn tree_path(root: &Path) -> PathBuf {
@@ -91,6 +104,14 @@ fn checked_document_path(root: &Path, node_id: &str) -> AppResult<PathBuf> {
         Err(AppError::Internal(format!(
             "id de documento no válido: {node_id}"
         )))
+    }
+}
+
+fn require_safe_snapshot_id(snapshot_id: &str) -> AppResult<()> {
+    if is_safe_id(snapshot_id) {
+        Ok(())
+    } else {
+        Err(DomainError::ItemNotFound(format!("la instantánea {snapshot_id}")).into())
     }
 }
 
@@ -225,6 +246,58 @@ impl ProjectStore for FsProjectRepo {
             Err(err) => Err(AppError::io(&path, err)),
         }
     }
+
+    fn save_snapshot(&self, root: &Path, meta: &SnapshotMeta, body: &str) -> AppResult<()> {
+        require_safe_snapshot_id(&meta.id)?;
+        if !is_safe_id(&meta.node_id) || meta.content_hash != content_hash(body) {
+            return Err(AppError::Internal(format!(
+                "metadatos de instantánea incoherentes: {}",
+                meta.id
+            )));
+        }
+        let blobs = root.join(SNAPSHOTS_DIR).join(BLOBS_DIR);
+        fs::create_dir_all(&blobs).map_err(|e| AppError::io(&blobs, e))?;
+
+        // El blob primero: unos metadatos nunca apuntan a un blob inexistente.
+        // Un blob sin metadatos (corte entre ambos pasos) simplemente se ignora.
+        let blob = snapshot_blob_path(root, &meta.id);
+        write_immutable(&blob, body.as_bytes()).map_err(|e| AppError::io(&blob, e))?;
+
+        let meta_path = snapshot_meta_path(root, &meta.id);
+        let mut json =
+            serde_json::to_vec_pretty(meta).map_err(|e| AppError::json(&meta_path, e))?;
+        json.push(b'\n');
+        write_immutable(&meta_path, &json).map_err(|e| AppError::io(&meta_path, e))
+    }
+
+    fn load_snapshot(&self, root: &Path, snapshot_id: &str) -> AppResult<SnapshotMeta> {
+        require_safe_snapshot_id(snapshot_id)?;
+        let path = snapshot_meta_path(root, snapshot_id);
+        if !path.is_file() {
+            return Err(DomainError::ItemNotFound(format!("la instantánea {snapshot_id}")).into());
+        }
+        let meta: SnapshotMeta = read_json(&path)?;
+        if meta.id != snapshot_id {
+            return Err(AppError::SnapshotCorrupted(snapshot_id.to_string()));
+        }
+        Ok(meta)
+    }
+
+    fn read_snapshot_body(&self, root: &Path, meta: &SnapshotMeta) -> AppResult<String> {
+        require_safe_snapshot_id(&meta.id)?;
+        let path = snapshot_blob_path(root, &meta.id);
+        let corrupted = || AppError::SnapshotCorrupted(meta.id.clone());
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => return Err(corrupted()),
+            Err(err) => return Err(AppError::io(&path, err)),
+        };
+        let body = String::from_utf8(bytes).map_err(|_| corrupted())?;
+        if content_hash(&body) != meta.content_hash {
+            return Err(corrupted());
+        }
+        Ok(body)
+    }
 }
 
 fn write_skeleton(repo: &FsProjectRepo, root: &Path, contents: &ProjectContents) -> AppResult<()> {
@@ -232,7 +305,7 @@ fn write_skeleton(repo: &FsProjectRepo, root: &Path, contents: &ProjectContents)
         root.join(BINDER_DIR).join(DOCS_DIR),
         root.join(PLOTS_DIR),
         root.join(ESCALETA_DIR),
-        root.join(SNAPSHOTS_DIR),
+        root.join(SNAPSHOTS_DIR).join(BLOBS_DIR),
         root.join(CACHE_DIR),
     ] {
         fs::create_dir_all(&dir).map_err(|e| AppError::io(&dir, e))?;

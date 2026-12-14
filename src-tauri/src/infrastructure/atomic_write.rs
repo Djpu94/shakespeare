@@ -21,6 +21,68 @@ const RENAME_ATTEMPTS: u32 = 5;
 ///
 /// Si algo falla se borra el temporal y el destino queda intacto.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let (dir, tmp_path) = temp_path_for(path)?;
+
+    let result: io::Result<()> = (|| {
+        // `write_new` cierra el archivo al volver: en Windows no se puede
+        // renombrar un archivo con handles abiertos.
+        write_new(&tmp_path, bytes)?;
+        rename_with_retry(&tmp_path, path)?;
+        sync_dir(dir)
+    })();
+
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp_path);
+    }
+    result
+}
+
+/// Crea `path` con `bytes` **solo si no existe** y lo deja de solo lectura.
+/// Nunca sobrescribe: un archivo creado así es inmutable para la app.
+///
+/// 1. escribe y sincroniza un temporal en el mismo directorio,
+/// 2. lo publica con `hard_link`, que falla con `AlreadyExists` si el destino
+///    existe (a diferencia de `rename`, que reemplaza): el destino aparece
+///    completo o no aparece,
+/// 3. borra el temporal y marca el destino como solo lectura.
+///
+/// En sistemas de archivos sin enlaces duros (FAT/exFAT) se recurre a
+/// `create_new`, que tampoco sobrescribe; ahí un corte de luz podría dejar el
+/// archivo a medias, lo que detecta el hash que guarda quien llama.
+pub fn write_immutable(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let (dir, tmp_path) = temp_path_for(path)?;
+    if path.exists() {
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            "el archivo inmutable ya existe",
+        ));
+    }
+
+    let published: io::Result<()> = (|| {
+        write_new(&tmp_path, bytes)?;
+        match fs::hard_link(&tmp_path, path) {
+            Ok(()) => Ok(()),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => Err(err),
+            Err(_) => write_new(path, bytes),
+        }
+    })();
+    let _ = fs::remove_file(&tmp_path);
+    published?;
+
+    let mut permissions = fs::metadata(path)?.permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(path, permissions)?;
+    sync_dir(dir)
+}
+
+/// Crea un archivo nuevo (falla si existe), escribe y sincroniza.
+fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
+fn temp_path_for(path: &Path) -> io::Result<(&Path, std::path::PathBuf)> {
     let dir = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -39,27 +101,11 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
             )
         })?
         .to_string_lossy();
-    let tmp_path = dir.join(format!(
+    let tmp = dir.join(format!(
         ".{file_name}.{}{TMP_SUFFIX}",
         Uuid::new_v4().simple()
     ));
-
-    let result: io::Result<()> = (|| {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp_path)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        drop(file); // en Windows no se puede renombrar un archivo con handles abiertos
-        rename_with_retry(&tmp_path, path)?;
-        sync_dir(dir)
-    })();
-
-    if result.is_err() {
-        let _ = fs::remove_file(&tmp_path);
-    }
-    result
+    Ok((dir, tmp))
 }
 
 /// En Windows el antivirus o el indexador pueden retener el destino unos
@@ -126,5 +172,20 @@ mod tests {
         let target = dir.path().join("no-existe").join("a.json");
         assert!(write_atomic(&target, b"x").is_err());
         assert!(!target.exists());
+    }
+
+    #[test]
+    fn immutable_files_are_created_once_and_read_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("blob.md");
+
+        write_immutable(&target, b"original").unwrap();
+        let err = write_immutable(&target, b"otro").unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+
+        assert_eq!(fs::read(&target).unwrap(), b"original");
+        assert!(fs::metadata(&target).unwrap().permissions().readonly());
+        let leftovers = fs::read_dir(dir.path()).unwrap().count();
+        assert_eq!(leftovers, 1, "no quedan temporales");
     }
 }

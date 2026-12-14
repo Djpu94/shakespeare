@@ -199,12 +199,54 @@ export interface EscaletaState {
   acts: ActItem[];
 }
 
+/** `manual`: la pidió el autor; `safety`: copia automática antes de restaurar. */
+export type SnapshotKind = "manual" | "safety";
+
+/** Instantánea inmutable: `snapshots/<id>.json` + `snapshots/blobs/<id>.md`. */
 export interface SnapshotMeta {
   id: string;
   nodeId: string;
   createdAt: IsoDateTime;
   label: string | null;
   wordCount: number;
+  kind: SnapshotKind;
+  /** SHA-256 del blob; el backend lo verifica en cada lectura. */
+  contentHash: string;
+}
+
+export type DiffLineKind = "unchanged" | "added" | "removed";
+
+export interface DiffSegment {
+  text: string;
+  /** Parte que difiere de la línea emparejada. */
+  changed: boolean;
+}
+
+export interface DiffLine {
+  kind: DiffLineKind;
+  text: string;
+  /** Línea (desde 1) en la instantánea; `null` si es añadida. */
+  oldLine: number | null;
+  /** Línea (desde 1) en el borrador actual; `null` si es eliminada. */
+  newLine: number | null;
+  /** Solo en líneas modificadas que tienen pareja; si no, vacío. */
+  segments: DiffSegment[];
+}
+
+/** Instantánea (antes) frente al borrador actual (después). */
+export interface SnapshotDiffResult {
+  snapshot: SnapshotMeta;
+  addedLines: number;
+  removedLines: number;
+  lines: DiffLine[];
+  currentWordCount: number;
+}
+
+export interface SnapshotRestoreResult {
+  document: DocumentContent;
+  /** Dónde quedó el borrador anterior; `null` si ya era idéntico a lo restaurado. */
+  safetySnapshot: SnapshotMeta | null;
+  snapshots: SnapshotMeta[];
 }
 
 export interface IndexStats {
@@ -259,6 +301,7 @@ export type AppErrorKind =
   | "itemNotFound"
   | "invalidName"
   | "notADocument"
+  | "snapshotCorrupted"
   | "io"
   | "json"
   | "index"
@@ -311,6 +354,10 @@ export interface BackendCommands {
   update_binder_metadata: [{ nodeIds: string[]; patch: MetadataPatch }, BinderMutation];
   get_binder_document: [{ nodeId: string }, DocumentContent];
   save_binder_document: [{ nodeId: string; body: string }, DocumentSaved];
+  create_snapshot: [{ nodeId: string; label: string | null }, SnapshotMeta];
+  list_snapshots: [{ nodeId: string }, SnapshotMeta[]];
+  restore_snapshot: [{ snapshotId: string }, SnapshotRestoreResult];
+  diff_snapshot: [{ snapshotId: string }, SnapshotDiffResult];
   upsert_taxonomy_item: [{ kind: TaxonomyKind; item: TaxonomyItemInput }, BinderMutation];
   delete_taxonomy_item: [{ kind: TaxonomyKind; itemId: string }, BinderMutation];
   upsert_collection: [{ collection: CollectionInput }, BinderMutation];

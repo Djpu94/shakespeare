@@ -152,6 +152,18 @@ describe("DocumentAutosaver", () => {
   });
 });
 
+describe("DocumentAutosaver.discard", () => {
+  it("olvida lo pendiente: ni el debounce ni el desmontaje lo guardan", async () => {
+    const { saver, save, type, states } = setup();
+    type("texto que ya no vale");
+    saver.discard();
+    await vi.advanceTimersByTimeAsync(1000);
+    await saver.detach();
+    expect(save).not.toHaveBeenCalled();
+    expect(states.at(-1)).toBe("saved");
+  });
+});
+
 describe("AutosaveRegistry", () => {
   it("flushAll guarda todos los documentos pendientes", async () => {
     const registry = new AutosaveRegistry();
