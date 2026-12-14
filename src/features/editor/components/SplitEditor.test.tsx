@@ -87,13 +87,14 @@ describe("<SplitEditor /> con el binder", () => {
     expect(docs.getDocument).toHaveBeenCalledWith("e1");
   });
 
-  it("las carpetas no cambian el documento abierto", async () => {
+  it("un capítulo se abre como documento; una carpeta abre sus documentos como grupo", async () => {
     const { select, ui } = await setup();
     select("e1");
-    select("cap1"); // capítulo: tiene texto, se abre
+    select("cap1"); // capítulo con escenas: su propio texto, en Documento único
     expect(ui.getState().panes.primary).toBe("cap1");
-    select("manuscript"); // carpeta del sistema: no
-    expect(ui.getState().panes.primary).toBe("cap1");
+    expect(ui.getState().groups.primary).toMatchObject({ nodeIds: ["cap1", "e1", "e2"], mode: "single" });
+    select("manuscript"); // carpeta: todos sus documentos
+    expect(ui.getState().groups.primary).toMatchObject({ nodeIds: ["cap1", "e1", "e2", "cap2"], sourceId: "manuscript" });
   });
 
   it("guarda el Markdown 600 ms después de dejar de escribir y actualiza el recuento", async () => {

@@ -1,11 +1,29 @@
-import { Check, CircleAlert, Columns2, LoaderCircle, Maximize2, PanelRight, PenLine, Rows2, X } from "lucide-react";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  Columns2,
+  FileText,
+  Layers,
+  LoaderCircle,
+  Maximize2,
+  PanelRight,
+  PenLine,
+  Rows2,
+  Scissors,
+  X,
+} from "lucide-react";
+import { useShallow } from "zustand/react/shallow";
 
 import { useBinder } from "../../binder/binderStore";
 import { NodeIcon } from "../../binder/components/NodeIcon";
 import type { SaveState } from "../autosave";
-import { useEditorStoreApi, useEditorUi, type PaneId } from "../editorStore";
+import { useEditorStoreApi, useEditorUi, type DocumentGroup, type PaneId, type ViewMode } from "../editorStore";
+import { formatWords } from "../scrivenings/segments";
 import { IconButton } from "./IconButton";
 import { RichEditor } from "./RichEditor";
+import { ScriveningsEditor } from "./ScriveningsEditor";
 
 export function EditorPane({ pane }: { pane: PaneId }) {
   const ui = useEditorStoreApi();
@@ -16,6 +34,10 @@ export function EditorPane({ pane }: { pane: PaneId }) {
   const node = useBinder((s) => (nodeId ? s.index.nodes[nodeId] : undefined));
   const revision = useEditorUi((s) => (nodeId ? s.revisions[nodeId] ?? 0 : 0));
   const inspectorOpen = useEditorUi((s) => s.inspectorOpen);
+  const group = useEditorUi((s) => s.groups[pane]);
+  const scrivenings = group?.mode === "scrivenings";
+  // Revisión conjunta: restaurar cualquiera de los documentos recarga el compuesto.
+  const groupRevision = useEditorUi((s) => group?.nodeIds.map((id) => s.revisions[id] ?? 0).join(",") ?? "");
 
   const actions = ui.getState();
   const label = pane === "primary" ? "Panel principal" : "Panel secundario";
@@ -34,7 +56,9 @@ export function EditorPane({ pane }: { pane: PaneId }) {
             isSplit && isActive ? "border-accent/60" : "border-line"
           }`}
         >
-          {node ? (
+          {group && scrivenings ? (
+            <GroupTitle group={group} />
+          ) : node ? (
             <>
               <NodeIcon node={node} />
               <span className="truncate font-medium">{node.title}</span>
@@ -44,6 +68,8 @@ export function EditorPane({ pane }: { pane: PaneId }) {
             <span className="text-ink-muted">{isSplit ? label : "Sin documento"}</span>
           )}
           <span className="flex-1" />
+          {group && !scrivenings && <GroupNavigator pane={pane} group={group} current={nodeId} />}
+          {group && <ViewModeToggle pane={pane} mode={group.mode} />}
           {!isSplit && (
             <>
               <IconButton label="Dividir en vertical" onClick={() => actions.openSplit("vertical")}>
@@ -55,7 +81,7 @@ export function EditorPane({ pane }: { pane: PaneId }) {
             </>
           )}
           {isSplit && pane === "primary" && <OrientationToggle />}
-          {node && (
+          {(node || scrivenings) && (
             <IconButton label="Modo foco (Ctrl+Mayús+F)" onClick={() => actions.setFocusMode(true)}>
               <Maximize2 className="size-4" />
             </IconButton>
@@ -69,7 +95,7 @@ export function EditorPane({ pane }: { pane: PaneId }) {
               <PanelRight className="size-4" />
             </IconButton>
           )}
-          {(isSplit || nodeId) && (
+          {(isSplit || nodeId || group) && (
             <IconButton label={isSplit ? "Cerrar panel" : "Cerrar documento"} onClick={() => actions.closePane(pane)}>
               <X className="size-4" />
             </IconButton>
@@ -77,7 +103,20 @@ export function EditorPane({ pane }: { pane: PaneId }) {
         </header>
       )}
       <div className="min-h-0 flex-1">
-        {nodeId && node ? (
+        {group && scrivenings ? (
+          group.nodeIds.length > 0 ? (
+            // La clave del grupo solo cambia si hay que recargar (otra selección,
+            // documentos borrados o una instantánea restaurada); dividir una escena no.
+            <ScriveningsEditor
+              key={`${group.key}:${groupRevision}`}
+              pane={pane}
+              nodeIds={group.nodeIds}
+              showToolbar={!focusMode}
+            />
+          ) : (
+            <EmptyGroup />
+          )
+        ) : nodeId && node ? (
           // La revisión cambia al restaurar una instantánea: el editor se recrea con el texto nuevo.
           <RichEditor key={`${nodeId}:${revision}`} nodeId={nodeId} showToolbar={!focusMode} />
         ) : (
@@ -85,6 +124,108 @@ export function EditorPane({ pane }: { pane: PaneId }) {
         )}
       </div>
     </section>
+  );
+}
+
+const MODES: { mode: ViewMode; label: string; icon: typeof FileText }[] = [
+  { mode: "single", label: "Documento único", icon: FileText },
+  { mode: "scrivenings", label: "Scrivenings: todos como un texto continuo", icon: Layers },
+];
+
+/** Conmutador Single Document / Scrivenings; solo aparece con un grupo abierto. */
+function ViewModeToggle({ pane, mode }: { pane: PaneId; mode: ViewMode }) {
+  const ui = useEditorStoreApi();
+  return (
+    <div role="group" aria-label="Modo de vista" className="flex shrink-0 rounded-md border border-line p-0.5">
+      {MODES.map(({ mode: value, label, icon: Icon }) => (
+        <IconButton
+          key={value}
+          label={label}
+          pressed={mode === value}
+          onClick={() => ui.getState().setViewMode(pane, value)}
+        >
+          <Icon className="size-4" />
+        </IconButton>
+      ))}
+    </div>
+  );
+}
+
+/** En Documento único con un grupo: anterior / siguiente dentro del grupo. */
+function GroupNavigator({ pane, group, current }: { pane: PaneId; group: DocumentGroup; current: string | null }) {
+  const ui = useEditorStoreApi();
+  const at = current ? group.nodeIds.indexOf(current) : -1;
+  const go = (delta: number) => {
+    const target = group.nodeIds[at + delta];
+    if (target) ui.getState().setCurrent(pane, target);
+  };
+  return (
+    <span className="flex shrink-0 items-center text-xs text-ink-muted">
+      <IconButton label="Documento anterior del grupo" disabled={at <= 0} onClick={() => go(-1)}>
+        <ChevronLeft className="size-4" />
+      </IconButton>
+      <span aria-label="Posición en el grupo">
+        {at + 1} / {group.nodeIds.length}
+      </span>
+      <IconButton
+        label="Documento siguiente del grupo"
+        disabled={at === -1 || at >= group.nodeIds.length - 1}
+        onClick={() => go(1)}
+      >
+        <ChevronRight className="size-4" />
+      </IconButton>
+    </span>
+  );
+}
+
+const STATUS_RANK: Record<SaveState["status"], number> = { saved: 0, dirty: 1, saving: 2, error: 3 };
+
+/** Título del grupo, estado de guardado conjunto y palabras totales. */
+function GroupTitle({ group }: { group: DocumentGroup }) {
+  const source = useBinder((s) => (group.sourceId ? s.index.nodes[group.sourceId] : undefined));
+  const words = useBinder((s) =>
+    group.nodeIds.reduce((sum, id) => sum + (s.snapshot?.wordCounts[id] ?? 0), 0),
+  );
+  const statuses = useEditorUi(useShallow((s) => group.nodeIds.map((id) => s.saveStates[id]?.status ?? "saved")));
+  const worst = statuses.reduce<SaveState["status"]>((a, b) => (STATUS_RANK[b] > STATUS_RANK[a] ? b : a), "saved");
+  const count = group.nodeIds.length;
+
+  return (
+    <>
+      <Layers className="size-4 shrink-0 text-accent" aria-hidden />
+      <span className="truncate font-medium">{source?.title ?? "Selección"}</span>
+      <span
+        role="status"
+        title={SAVE_LABELS[worst]}
+        className={`flex shrink-0 items-center gap-1 text-xs ${worst === "error" ? "text-rose-300" : "text-ink-muted"}`}
+      >
+        <SaveIcon status={worst} />
+        <span>{SAVE_LABELS[worst]}</span>
+        <span>
+          · {count} {count === 1 ? "documento" : "documentos"} · {formatWords(words)}
+        </span>
+      </span>
+      <span className="hidden shrink-0 items-center gap-1 text-xs text-ink-muted xl:flex" title="Dividir la escena en el cursor">
+        <Scissors className="size-3.5" aria-hidden /> Ctrl+K
+      </span>
+    </>
+  );
+}
+
+function SaveIcon({ status }: { status: SaveState["status"] }) {
+  return {
+    saved: <Check className="size-3.5" />,
+    dirty: <PenLine className="size-3.5" />,
+    saving: <LoaderCircle className="size-3.5 animate-spin" />,
+    error: <CircleAlert className="size-3.5 text-rose-400" />,
+  }[status];
+}
+
+function EmptyGroup() {
+  return (
+    <p className="grid h-full place-items-center px-6 text-center text-sm text-ink-muted">
+      Esta carpeta todavía no tiene documentos con texto.
+    </p>
   );
 }
 
@@ -114,20 +255,13 @@ function SaveIndicator({ nodeId }: { nodeId: string }) {
   const words = useBinder((s) => s.snapshot?.wordCounts[nodeId]);
   if (!save) return null;
 
-  const icon = {
-    saved: <Check className="size-3.5" />,
-    dirty: <PenLine className="size-3.5" />,
-    saving: <LoaderCircle className="size-3.5 animate-spin" />,
-    error: <CircleAlert className="size-3.5 text-rose-400" />,
-  }[save.status];
-
   return (
     <span
       role="status"
       title={save.error?.message ?? SAVE_LABELS[save.status]}
       className={`flex shrink-0 items-center gap-1 text-xs ${save.status === "error" ? "text-rose-300" : "text-ink-muted"}`}
     >
-      {icon}
+      <SaveIcon status={save.status} />
       <span>{SAVE_LABELS[save.status]}</span>
       {words !== undefined && <span>· {words.toLocaleString("es")} palabras</span>}
     </span>

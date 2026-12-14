@@ -6,14 +6,12 @@ import type { BinderIndex } from "../binder/binderModel";
 import type { BinderStore } from "../binder/binderStore";
 import type { AutosaveRegistry } from "./autosave";
 import type { EditorStore } from "./editorStore";
+import { isDocumentNode, resolveSelection, sameIds } from "./scrivenings/groupModel";
 
 /** Tiempo máximo que el cierre espera a los guardados pendientes. */
 const CLOSE_FLUSH_TIMEOUT_MS = 5000;
 
-const isDocument = (index: BinderIndex, id: string) => {
-  const node = index.nodes[id];
-  return node !== undefined && node.kind !== "folder";
-};
+const isDocument = (index: BinderIndex, id: string) => isDocumentNode(index, id);
 
 /**
  * Conecta el área de edición con el binder y con la ventana. Son suscripciones
@@ -21,16 +19,28 @@ const isDocument = (index: BinderIndex, id: string) => {
  * el árbol por sí mismo.
  */
 export function useEditorWorkspace(binder: BinderStore, editor: EditorStore, registry: AutosaveRegistry) {
-  // Seleccionar un único documento en el binder lo abre en el panel activo.
-  // Las carpetas no tienen texto: no cambian lo que hay abierto.
+  // La selección del binder decide qué se abre en el panel activo:
+  // - un documento → ese documento;
+  // - una carpeta, un capítulo con escenas o varios nodos → un grupo, que se lee
+  //   como Documento único o como Scrivenings (texto continuo).
   useEffect(
     () =>
       binder.subscribe((s, prev) => {
         if (s.index !== prev.index) editor.getState().pruneMissing((id) => isDocument(s.index, id));
-        if (s.focusedId === prev.focusedId && s.selectedIds === prev.selectedIds) return;
-        const [only] = s.selectedIds;
-        if (s.selectedIds.length === 1 && only === s.focusedId && isDocument(s.index, only)) {
-          editor.getState().open(only);
+        // Recargar el binder crea arrays nuevos con el mismo contenido: no es otra selección.
+        if (s.focusedId === prev.focusedId && sameIds(s.selectedIds, prev.selectedIds)) return;
+        // Ctrl+clic que deja un único nodo sin foco (se acaba de deseleccionar otro): nada.
+        if (s.selectedIds.length === 1 && s.selectedIds[0] !== s.focusedId) return;
+
+        const target = resolveSelection(s.index, s.selectedIds, s.focusedId);
+        if (target.type === "document") {
+          editor.getState().open(target.nodeId);
+        } else if (target.type === "group") {
+          editor.getState().openGroup(target.nodeIds, {
+            sourceId: target.sourceId,
+            ...(target.mode ? { mode: target.mode } : {}),
+            current: target.current,
+          });
         }
       }),
     [binder, editor],
@@ -74,7 +84,7 @@ export function useEditorWorkspace(binder: BinderStore, editor: EditorStore, reg
       const mod = event.ctrlKey || event.metaKey;
       const state = editor.getState();
       if (mod && event.shiftKey && event.key.toLowerCase() === "f") {
-        const active = state.panes[state.activePane];
+        const active = state.panes[state.activePane] ?? state.groups[state.activePane];
         if (state.focusMode || active) {
           event.preventDefault();
           state.setFocusMode(!state.focusMode);

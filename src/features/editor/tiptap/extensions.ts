@@ -3,29 +3,60 @@ import { Focus, Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 
+import {
+  ScriveningsBoundaries,
+  ScriveningsContent,
+  ScriveningsDocument,
+  ScriveningsSegment,
+  type ScriveningsDocumentInput,
+  type ScriveningsOptions,
+} from "../scrivenings/segments";
 import { TypewriterScroll } from "./typewriterScroll";
 
 export interface ExtensionOptions {
   /** Ver `TypewriterScrollOptions.isEnabled`. */
   typewriter?: () => boolean;
   placeholder?: string;
+  /**
+   * Editor compuesto (Scrivenings): el documento es una secuencia de
+   * segmentos, uno por documento del binder.
+   */
+  scrivenings?: Partial<ScriveningsOptions> & { documents?: ScriveningsDocumentInput[] };
 }
 
 /**
  * Esquema del editor. Todo lo que contiene tiene representación en Markdown
  * estándar, que es el formato en disco (por eso no se incluye el subrayado).
+ * En Scrivenings cada segmento se serializa por separado, así que el Markdown
+ * de un documento es el mismo se abra solo o junto a otros.
  */
-export function createExtensions({ typewriter, placeholder }: ExtensionOptions = {}): AnyExtension[] {
+export function createExtensions({ typewriter, placeholder, scrivenings }: ExtensionOptions = {}): AnyExtension[] {
+  const composite = scrivenings !== undefined;
   return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3] },
       underline: false,
       link: { openOnClick: false, autolink: true, defaultProtocol: "https" },
+      // En Scrivenings el documento raíz solo admite segmentos.
+      ...(composite ? { document: false, trailingNode: false } : {}),
     }),
+    ...(composite
+      ? [
+          ScriveningsDocument,
+          ScriveningsSegment.configure({ meta: scrivenings.meta ?? null }),
+          ScriveningsBoundaries.configure({ onSplitRequest: scrivenings.onSplitRequest ?? null }),
+          ScriveningsContent.configure({ documents: scrivenings.documents ?? [] }),
+        ]
+      : []),
     Markdown.configure({ indentation: { style: "space", size: 2 } }),
-    Placeholder.configure({ placeholder: placeholder ?? "Empieza a escribir…" }),
+    Placeholder.configure({
+      placeholder: placeholder ?? "Empieza a escribir…",
+      // Cada documento vacío de un Scrivenings muestra su propio aviso.
+      includeChildren: composite,
+    }),
     // Marca el bloque del cursor (`.has-focus`); el modo foco atenúa el resto.
-    Focus.configure({ className: "has-focus", mode: "shallowest" }),
+    // En Scrivenings se marcan el segmento y el bloque dentro de él.
+    Focus.configure({ className: "has-focus", mode: composite ? "all" : "shallowest" }),
     TypewriterScroll.configure({ isEnabled: typewriter ?? (() => false) }),
   ];
 }
