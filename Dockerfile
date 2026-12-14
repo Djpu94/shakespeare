@@ -73,6 +73,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
  && npm test \
  && npm run build \
  && cd src-tauri \
+ && cargo fmt --check \
  && cargo test --all-targets \
  && cargo clippy --all-targets -- -D warnings
 
