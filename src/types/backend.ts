@@ -146,8 +146,7 @@ export interface SmartCondition {
 }
 
 export type CollectionDefinition =
-  | { type: "manual"; nodeIds: string[] }
-  | { type: "smart"; matchMode: MatchMode; conditions: SmartCondition[] };
+  { type: "manual"; nodeIds: string[] } | { type: "smart"; matchMode: MatchMode; conditions: SmartCondition[] };
 
 export interface BinderCollection {
   id: string;
@@ -239,6 +238,11 @@ export interface BeatItem {
   outcome: string;
   /** Personaje (nodo del binder) desde cuyo punto de vista se cuenta. */
   povCharacterId: string | null;
+  /** Lugar (ficha de mundo) donde ocurre. */
+  locationId: string | null;
+  /** Tiempo narrativo libre («Día 3, noche»). */
+  storyTime: string;
+  estimatedWords: number | null;
 }
 
 export interface SequenceItem {
@@ -254,12 +258,41 @@ export interface ActItem {
   title: string;
   description: string;
   order: number;
+  /** Peso del acto en la novela (0–100); sin fijar, reparte lo que queda. */
+  targetSharePercent: number | null;
   sequences: SequenceItem[];
 }
 
+export type EscaletaTemplate = "three_act" | "save_the_cat" | "heros_journey" | "custom";
+
 export interface EscaletaState {
   formatVersion: number;
+  template: EscaletaTemplate;
   acts: ActItem[];
+}
+
+export type EscaletaKind = "act" | "sequence" | "beat";
+
+/** Campos editables de un elemento (sin hijos ni escenas enlazadas). */
+export type EscaletaUpdate =
+  | { kind: "act"; id: string; title: string; description: string; targetSharePercent: number | null }
+  | { kind: "sequence"; id: string; title: string; description: string }
+  | ({ kind: "beat" } & Omit<BeatItem, "order" | "linkedNodeIds">);
+
+export interface EscaletaItemCreated {
+  story: StoryBible;
+  id: string;
+}
+
+export interface SceneFromBeatCreated {
+  story: StoryBible;
+  binder: BinderSnapshot;
+  nodeId: string;
+}
+
+export interface EscaletaOrphansCleaned {
+  story: StoryBible;
+  removed: number;
 }
 
 /** `manual`: la pidió el autor; `safety`: copia automática antes de restaurar. */
@@ -413,10 +446,7 @@ export interface BackendCommands {
   ];
   rename_binder_node: [{ nodeId: string; title: string }, BinderMutation];
   /** `position`: índice entre los hijos actuales del destino, antes de mover. */
-  move_binder_node: [
-    { nodeIds: string[]; targetParentId: string | null; position: number },
-    BinderMutation,
-  ];
+  move_binder_node: [{ nodeIds: string[]; targetParentId: string | null; position: number }, BinderMutation];
   duplicate_binder_nodes: [{ nodeIds: string[] }, BinderMutation];
   trash_binder_nodes: [{ nodeIds: string[] }, BinderMutation];
   restore_binder_nodes: [{ nodeIds: string[] }, BinderMutation];
@@ -446,7 +476,17 @@ export interface BackendCommands {
   save_snowflake: [{ snowflake: SnowflakeState }, StoryBible];
   generate_snowflake_scenes: [{ parentId: string | null }, SnowflakeScenesGenerated];
   generate_snowflake_outline: [Record<string, never>, SnowflakeOutlineGenerated];
-  save_escaleta: [{ escaleta: EscaletaState }, StoryBible];
+  apply_escaleta_template: [{ template: EscaletaTemplate }, StoryBible];
+  create_escaleta_item: [
+    { kind: EscaletaKind; parentId: string | null; position: number | null; title: string },
+    EscaletaItemCreated,
+  ];
+  update_escaleta_item: [{ update: EscaletaUpdate }, StoryBible];
+  delete_escaleta_item: [{ kind: EscaletaKind; id: string }, StoryBible];
+  move_escaleta_item: [{ kind: EscaletaKind; id: string; parentId: string | null; position: number }, StoryBible];
+  link_beat_scene: [{ beatId: string; nodeId: string; linked: boolean }, StoryBible];
+  create_scene_from_beat: [{ beatId: string; parentId: string | null }, SceneFromBeatCreated];
+  clean_escaleta_orphans: [Record<string, never>, EscaletaOrphansCleaned];
   upsert_plot_cell: [{ cell: PlotCell }, StoryBible];
   reorder_plot_rows: [{ nodeIds: string[] }, PlotRowsReordered];
 }

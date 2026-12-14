@@ -7,11 +7,11 @@ use super::binder::with_project;
 use super::state::AppState;
 use crate::application::error::AppResult;
 use crate::application::story_service::{
-    self as service, PlotRowsReordered, SnowflakeOutlineGenerated, SnowflakeScenesGenerated,
-    StoryBible,
+    self as service, EscaletaItemCreated, EscaletaOrphansCleaned, PlotRowsReordered,
+    SceneFromBeatCreated, SnowflakeOutlineGenerated, SnowflakeScenesGenerated, StoryBible,
 };
 use crate::domain::bible::{CharacterSheet, WorldEntry};
-use crate::domain::escaleta::EscaletaState;
+use crate::domain::escaleta::{EscaletaKind, EscaletaTemplate, EscaletaUpdate};
 use crate::domain::plot::{PlotCellEdit, PlotLineInput};
 use crate::domain::snowflake::SnowflakeState;
 use crate::infrastructure::fs_repo::FsProjectRepo;
@@ -122,14 +122,128 @@ pub async fn generate_snowflake_outline(
     .await
 }
 
-/// Sustituye la escaleta (actos, secuencias y beats).
+/// Sustituye la estructura de la escaleta por una plantilla.
 #[tauri::command]
-pub async fn save_escaleta(
+pub async fn apply_escaleta_template(
     state: State<'_, AppState>,
-    escaleta: EscaletaState,
+    template: EscaletaTemplate,
 ) -> AppResult<StoryBible> {
     with_project(state, move |p| {
-        service::save_escaleta(&STORE, &mut p.index, &p.root, escaleta)
+        service::apply_escaleta_template(&STORE, &mut p.index, &p.root, template)
+    })
+    .await
+}
+
+/// Crea un acto, una secuencia (en `parentId`, un acto) o un beat (en
+/// `parentId`, una secuencia).
+#[tauri::command]
+pub async fn create_escaleta_item(
+    state: State<'_, AppState>,
+    kind: EscaletaKind,
+    parent_id: Option<String>,
+    position: Option<usize>,
+    title: String,
+) -> AppResult<EscaletaItemCreated> {
+    with_project(state, move |p| {
+        service::create_escaleta_item(
+            &STORE,
+            &mut p.index,
+            &p.root,
+            kind,
+            parent_id.as_deref(),
+            position,
+            &title,
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn update_escaleta_item(
+    state: State<'_, AppState>,
+    update: EscaletaUpdate,
+) -> AppResult<StoryBible> {
+    with_project(state, move |p| {
+        service::update_escaleta_item(&STORE, &mut p.index, &p.root, update)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_escaleta_item(
+    state: State<'_, AppState>,
+    kind: EscaletaKind,
+    id: String,
+) -> AppResult<StoryBible> {
+    with_project(state, move |p| {
+        service::delete_escaleta_item(&STORE, &mut p.index, &p.root, kind, &id)
+    })
+    .await
+}
+
+/// Mueve un elemento a `position` dentro de `parentId` (reordenar).
+#[tauri::command]
+pub async fn move_escaleta_item(
+    state: State<'_, AppState>,
+    kind: EscaletaKind,
+    id: String,
+    parent_id: Option<String>,
+    position: usize,
+) -> AppResult<StoryBible> {
+    with_project(state, move |p| {
+        service::move_escaleta_item(
+            &STORE,
+            &mut p.index,
+            &p.root,
+            kind,
+            &id,
+            parent_id.as_deref(),
+            position,
+        )
+    })
+    .await
+}
+
+/// Vincula o desvincula una escena del binder con un beat.
+#[tauri::command]
+pub async fn link_beat_scene(
+    state: State<'_, AppState>,
+    beat_id: String,
+    node_id: String,
+    linked: bool,
+) -> AppResult<StoryBible> {
+    with_project(state, move |p| {
+        service::link_beat_scene(&STORE, &mut p.index, &p.root, &beat_id, &node_id, linked)
+    })
+    .await
+}
+
+/// Crea una escena en el binder a partir de un beat y la vincula.
+#[tauri::command]
+pub async fn create_scene_from_beat(
+    state: State<'_, AppState>,
+    beat_id: String,
+    parent_id: Option<String>,
+) -> AppResult<SceneFromBeatCreated> {
+    with_project(state, move |p| {
+        service::create_scene_from_beat(
+            &STORE,
+            &mut p.index,
+            &p.root,
+            &beat_id,
+            parent_id.as_deref(),
+        )
+    })
+    .await
+}
+
+/// Quita las referencias huérfanas de la escaleta.
+#[tauri::command]
+pub async fn clean_escaleta_orphans(
+    state: State<'_, AppState>,
+) -> AppResult<EscaletaOrphansCleaned> {
+    with_project(state, |p| {
+        service::clean_escaleta_orphans(&STORE, &mut p.index, &p.root)
     })
     .await
 }

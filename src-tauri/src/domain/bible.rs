@@ -213,6 +213,21 @@ impl WorldState {
         Ok(entry)
     }
 
+    /// La ficha del elemento de mundo, creándola vacía si aún no existe.
+    pub fn entry(&mut self, node_id: &str) -> &mut WorldEntry {
+        let at = match self.entries.iter().position(|e| e.node_id == node_id) {
+            Some(at) => at,
+            None => {
+                self.entries.push(WorldEntry {
+                    node_id: node_id.to_string(),
+                    ..WorldEntry::default()
+                });
+                self.entries.len() - 1
+            }
+        };
+        &mut self.entries[at]
+    }
+
     pub fn prune(&mut self, tree: &BinderTreeState) -> bool {
         let before = self.clone();
         self.entries
@@ -253,6 +268,11 @@ fn is_bible_node(tree: &BinderTreeState, node_id: &str) -> bool {
 /// Nodo que puede tener ficha de personaje.
 pub fn is_character_node(tree: &BinderTreeState, node_id: &str) -> bool {
     require_bible_node(tree, node_id, BinderRole::Characters).is_ok()
+}
+
+/// Nodo que puede tener ficha de mundo (lugar, cultura...).
+pub fn is_world_node(tree: &BinderTreeState, node_id: &str) -> bool {
+    require_bible_node(tree, node_id, BinderRole::World).is_ok()
 }
 
 fn require_bible_node(

@@ -174,7 +174,7 @@ mod tests {
             "binder/taxonomy.json",
             "binder/collections.json",
             "plots/plot_cells.json",
-            "escaleta/escaleta.json",
+            "escaleta/acts.json",
             "snapshots",
             ".cache",
         ] {

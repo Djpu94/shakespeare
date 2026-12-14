@@ -57,13 +57,16 @@ export function PlotGrid() {
   const alerts = useMemo(() => plotGridAlerts(lines, cellMap, rows, index), [lines, cellMap, rows, index]);
   const { byLine, idleRows, gapCells } = useMemo(() => groupAlerts(alerts), [alerts]);
   const beatOf = useMemo(() => {
-    const map = new Map<string, string>();
+    const map = new Map<string, RowBeat>();
     for (const act of escaleta?.acts ?? [])
       for (const seq of act.sequences)
         for (const beat of seq.beats)
-          for (const id of beat.linkedNodeIds) if (!map.has(id)) map.set(id, beat.tag || beat.title);
+          for (const id of beat.linkedNodeIds)
+            if (!map.has(id)) map.set(id, { id: beat.id, label: beat.tag || beat.title || "Beat" });
     return map;
   }, [escaleta]);
+  const focus = useStory((s) => s.focus);
+  const [flashRow, setFlashRow] = useState<string | null>(null);
   const movable = useMemo(
     () =>
       new Map(
@@ -94,6 +97,15 @@ export function PlotGrid() {
     wantFocus.current = false;
     scroller.current?.querySelector<HTMLElement>(`[data-pos="${CSS.escape(`${active.row}|${active.col}`)}"]`)?.focus();
   }, [active]);
+
+  // Salto desde la escaleta: se lleva la fila a la vista, se resalta y recibe el foco.
+  useEffect(() => {
+    if (focus?.kind !== "row") return;
+    setFlashRow(focus.id);
+    focusAt({ row: focus.id, col: HEADER_COL });
+    const timer = setTimeout(() => setFlashRow(null), FLASH_MS);
+    return () => clearTimeout(timer);
+  }, [focus, focusAt]);
 
   const selectedLine = lines.find((l) => l.id === selectedLineId) ?? null;
   const showLine = panel === "line" && selectedLine !== null;
@@ -299,6 +311,8 @@ export function PlotGrid() {
                         position={i + 1}
                         words={totals[id] ?? 0}
                         beat={beatOf.get(id)}
+                        flash={flashRow === id}
+                        onBeat={(beatId) => story.getState().revealBeat(beatId)}
                         idle={idleRows.has(id)}
                         lines={lines}
                         cells={cellMap}
@@ -461,7 +475,9 @@ interface GridRowProps {
   node: BinderNodeMeta;
   position: number;
   words: number;
-  beat: string | undefined;
+  beat: RowBeat | undefined;
+  /** Recién llegada desde la escaleta. */
+  flash: boolean;
   idle: boolean;
   lines: readonly PlotLine[];
   cells: ReadonlyMap<string, PlotCell>;
@@ -477,7 +493,16 @@ interface GridRowProps {
   onEdit(col: number): void;
   onMove(delta: -1 | 1): void;
   onOpen(): void;
+  onBeat(beatId: string): void;
 }
+
+/** Primer beat de la escaleta que enlaza la escena. */
+interface RowBeat {
+  id: string;
+  label: string;
+}
+
+const FLASH_MS = 2400;
 
 /**
  * Una fila. Solo se vuelve a pintar si cambia algo suyo: mover el foco por la
@@ -488,18 +513,20 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
   const chapter = node.kind === "chapter";
   const headerPos = `${node.id}|${HEADER_COL}`;
   return (
-    <tr>
+    <tr data-flash={props.flash || undefined}>
       <th
         scope="row"
         data-pos={headerPos}
         tabIndex={tabCol === HEADER_COL ? 0 : -1}
         onFocus={() => props.onFocusCell(HEADER_COL)}
-        className={`group/row sticky left-0 z-10 w-72 min-w-72 scroll-ml-0 scroll-mt-16 border-b border-r border-line px-3 py-2 text-left align-top font-normal outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
-          idle
-            ? "bg-[color-mix(in_srgb,var(--color-highlight)_9%,var(--color-surface-1))] shadow-[inset_3px_0_0_var(--color-highlight)]"
-            : chapter
-              ? "bg-surface-2"
-              : "bg-surface-1"
+        className={`group/row sticky left-0 z-10 w-72 min-w-72 scroll-ml-0 scroll-mt-16 border-b border-r border-line px-3 py-2 text-left align-top font-normal outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+          props.flash
+            ? "bg-[color-mix(in_srgb,var(--color-accent)_14%,var(--color-surface-1))] shadow-[inset_3px_0_0_var(--color-accent)]"
+            : idle
+              ? "bg-[color-mix(in_srgb,var(--color-highlight)_9%,var(--color-surface-1))] shadow-[inset_3px_0_0_var(--color-highlight)]"
+              : chapter
+                ? "bg-surface-2"
+                : "bg-surface-1"
         }`}
       >
         <div className="flex items-start gap-2">
@@ -523,7 +550,18 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
           </span>
         </div>
         <div className="ml-8 mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
-          {props.beat && <BeatTag tag={props.beat} />}
+          {props.beat && (
+            <button
+              type="button"
+              tabIndex={-1}
+              title="Ver el beat en la escaleta"
+              aria-label={`Ver el beat «${props.beat.label}» en la escaleta`}
+              onClick={() => props.onBeat(props.beat!.id)}
+              className="rounded-full hover:ring-1 hover:ring-accent/60"
+            >
+              <BeatTag tag={props.beat.label} />
+            </button>
+          )}
           <span className="tabular-nums">{formatNumber(props.words)} pal.</span>
         </div>
         {idle && (
@@ -559,7 +597,9 @@ function sameRow(a: GridRowProps, b: GridRowProps): boolean {
     a.node !== b.node ||
     a.position !== b.position ||
     a.words !== b.words ||
-    a.beat !== b.beat ||
+    a.beat?.id !== b.beat?.id ||
+    a.beat?.label !== b.beat?.label ||
+    a.flash !== b.flash ||
     a.idle !== b.idle ||
     a.lines !== b.lines ||
     a.tabCol !== b.tabCol ||

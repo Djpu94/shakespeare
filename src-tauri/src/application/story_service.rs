@@ -11,11 +11,15 @@ use serde::Serialize;
 use super::binder_service::{load_binder, BinderSnapshot};
 use super::error::AppResult;
 use super::ports::{ProjectIndex, ProjectStore};
-use crate::domain::bible::{is_character_node, CharacterSheet, WorldEntry};
-use crate::domain::binder::{BinderDocument, BinderNodeKind, BinderRole};
+use crate::domain::bible::{
+    clamp_text, is_character_node, is_world_node, CharacterSheet, WorldEntry,
+};
+use crate::domain::binder::{BinderDocument, BinderNodeKind, BinderRole, BinderTreeState};
 use crate::domain::binder_ops;
 use crate::domain::error::DomainError;
-use crate::domain::escaleta::EscaletaState;
+use crate::domain::escaleta::{
+    BeatItem, EscaletaKind, EscaletaState, EscaletaTemplate, EscaletaUpdate, References,
+};
 use crate::domain::plot::{
     is_scene, reorder_rows, PlotCategory, PlotCell, PlotCellEdit, PlotLine, PlotLineInput, PlotRole,
 };
@@ -92,10 +96,8 @@ pub fn load_story(store: &impl ProjectStore, root: &Path) -> AppResult<StoryBibl
             scene.character_id = None;
         }
     }
-    let escaleta = store.load_escaleta(root)?.normalized(
-        |id| tree.get(id).is_some(),
-        |id| is_character_node(&tree, id),
-    );
+    // Las referencias rotas se conservan: la vista las marca como huérfanas.
+    let escaleta = store.load_escaleta(root)?.normalized();
     Ok(StoryBible {
         characters: characters.characters,
         world: world.entries,
@@ -106,18 +108,310 @@ pub fn load_story(store: &impl ProjectStore, root: &Path) -> AppResult<StoryBibl
     })
 }
 
-/// Sustituye la escaleta por la editada (normalizada).
-pub fn save_escaleta(
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EscaletaItemCreated {
+    pub story: StoryBible,
+    pub id: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneFromBeatCreated {
+    pub story: StoryBible,
+    pub binder: BinderSnapshot,
+    pub node_id: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EscaletaOrphansCleaned {
+    pub story: StoryBible,
+    pub removed: usize,
+}
+
+/// Escena enlazable desde la escaleta: existe y no está en la papelera.
+fn is_live_scene(tree: &BinderTreeState, id: &str) -> bool {
+    is_scene(tree, id) && !tree.is_in_trash(id)
+}
+
+/// Lee la escaleta, aplica `change` con las referencias del árbol y, si no
+/// falla, la guarda y reindexa.
+fn change_escaleta<T>(
     store: &impl ProjectStore,
     index: &mut impl ProjectIndex,
     root: &Path,
-    edit: EscaletaState,
-) -> AppResult<StoryBible> {
+    change: impl FnOnce(&mut EscaletaState, &References) -> Result<T, DomainError>,
+) -> AppResult<T> {
     let tree = store.load_tree(root)?;
-    let escaleta = edit.normalized(|id| is_scene(&tree, id), |id| is_character_node(&tree, id));
+    let mut escaleta = store.load_escaleta(root)?.normalized();
+    let is_scene_ref = |id: &str| is_live_scene(&tree, id);
+    let is_character = |id: &str| is_character_node(&tree, id);
+    let is_location = |id: &str| is_world_node(&tree, id);
+    let refs = References {
+        is_scene: &is_scene_ref,
+        is_character: &is_character,
+        is_location: &is_location,
+    };
+    let result = change(&mut escaleta, &refs)?;
     store.save_escaleta(root, &escaleta)?;
     sync_story(store, index, root)?;
+    Ok(result)
+}
+
+/// Sustituye la estructura por una plantilla (`escaleta/acts.json`). Las
+/// palabras estimadas se reparten a partir del objetivo del manuscrito.
+pub fn apply_escaleta_template(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    template: EscaletaTemplate,
+) -> AppResult<StoryBible> {
+    let target = store.load_meta(root)?.targets.manuscript_words;
+    change_escaleta(store, index, root, |escaleta, _| {
+        escaleta.apply_template(template, target);
+        Ok(())
+    })?;
     load_story(store, root)
+}
+
+pub fn create_escaleta_item(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    kind: EscaletaKind,
+    parent_id: Option<&str>,
+    position: Option<usize>,
+    title: &str,
+) -> AppResult<EscaletaItemCreated> {
+    let id = change_escaleta(store, index, root, |escaleta, _| {
+        escaleta.create(kind, parent_id, position, title)
+    })?;
+    Ok(EscaletaItemCreated {
+        story: load_story(store, root)?,
+        id,
+    })
+}
+
+pub fn update_escaleta_item(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    update: EscaletaUpdate,
+) -> AppResult<StoryBible> {
+    change_escaleta(store, index, root, |escaleta, refs| {
+        escaleta.update(update, refs)
+    })?;
+    load_story(store, root)
+}
+
+pub fn delete_escaleta_item(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    kind: EscaletaKind,
+    id: &str,
+) -> AppResult<StoryBible> {
+    change_escaleta(store, index, root, |escaleta, _| escaleta.delete(kind, id))?;
+    load_story(store, root)
+}
+
+pub fn move_escaleta_item(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    kind: EscaletaKind,
+    id: &str,
+    parent_id: Option<&str>,
+    position: usize,
+) -> AppResult<StoryBible> {
+    change_escaleta(store, index, root, |escaleta, _| {
+        escaleta.move_item(kind, id, parent_id, position)
+    })?;
+    load_story(store, root)
+}
+
+/// Vincula (o desvincula) una escena del binder con un beat. Solo se vinculan
+/// escenas vivas; desvincular vale también para referencias huérfanas.
+pub fn link_beat_scene(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    beat_id: &str,
+    node_id: &str,
+    linked: bool,
+) -> AppResult<StoryBible> {
+    change_escaleta(store, index, root, |escaleta, refs| {
+        if linked && !(refs.is_scene)(node_id) {
+            return Err(DomainError::InvalidReference(format!(
+                "{node_id} no es una escena del manuscrito"
+            )));
+        }
+        escaleta.link(beat_id, node_id, linked)
+    })?;
+    load_story(store, root)
+}
+
+/// Quita de la escaleta las escenas borradas o en la papelera y los puntos de
+/// vista o lugares que ya no existen.
+pub fn clean_escaleta_orphans(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+) -> AppResult<EscaletaOrphansCleaned> {
+    let removed = change_escaleta(store, index, root, |escaleta, refs| {
+        Ok(escaleta.clean_orphans(refs))
+    })?;
+    Ok(EscaletaOrphansCleaned {
+        story: load_story(store, root)?,
+        removed,
+    })
+}
+
+/// Sinopsis base de la escena creada desde un beat.
+fn beat_synopsis(beat: &BeatItem) -> String {
+    let mut parts = Vec::new();
+    if !beat.description.trim().is_empty() {
+        parts.push(beat.description.trim().to_string());
+    }
+    for (label, text) in [
+        ("Objetivo", &beat.goal),
+        ("Conflicto", &beat.conflict),
+        ("Desenlace", &beat.outcome),
+    ] {
+        if !text.trim().is_empty() {
+            parts.push(format!("{label}: {}", text.trim()));
+        }
+    }
+    clamp_text(parts.join("\n"))
+}
+
+/// Dónde va la escena nueva: tras la última escena viva de los beats
+/// anteriores, si no delante de la primera de los posteriores y, si no hay
+/// ninguna, al final del manuscrito.
+fn scene_slot(
+    tree: &BinderTreeState,
+    escaleta: &EscaletaState,
+    beat_id: &str,
+) -> (Option<String>, Option<usize>) {
+    let beats: Vec<&BeatItem> = escaleta.beats().collect();
+    let at = beats.iter().position(|b| b.id == beat_id).unwrap_or(0);
+    let live = |b: &&BeatItem| -> Vec<String> {
+        b.linked_node_ids
+            .iter()
+            .filter(|id| is_live_scene(tree, id))
+            .cloned()
+            .collect()
+    };
+    let sibling_slot = |id: &str, after: bool| {
+        let parent = tree.get(id).and_then(|n| n.parent_id.clone());
+        let siblings = tree.children_ids(parent.as_deref());
+        let index = siblings
+            .iter()
+            .position(|s| s == id)
+            .unwrap_or(siblings.len());
+        (parent, Some(if after { index + 1 } else { index }))
+    };
+    if let Some(anchor) = beats[..at].iter().rev().find_map(|b| live(b).pop()) {
+        return sibling_slot(&anchor, true);
+    }
+    if let Some(anchor) = beats[at + 1..]
+        .iter()
+        .find_map(|b| live(b).into_iter().next())
+    {
+        return sibling_slot(&anchor, false);
+    }
+    (None, None)
+}
+
+/// Crea una escena en el binder a partir de un beat (título, sinopsis con
+/// objetivo/conflicto/desenlace, punto de vista y lugar) y la vincula.
+pub fn create_scene_from_beat(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    beat_id: &str,
+    parent_id: Option<&str>,
+) -> AppResult<SceneFromBeatCreated> {
+    let now = Utc::now();
+    let mut tree = store.load_tree(root)?;
+    let mut escaleta = store.load_escaleta(root)?.normalized();
+    let beat = escaleta.beat(beat_id)?.clone();
+
+    let (parent, position) = match parent_id {
+        Some(id) => {
+            if tree.require(id)?.kind == BinderNodeKind::Scene || tree.is_in_trash(id) {
+                return Err(DomainError::InvalidMove(
+                    "la escena se crea dentro de una carpeta o capítulo del manuscrito".into(),
+                )
+                .into());
+            }
+            (id.to_string(), None)
+        }
+        None => match scene_slot(&tree, &escaleta, beat_id) {
+            (Some(parent), position) => (parent, position),
+            (None, _) => (
+                binder_ops::ensure_root(&mut tree, BinderRole::Manuscript, now),
+                None,
+            ),
+        },
+    };
+    let title = if beat.title.trim().is_empty() {
+        "Escena sin título"
+    } else {
+        beat.title.as_str()
+    };
+    let node_id = binder_ops::create_node(
+        &mut tree,
+        Some(&parent),
+        BinderNodeKind::Scene,
+        title,
+        position,
+        now,
+    )?;
+    tree.require_mut(&node_id)?.synopsis = beat_synopsis(&beat);
+    escaleta.link(beat_id, &node_id, true)?;
+
+    let mut characters = store.load_characters(root)?;
+    let pov = beat
+        .pov_character_id
+        .as_deref()
+        .filter(|id| is_character_node(&tree, id));
+    if let Some(pov) = pov {
+        characters.entry(pov).scene_ids.push(node_id.clone());
+    }
+    let mut world = store.load_world(root)?;
+    let location = beat
+        .location_id
+        .as_deref()
+        .filter(|id| is_world_node(&tree, id));
+    if let Some(location) = location {
+        world.entry(location).scene_ids.push(node_id.clone());
+    }
+
+    // Documento antes que el árbol: tree.json nunca apunta a un .md inexistente.
+    let documents = vec![BinderDocument {
+        node_id: node_id.clone(),
+        body: String::new(),
+    }];
+    store.write_document(root, tree.require(&node_id)?, "")?;
+    store.save_tree(root, &tree)?;
+    if pov.is_some() {
+        store.save_characters(root, &characters)?;
+    }
+    if location.is_some() {
+        store.save_world(root, &world)?;
+    }
+    store.save_escaleta(root, &escaleta)?;
+
+    let fingerprint = store.fingerprint(root)?;
+    index.sync_binder(&tree, &documents, &fingerprint)?;
+    sync_story(store, index, root)?;
+    Ok(SceneFromBeatCreated {
+        story: load_story(store, root)?,
+        binder: load_binder(store, &*index, root)?,
+        node_id,
+    })
 }
 
 /// Crea, cambia o vacía una celda del Plot Grid (`plots/plot_cells.json`).
@@ -571,19 +865,12 @@ mod tests {
             with_base(&[&cap, &a, &b, &c])
         );
 
-        let mut escaleta = EscaletaState::three_act_template();
-        escaleta.acts[0]
-            .sequences
-            .push(crate::domain::escaleta::SequenceItem {
-                id: "s".into(),
-                beats: vec![crate::domain::escaleta::BeatItem {
-                    id: "b".into(),
-                    linked_node_ids: vec![a.clone(), b.clone()],
-                    ..Default::default()
-                }],
-                ..Default::default()
-            });
-        save_escaleta(&REPO, &mut f.index, &f.root, escaleta).unwrap();
+        let act = REPO.load_escaleta(&f.root).unwrap().acts[0].id.clone();
+        let sequence = f.escaleta_item(EscaletaKind::Sequence, Some(&act), Some(0));
+        let beat = f.escaleta_item(EscaletaKind::Beat, Some(&sequence), None);
+        for scene in [&a, &b] {
+            link_beat_scene(&REPO, &mut f.index, &f.root, &beat, scene, true).unwrap();
+        }
 
         // B antes que A (mismo capítulo) y C antes que el capítulo (misma raíz).
         let order = with_base(&[&c, &cap, &b, &a]);
@@ -651,6 +938,25 @@ mod tests {
             assert!(refresh_index_if_stale(&REPO, &mut self.index, &self.root)
                 .unwrap()
                 .is_none());
+        }
+
+        fn escaleta_item(
+            &mut self,
+            kind: EscaletaKind,
+            parent: Option<&String>,
+            position: Option<usize>,
+        ) -> String {
+            create_escaleta_item(
+                &REPO,
+                &mut self.index,
+                &self.root,
+                kind,
+                parent.map(String::as_str),
+                position,
+                "Nuevo",
+            )
+            .unwrap()
+            .id
         }
 
         fn create_in(&mut self, parent: &str, kind: BinderNodeKind, title: &str) -> String {
@@ -934,28 +1240,164 @@ mod tests {
         )
         .is_err());
 
-        let mut edit = EscaletaState::three_act_template();
-        edit.acts[0]
-            .sequences
-            .push(crate::domain::escaleta::SequenceItem {
-                id: "s1".into(),
-                title: "Mundo ordinario".into(),
-                beats: vec![crate::domain::escaleta::BeatItem {
-                    id: "b1".into(),
-                    title: "Imagen inicial".into(),
-                    tag: "Opening Image".into(),
-                    goal: "Mostrar la rutina".into(),
-                    linked_node_ids: vec![scene.clone(), "fantasma".into()],
-                    pov_character_id: Some(ana.clone()),
-                    ..Default::default()
-                }],
-                ..Default::default()
-            });
-        let story = save_escaleta(&REPO, &mut f.index, &f.root, edit).unwrap();
-        let beat = &story.escaleta.acts[0].sequences[0].beats[0];
-        assert_eq!(beat.linked_node_ids, vec![scene.clone()]);
-        assert_eq!(beat.pov_character_id.as_deref(), Some(ana.as_str()));
-        assert_eq!(beat.tag, "Opening Image");
+        f.assert_index_fresh();
+    }
+
+    #[test]
+    fn escaleta_items_are_created_edited_moved_and_indexed() {
+        let mut f = fixture();
+        let ana = f.create(BinderRole::Characters, BinderNodeKind::Character, "Ana");
+        let port = f.create(BinderRole::World, BinderNodeKind::Location, "Puerto");
+
+        let story =
+            apply_escaleta_template(&REPO, &mut f.index, &f.root, EscaletaTemplate::SaveTheCat)
+                .unwrap();
+        assert_eq!(story.escaleta.template, EscaletaTemplate::SaveTheCat);
+        assert_eq!(story.escaleta.acts.len(), 3);
+
+        let act = f.escaleta_item(EscaletaKind::Act, None, None);
+        let sequence = f.escaleta_item(EscaletaKind::Sequence, Some(&act), None);
+        let beat = f.escaleta_item(EscaletaKind::Beat, Some(&sequence), None);
+        let update = |pov: Option<&String>| EscaletaUpdate::Beat {
+            id: beat.clone(),
+            title: "Imagen inicial".into(),
+            description: String::new(),
+            tag: "Opening Image".into(),
+            goal: "Mostrar la rutina".into(),
+            conflict: String::new(),
+            outcome: String::new(),
+            pov_character_id: pov.cloned(),
+            location_id: Some(port.clone()),
+            story_time: "Día 1".into(),
+            estimated_words: Some(1200),
+        };
+        let story = update_escaleta_item(&REPO, &mut f.index, &f.root, update(Some(&ana))).unwrap();
+        let edited = story.escaleta.beat(&beat).unwrap();
+        assert_eq!(edited.goal, "Mostrar la rutina");
+        assert_eq!(edited.location_id.as_deref(), Some(port.as_str()));
+        assert_eq!(edited.estimated_words, Some(1200));
+        // Un lugar no vale como punto de vista.
+        assert!(update_escaleta_item(&REPO, &mut f.index, &f.root, update(Some(&port))).is_err());
+
+        let story = move_escaleta_item(
+            &REPO,
+            &mut f.index,
+            &f.root,
+            EscaletaKind::Act,
+            &act,
+            None,
+            0,
+        )
+        .unwrap();
+        assert_eq!(story.escaleta.acts[0].id, act);
+        let story = delete_escaleta_item(
+            &REPO,
+            &mut f.index,
+            &f.root,
+            EscaletaKind::Sequence,
+            &sequence,
+        )
+        .unwrap();
+        assert!(story.escaleta.beat(&beat).is_err());
+        assert!(f.root.join("escaleta").join("acts.json").exists());
+        f.assert_index_fresh();
+    }
+
+    #[test]
+    fn scene_from_beat_links_both_ways_and_orphans_are_marked_then_cleaned() {
+        let mut f = fixture();
+        let ana = f.create(BinderRole::Characters, BinderNodeKind::Character, "Ana");
+        let port = f.create(BinderRole::World, BinderNodeKind::Location, "Puerto");
+        let existing = f.create(BinderRole::Manuscript, BinderNodeKind::Scene, "Existente");
+        let escaleta = REPO.load_escaleta(&f.root).unwrap();
+        let first = escaleta.acts[0].sequences[0].beats[0].id.clone();
+        let second = escaleta.acts[0].sequences[0].beats[1].id.clone();
+
+        link_beat_scene(&REPO, &mut f.index, &f.root, &first, &existing, true).unwrap();
+        assert!(
+            link_beat_scene(&REPO, &mut f.index, &f.root, &first, &ana, true).is_err(),
+            "solo escenas"
+        );
+        update_escaleta_item(
+            &REPO,
+            &mut f.index,
+            &f.root,
+            EscaletaUpdate::Beat {
+                id: second.clone(),
+                title: "Detonante".into(),
+                description: "Llega la carta".into(),
+                tag: String::new(),
+                goal: "Abrirla".into(),
+                conflict: "Miedo".into(),
+                outcome: "La abre".into(),
+                pov_character_id: Some(ana.clone()),
+                location_id: Some(port.clone()),
+                story_time: String::new(),
+                estimated_words: None,
+            },
+        )
+        .unwrap();
+
+        let created = create_scene_from_beat(&REPO, &mut f.index, &f.root, &second, None).unwrap();
+        let tree = &created.binder.tree;
+        let node = tree.nodes.iter().find(|n| n.id == created.node_id).unwrap();
+        let anchor = tree.nodes.iter().find(|n| n.id == existing).unwrap();
+        assert_eq!(node.title, "Detonante");
+        assert_eq!(
+            node.synopsis,
+            "Llega la carta\nObjetivo: Abrirla\nConflicto: Miedo\nDesenlace: La abre"
+        );
+        assert_eq!(
+            (&node.parent_id, node.order),
+            (&anchor.parent_id, anchor.order + 1),
+            "tras la escena del beat anterior"
+        );
+        let story = &created.story;
+        assert_eq!(
+            story.escaleta.beat(&second).unwrap().linked_node_ids,
+            vec![created.node_id.clone()]
+        );
+        assert!(story
+            .characters
+            .iter()
+            .any(|c| c.node_id == ana && c.scene_ids.contains(&created.node_id)));
+        assert!(story
+            .world
+            .iter()
+            .any(|w| w.node_id == port && w.scene_ids.contains(&created.node_id)));
+
+        // Papelera y borrado definitivo: la referencia se conserva (huérfana).
+        trash_nodes(
+            &REPO,
+            &mut f.index,
+            &f.root,
+            &[existing.clone(), created.node_id.clone()],
+        )
+        .unwrap();
+        delete_nodes(
+            &REPO,
+            &mut f.index,
+            &f.root,
+            std::slice::from_ref(&existing),
+        )
+        .unwrap();
+        let story = load_story(&REPO, &f.root).unwrap();
+        assert_eq!(
+            story.escaleta.beat(&first).unwrap().linked_node_ids,
+            vec![existing.clone()]
+        );
+        // Se puede desvincular una huérfana, pero no vincular una escena en la papelera.
+        assert!(
+            link_beat_scene(&REPO, &mut f.index, &f.root, &first, &created.node_id, true).is_err()
+        );
+
+        let cleaned = clean_escaleta_orphans(&REPO, &mut f.index, &f.root).unwrap();
+        assert_eq!(cleaned.removed, 2);
+        assert!(cleaned
+            .story
+            .escaleta
+            .beats()
+            .all(|b| b.linked_node_ids.is_empty()));
         f.assert_index_fresh();
     }
 
@@ -993,8 +1435,16 @@ mod tests {
             main.resolution_node_id.as_deref(),
             Some(scenes.created_ids[0].as_str())
         );
+        // La plantilla inicial ya trae secuencias: Snowflake añade la suya.
+        let snowflake_sequences = |act: &crate::domain::escaleta::ActItem| {
+            act.sequences
+                .iter()
+                .filter(|s| s.title == crate::domain::snowflake::OUTLINE_SEQUENCE_TITLE)
+                .cloned()
+                .collect::<Vec<_>>()
+        };
         let escaleta = REPO.load_escaleta(&f.root).unwrap();
-        let last_act = &escaleta.acts[2].sequences[0];
+        let last_act = &snowflake_sequences(&escaleta.acts[2])[0];
         assert_eq!(last_act.beats[0].linked_node_ids, scenes.created_ids);
         f.assert_index_fresh();
 
@@ -1022,10 +1472,8 @@ mod tests {
         assert_eq!(again.story.plot_lines[0].target_resolution, "Frase 5");
         let escaleta = REPO.load_escaleta(&f.root).unwrap();
         assert_eq!(escaleta.acts.len(), 3);
-        assert_eq!(escaleta.acts[0].sequences.len(), 1);
-        assert_eq!(
-            escaleta.acts[0].sequences[0].beats[0].description,
-            "Frase uno"
-        );
+        let first_act = snowflake_sequences(&escaleta.acts[0]);
+        assert_eq!(first_act.len(), 1);
+        assert_eq!(first_act[0].beats[0].description, "Frase uno");
     }
 }

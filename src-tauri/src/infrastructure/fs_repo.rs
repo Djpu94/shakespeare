@@ -13,7 +13,7 @@
 //! ├── bible/world.json           WorldState
 //! ├── plots/plot_lines.json      PlotLinesState (tramas)
 //! ├── plots/plot_cells.json      celdas trama × escena (clave `nodeId::lineId`)
-//! ├── escaleta/escaleta.json     EscaletaState
+//! ├── escaleta/acts.json         EscaletaState
 //! ├── snowflake.json             SnowflakeState (asistente Snowflake)
 //! ├── snapshots/<id>.json         SnapshotMeta (inmutable)
 //! ├── snapshots/blobs/<id>.md    texto de la instantánea (inmutable, solo lectura)
@@ -60,6 +60,7 @@ pub const WORLD_FILE: &str = "world.json";
 pub const SNOWFLAKE_FILE: &str = "snowflake.json";
 pub const ESCALETA_DIR: &str = "escaleta";
 pub const ESCALETA_FILE: &str = "escaleta.json";
+pub const ESCALETA_ACTS_FILE: &str = "acts.json";
 pub const SNAPSHOTS_DIR: &str = "snapshots";
 pub const BLOBS_DIR: &str = "blobs";
 pub const CACHE_DIR: &str = ".cache";
@@ -121,6 +122,11 @@ fn world_path(root: &Path) -> PathBuf {
 }
 
 fn escaleta_path(root: &Path) -> PathBuf {
+    root.join(ESCALETA_DIR).join(ESCALETA_ACTS_FILE)
+}
+
+/// Ubicación anterior de la escaleta; solo se lee si aún no existe `acts.json`.
+fn legacy_escaleta_path(root: &Path) -> PathBuf {
     root.join(ESCALETA_DIR).join(ESCALETA_FILE)
 }
 
@@ -268,12 +274,20 @@ impl ProjectStore for FsProjectRepo {
     }
 
     fn load_escaleta(&self, root: &Path) -> AppResult<EscaletaState> {
-        let escaleta = read_json_or(&escaleta_path(root), EscaletaState::empty)?;
+        let path = escaleta_path(root);
+        let legacy = legacy_escaleta_path(root);
+        let source = if !path.exists() && legacy.exists() {
+            legacy
+        } else {
+            path
+        };
+        let escaleta = read_json_or(&source, EscaletaState::empty)?;
         ensure_format_version(escaleta.format_version)?;
         Ok(escaleta)
     }
 
     fn save_escaleta(&self, root: &Path, escaleta: &EscaletaState) -> AppResult<()> {
+        // Un escaleta.json antiguo se conserva: con acts.json ya no se lee.
         write_json_creating_dir(&escaleta_path(root), escaleta)
     }
 
@@ -662,6 +676,29 @@ mod tests {
                 .read_document(dir.path(), "no-existe")
                 .unwrap(),
             ""
+        );
+    }
+
+    #[test]
+    fn escaleta_moves_from_legacy_file_to_acts_json() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join(ESCALETA_DIR)).unwrap();
+        std::fs::write(
+            legacy_escaleta_path(root),
+            r#"{"formatVersion":1,"acts":[{"id":"a","title":"Viejo","order":0,"sequences":[]}]}"#,
+        )
+        .unwrap();
+        let legacy = FsProjectRepo.load_escaleta(root).unwrap();
+        assert_eq!(legacy.acts[0].title, "Viejo");
+
+        let mut edited = legacy;
+        edited.acts[0].title = "Nuevo".into();
+        FsProjectRepo.save_escaleta(root, &edited).unwrap();
+        assert!(escaleta_path(root).exists());
+        assert_eq!(
+            FsProjectRepo.load_escaleta(root).unwrap().acts[0].title,
+            "Nuevo"
         );
     }
 }
