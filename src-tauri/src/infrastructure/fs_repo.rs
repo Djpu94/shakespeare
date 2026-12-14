@@ -12,7 +12,7 @@
 //! ├── bible/characters.json      CharactersState (fichas por nodo del binder)
 //! ├── bible/world.json           WorldState
 //! ├── plots/plot_lines.json      PlotLinesState (tramas)
-//! ├── plots/grid.json            PlotGridState (celdas trama × escena)
+//! ├── plots/plot_cells.json      celdas trama × escena (clave `nodeId::lineId`)
 //! ├── escaleta/escaleta.json     EscaletaState
 //! ├── snowflake.json             SnowflakeState (asistente Snowflake)
 //! ├── snapshots/<id>.json         SnapshotMeta (inmutable)
@@ -37,7 +37,7 @@ use crate::domain::binder::{is_safe_id, BinderDocument, BinderNodeMeta, BinderTr
 use crate::domain::collections::CollectionsState;
 use crate::domain::error::DomainError;
 use crate::domain::escaleta::EscaletaState;
-use crate::domain::plot::{PlotGridState, PlotLinesState};
+use crate::domain::plot::{PlotCellsFile, PlotGridState, PlotLinesState};
 use crate::domain::project::{ensure_format_version, ProjectMeta};
 use crate::domain::snapshot::{content_hash, SnapshotMeta};
 use crate::domain::snowflake::SnowflakeState;
@@ -50,7 +50,9 @@ pub const TAXONOMY_FILE: &str = "taxonomy.json";
 pub const COLLECTIONS_FILE: &str = "collections.json";
 pub const DOCS_DIR: &str = "docs";
 pub const PLOTS_DIR: &str = "plots";
+/// Formato anterior de las celdas (y, antes, de las tramas): solo se lee para migrar.
 pub const PLOT_GRID_FILE: &str = "grid.json";
+pub const PLOT_CELLS_FILE: &str = "plot_cells.json";
 pub const PLOT_LINES_FILE: &str = "plot_lines.json";
 pub const BIBLE_DIR: &str = "bible";
 pub const CHARACTERS_FILE: &str = "characters.json";
@@ -100,6 +102,10 @@ fn collections_path(root: &Path) -> PathBuf {
 
 fn plot_grid_path(root: &Path) -> PathBuf {
     root.join(PLOTS_DIR).join(PLOT_GRID_FILE)
+}
+
+fn plot_cells_path(root: &Path) -> PathBuf {
+    root.join(PLOTS_DIR).join(PLOT_CELLS_FILE)
 }
 
 fn plot_lines_path(root: &Path) -> PathBuf {
@@ -225,7 +231,8 @@ impl ProjectStore for FsProjectRepo {
             return Ok(lines);
         }
         // Proyectos anteriores a `plot_lines.json`: las tramas estaban en grid.json.
-        let grid = self.load_plot_grid(root)?;
+        let grid = read_json_or(&plot_grid_path(root), PlotGridState::empty)?;
+        ensure_format_version(grid.format_version)?;
         Ok(PlotLinesState {
             format_version: grid.format_version,
             lines: grid.lines,
@@ -237,6 +244,13 @@ impl ProjectStore for FsProjectRepo {
     }
 
     fn load_plot_grid(&self, root: &Path) -> AppResult<PlotGridState> {
+        let path = plot_cells_path(root);
+        if path.is_file() {
+            let file: PlotCellsFile = read_json(&path)?;
+            ensure_format_version(file.format_version)?;
+            return Ok(PlotGridState::from_file(file));
+        }
+        // Proyectos anteriores a `plot_cells.json`: celdas (y tramas) en grid.json.
         let grid = read_json_or(&plot_grid_path(root), PlotGridState::empty)?;
         ensure_format_version(grid.format_version)?;
         Ok(grid)
@@ -249,11 +263,8 @@ impl ProjectStore for FsProjectRepo {
             let lines = self.load_plot_lines(root)?;
             self.save_plot_lines(root, &lines)?;
         }
-        let cells_only = PlotGridState {
-            lines: Vec::new(),
-            ..grid.clone()
-        };
-        write_json_creating_dir(&plot_grid_path(root), &cells_only)
+        // Un grid.json antiguo se deja como está: con plot_cells.json ya no se lee.
+        write_json_creating_dir(&plot_cells_path(root), &grid.to_file())
     }
 
     fn load_escaleta(&self, root: &Path) -> AppResult<EscaletaState> {

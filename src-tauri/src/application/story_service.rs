@@ -16,7 +16,9 @@ use crate::domain::binder::{BinderDocument, BinderNodeKind, BinderRole};
 use crate::domain::binder_ops;
 use crate::domain::error::DomainError;
 use crate::domain::escaleta::EscaletaState;
-use crate::domain::plot::{is_scene, PlotCategory, PlotCell, PlotLine, PlotLineInput};
+use crate::domain::plot::{
+    is_scene, reorder_rows, PlotCategory, PlotCell, PlotCellEdit, PlotLine, PlotLineInput, PlotRole,
+};
 use crate::domain::snowflake::{SnowflakeState, PARAGRAPH_SENTENCES};
 
 /// Título y color de la trama que crea el asistente Snowflake.
@@ -61,7 +63,7 @@ pub fn load_story(store: &impl ProjectStore, root: &Path) -> AppResult<StoryBibl
     lines.lines.sort_by_key(|l| l.order);
     let line_ids = lines.ids();
     let mut grid = store.load_plot_grid(root)?;
-    grid.prune(&line_ids, &tree);
+    grid.prune(&line_ids, &tree, |id| is_character_node(&tree, id));
     let mut characters = store.load_characters(root)?;
     characters.prune(&tree, &line_ids);
     let mut world = store.load_world(root)?;
@@ -118,24 +120,80 @@ pub fn save_escaleta(
     load_story(store, root)
 }
 
-/// Nota de una trama en una escena (celda del Plot Grid); la crea si no existía.
-pub fn set_plot_cell_text(
+/// Crea, cambia o vacía una celda del Plot Grid (`plots/plot_cells.json`).
+pub fn upsert_plot_cell(
     store: &impl ProjectStore,
     index: &mut impl ProjectIndex,
     root: &Path,
-    line_id: &str,
-    node_id: &str,
-    text: &str,
+    edit: PlotCellEdit,
 ) -> AppResult<StoryBible> {
     let tree = store.load_tree(root)?;
-    store.load_plot_lines(root)?.require(line_id)?;
-    require_scene(&tree, node_id)?;
+    store.load_plot_lines(root)?.require(&edit.line_id)?;
+    require_scene(&tree, &edit.node_id)?;
     let mut grid = store.load_plot_grid(root)?;
-    if grid.set_text(line_id, node_id, text) {
+    if grid.upsert(edit, |id| is_character_node(&tree, id)) {
         store.save_plot_grid(root, &grid)?;
         sync_story(store, index, root)?;
     }
     load_story(store, root)
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlotRowsReordered {
+    pub story: StoryBible,
+    pub binder: BinderSnapshot,
+}
+
+/// Nuevo orden narrativo de las filas del Plot Grid. Se aplica al binder (la
+/// fuente del orden de lectura) y las escenas de cada beat de la escaleta se
+/// reordenan igual.
+pub fn reorder_plot_rows(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    order: &[String],
+) -> AppResult<PlotRowsReordered> {
+    let mut tree = store.load_tree(root)?;
+    let moved = reorder_rows(&mut tree, order, Utc::now())?;
+    if !moved.is_empty() {
+        store.save_tree(root, &tree)?;
+        let fingerprint = store.fingerprint(root)?;
+        index.sync_binder(&tree, &[], &fingerprint)?;
+
+        let position = |id: &str| order.iter().position(|x| x == id).unwrap_or(usize::MAX);
+        let mut escaleta = store.load_escaleta(root)?;
+        let mut changed = false;
+        for beat in escaleta
+            .acts
+            .iter_mut()
+            .flat_map(|a| a.sequences.iter_mut())
+            .flat_map(|s| s.beats.iter_mut())
+        {
+            let before = beat.linked_node_ids.clone();
+            beat.linked_node_ids.sort_by_key(|id| position(id));
+            changed |= beat.linked_node_ids != before;
+        }
+        if changed {
+            store.save_escaleta(root, &escaleta)?;
+        }
+        sync_story(store, index, root)?;
+    }
+    Ok(PlotRowsReordered {
+        story: load_story(store, root)?,
+        binder: load_binder(store, &*index, root)?,
+    })
+}
+
+/// Papel en la trama según la frase del párrafo Snowflake que desarrolla.
+fn sentence_role(sentence: Option<u8>) -> PlotRole {
+    match sentence {
+        Some(0) => PlotRole::Setup,
+        Some(1 | 3) => PlotRole::Escalation,
+        Some(2) => PlotRole::Midpoint,
+        Some(4) => PlotRole::Payoff,
+        _ => PlotRole::Mention,
+    }
 }
 
 fn require_scene(tree: &crate::domain::binder::BinderTreeState, node_id: &str) -> AppResult<()> {
@@ -210,7 +268,7 @@ pub fn delete_plot_line(
     store.save_plot_lines(root, &lines)?;
 
     let mut grid = store.load_plot_grid(root)?;
-    if grid.prune(&lines.ids(), &tree) {
+    if grid.prune(&lines.ids(), &tree, |id| is_character_node(&tree, id)) {
         store.save_plot_grid(root, &grid)?;
     }
     let mut characters = store.load_characters(root)?;
@@ -246,27 +304,6 @@ pub fn reorder_plot_lines(
     lines.reorder(ids);
     store.save_plot_lines(root, &lines)?;
     sync_story(store, index, root)?;
-    load_story(store, root)
-}
-
-/// La trama aparece (o deja de aparecer) en la escena: celda del Plot Grid.
-pub fn set_plot_scene(
-    store: &impl ProjectStore,
-    index: &mut impl ProjectIndex,
-    root: &Path,
-    line_id: &str,
-    node_id: &str,
-    linked: bool,
-) -> AppResult<StoryBible> {
-    let tree = store.load_tree(root)?;
-    let lines = store.load_plot_lines(root)?;
-    lines.require(line_id)?;
-    require_scene(&tree, node_id)?;
-    let mut grid = store.load_plot_grid(root)?;
-    if grid.set_cell(line_id, node_id, linked, "") {
-        store.save_plot_grid(root, &grid)?;
-        sync_story(store, index, root)?;
-    }
     load_story(store, root)
 }
 
@@ -362,7 +399,12 @@ pub fn generate_snowflake_scenes(
             .as_deref()
             .filter(|l| line_ids.contains(l))
         {
-            grid.set_cell(line, &node_id, true, &scene.summary);
+            grid.ensure_cell(
+                line,
+                &node_id,
+                sentence_role(scene.sentence),
+                &scene.summary,
+            );
         }
         if let Some(character) = scene
             .character_id
@@ -498,6 +540,70 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use crate::domain::plot::plot_rows;
+
+    fn cell_edit(line: &str, node: &str, role: PlotRole) -> PlotCellEdit {
+        PlotCellEdit {
+            line_id: line.into(),
+            node_id: node.into(),
+            role,
+            ..PlotCellEdit::default()
+        }
+    }
+
+    #[test]
+    fn reorder_rows_moves_within_containers_and_syncs_escaleta() {
+        let mut f = fixture();
+        // El proyecto nuevo ya trae escenas de ejemplo: van delante.
+        let base = plot_rows(&REPO.load_tree(&f.root).unwrap());
+        let with_base = |ids: &[&String]| -> Vec<String> {
+            base.iter()
+                .cloned()
+                .chain(ids.iter().map(|id| (*id).clone()))
+                .collect()
+        };
+        let cap = f.create(BinderRole::Manuscript, BinderNodeKind::Chapter, "Cap");
+        let a = f.create_in(&cap, BinderNodeKind::Scene, "A");
+        let b = f.create_in(&cap, BinderNodeKind::Scene, "B");
+        let c = f.create(BinderRole::Manuscript, BinderNodeKind::Scene, "C");
+        assert_eq!(
+            plot_rows(&REPO.load_tree(&f.root).unwrap()),
+            with_base(&[&cap, &a, &b, &c])
+        );
+
+        let mut escaleta = EscaletaState::three_act_template();
+        escaleta.acts[0]
+            .sequences
+            .push(crate::domain::escaleta::SequenceItem {
+                id: "s".into(),
+                beats: vec![crate::domain::escaleta::BeatItem {
+                    id: "b".into(),
+                    linked_node_ids: vec![a.clone(), b.clone()],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+        save_escaleta(&REPO, &mut f.index, &f.root, escaleta).unwrap();
+
+        // B antes que A (mismo capítulo) y C antes que el capítulo (misma raíz).
+        let order = with_base(&[&c, &cap, &b, &a]);
+        let result = reorder_plot_rows(&REPO, &mut f.index, &f.root, &order).unwrap();
+        assert_eq!(plot_rows(&REPO.load_tree(&f.root).unwrap()), order);
+        assert_eq!(
+            result.story.escaleta.acts[0].sequences[0].beats[0].linked_node_ids,
+            vec![b.clone(), a.clone()]
+        );
+        let tree = &result.binder.tree;
+        let order_of = |id: &str| tree.nodes.iter().find(|n| n.id == id).unwrap().order;
+        assert!(order_of(&c) < order_of(&cap));
+        f.assert_index_fresh();
+
+        // Sacar A del capítulo exigiría moverla de contenedor: se rechaza sin tocar nada.
+        let across = with_base(&[&c, &a, &cap, &b]);
+        assert!(reorder_plot_rows(&REPO, &mut f.index, &f.root, &across).is_err());
+        assert!(reorder_plot_rows(&REPO, &mut f.index, &f.root, std::slice::from_ref(&c)).is_err());
+        assert_eq!(plot_rows(&REPO.load_tree(&f.root).unwrap()), order);
+    }
     use crate::application::binder_service::{create_node, delete_nodes, rename_node, trash_nodes};
     use crate::application::project_service::{create_project, refresh_index_if_stale};
     use crate::domain::bible::{WorldCategory, WorldRelation};
@@ -545,6 +651,21 @@ mod tests {
             assert!(refresh_index_if_stale(&REPO, &mut self.index, &self.root)
                 .unwrap()
                 .is_none());
+        }
+
+        fn create_in(&mut self, parent: &str, kind: BinderNodeKind, title: &str) -> String {
+            create_node(
+                &REPO,
+                &mut self.index,
+                &self.root,
+                Some(parent),
+                kind,
+                title,
+                None,
+            )
+            .unwrap()
+            .affected_ids[0]
+                .clone()
         }
 
         fn line(&mut self, title: &str) -> String {
@@ -643,18 +764,28 @@ mod tests {
     fn plot_lines_migrate_out_of_the_grid_and_cascade_on_delete() {
         let mut f = fixture();
         // Proyecto antiguo: las tramas dentro de grid.json.
-        let legacy = r##"{"formatVersion":1,"lines":[{"id":"old","title":"Antigua","color":"#112233","order":0}],"cells":[]}"##;
-        std::fs::write(f.root.join("plots").join("grid.json"), legacy).unwrap();
-        std::fs::remove_file(f.root.join("plots").join("plot_lines.json")).unwrap();
         let scene = f.create(BinderRole::Manuscript, BinderNodeKind::Scene, "Una");
+        let legacy = format!(
+            r##"{{"formatVersion":1,"lines":[{{"id":"old","title":"Antigua","color":"#112233","order":0}}],"cells":[{{"lineId":"old","nodeId":"{scene}","text":"nota antigua"}}]}}"##
+        );
+        let plots = f.root.join("plots");
+        std::fs::write(plots.join("grid.json"), legacy).unwrap();
+        std::fs::remove_file(plots.join("plot_lines.json")).unwrap();
+        std::fs::remove_file(plots.join("plot_cells.json")).unwrap();
         let story = load_story(&REPO, &f.root).unwrap();
         assert_eq!(story.plot_lines[0].title, "Antigua");
+        assert_eq!(story.plot_cells[0].summary, "nota antigua");
+        assert_eq!(story.plot_cells[0].role, PlotRole::Mention);
 
-        let story = set_plot_scene(&REPO, &mut f.index, &f.root, "old", &scene, true).unwrap();
+        let edit = PlotCellEdit {
+            summary: "nota antigua".into(),
+            ..cell_edit("old", &scene, PlotRole::Setup)
+        };
+        let story = upsert_plot_cell(&REPO, &mut f.index, &f.root, edit).unwrap();
         assert_eq!(story.plot_cells.len(), 1);
-        assert!(f.root.join("plots").join("plot_lines.json").is_file());
-        let grid = REPO.load_plot_grid(&f.root).unwrap();
-        assert!(grid.lines.is_empty(), "grid.json ya no guarda las tramas");
+        assert_eq!(story.plot_cells[0].summary, "nota antigua");
+        assert!(plots.join("plot_lines.json").is_file());
+        assert!(plots.join("plot_cells.json").is_file());
         assert_eq!(REPO.load_plot_lines(&f.root).unwrap().lines[0].id, "old");
         f.assert_index_fresh();
 
@@ -682,7 +813,13 @@ mod tests {
         // Una carpeta no puede llevar trama.
         let line = f.line("Nueva");
         let folder = f.root_of(BinderRole::Manuscript);
-        assert!(set_plot_scene(&REPO, &mut f.index, &f.root, &line, &folder, true).is_err());
+        assert!(upsert_plot_cell(
+            &REPO,
+            &mut f.index,
+            &f.root,
+            cell_edit(&line, &folder, PlotRole::Setup)
+        )
+        .is_err());
     }
 
     #[test]
@@ -776,10 +913,26 @@ mod tests {
         let scene = f.create(BinderRole::Manuscript, BinderNodeKind::Scene, "Una");
         let line = f.line("Viaje");
 
-        let story =
-            set_plot_cell_text(&REPO, &mut f.index, &f.root, &line, &scene, "Ana zarpa").unwrap();
-        assert_eq!(story.plot_cells[0].text, "Ana zarpa");
-        assert!(set_plot_cell_text(&REPO, &mut f.index, &f.root, &line, &ana, "x").is_err());
+        let edit = PlotCellEdit {
+            summary: "Ana zarpa".into(),
+            intensity: 5,
+            character_ids: vec![ana.clone(), scene.clone()],
+            ..cell_edit(&line, &scene, PlotRole::Twist)
+        };
+        let story = upsert_plot_cell(&REPO, &mut f.index, &f.root, edit).unwrap();
+        let cell = &story.plot_cells[0];
+        assert_eq!(
+            (cell.role, cell.summary.as_str(), cell.intensity),
+            (PlotRole::Twist, "Ana zarpa", 5)
+        );
+        assert_eq!(cell.character_ids, vec![ana.clone()], "solo personajes");
+        assert!(upsert_plot_cell(
+            &REPO,
+            &mut f.index,
+            &f.root,
+            cell_edit(&line, &ana, PlotRole::Setup)
+        )
+        .is_err());
 
         let mut edit = EscaletaState::three_act_template();
         edit.acts[0]

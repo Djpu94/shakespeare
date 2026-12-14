@@ -7,11 +7,12 @@ use super::binder::with_project;
 use super::state::AppState;
 use crate::application::error::AppResult;
 use crate::application::story_service::{
-    self as service, SnowflakeOutlineGenerated, SnowflakeScenesGenerated, StoryBible,
+    self as service, PlotRowsReordered, SnowflakeOutlineGenerated, SnowflakeScenesGenerated,
+    StoryBible,
 };
 use crate::domain::bible::{CharacterSheet, WorldEntry};
 use crate::domain::escaleta::EscaletaState;
-use crate::domain::plot::PlotLineInput;
+use crate::domain::plot::{PlotCellEdit, PlotLineInput};
 use crate::domain::snowflake::SnowflakeState;
 use crate::infrastructure::fs_repo::FsProjectRepo;
 
@@ -87,20 +88,6 @@ pub async fn reorder_plot_lines(
     .await
 }
 
-/// Marca si una trama aparece en una escena (celda del Plot Grid).
-#[tauri::command]
-pub async fn set_plot_scene(
-    state: State<'_, AppState>,
-    line_id: String,
-    node_id: String,
-    linked: bool,
-) -> AppResult<StoryBible> {
-    with_project(state, move |p| {
-        service::set_plot_scene(&STORE, &mut p.index, &p.root, &line_id, &node_id, linked)
-    })
-    .await
-}
-
 #[tauri::command]
 pub async fn save_snowflake(
     state: State<'_, AppState>,
@@ -147,16 +134,26 @@ pub async fn save_escaleta(
     .await
 }
 
-/// Nota de una trama en una escena (celda del Plot Grid).
+/// Crea, cambia o vacía una celda del Plot Grid.
 #[tauri::command]
-pub async fn set_plot_cell_text(
+pub async fn upsert_plot_cell(
     state: State<'_, AppState>,
-    line_id: String,
-    node_id: String,
-    text: String,
+    cell: PlotCellEdit,
 ) -> AppResult<StoryBible> {
     with_project(state, move |p| {
-        service::set_plot_cell_text(&STORE, &mut p.index, &p.root, &line_id, &node_id, &text)
+        service::upsert_plot_cell(&STORE, &mut p.index, &p.root, cell)
+    })
+    .await
+}
+
+/// Nuevo orden narrativo de las filas del Plot Grid (se aplica al binder).
+#[tauri::command]
+pub async fn reorder_plot_rows(
+    state: State<'_, AppState>,
+    node_ids: Vec<String>,
+) -> AppResult<PlotRowsReordered> {
+    with_project(state, move |p| {
+        service::reorder_plot_rows(&STORE, &mut p.index, &p.root, &node_ids)
     })
     .await
 }

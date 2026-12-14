@@ -4,7 +4,8 @@ import { useEffect, useId, useState } from "react";
 import type { PlotLine, PlotLineInput } from "../../../types/backend";
 import { useBinder } from "../../binder/binderStore";
 import { TargetInput } from "../../views/components/fields";
-import { manuscriptScenes, PLOT_CATEGORIES, plotCoverage, plotInput, titleOf } from "../storyModel";
+import { cellKey, emptyCell, indexCells, isActive, plotGridAlerts } from "../plotGridModel";
+import { manuscriptScenes, PLOT_CATEGORIES, plotInput, titleOf } from "../storyModel";
 import { plotCellsOf, useStory, useStoryStoreApi } from "../storyStore";
 import { SelectField, TextField } from "./storyFields";
 
@@ -42,8 +43,20 @@ export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boo
     if (JSON.stringify(next) !== JSON.stringify(plotInput(line))) void story.getState().savePlotLine(next);
   };
   const scenes = manuscriptScenes(index);
-  const coverage = plotCoverage(line, cells, scenes, index);
-  const linked = new Set(coverage.sceneIds);
+  const cellMap = indexCells(cells);
+  const alerts = plotGridAlerts([line], cellMap, scenes, index);
+  const linked = new Set(scenes.filter((id) => isActive(cellMap.get(cellKey(id, line.id)))));
+  const toggle = (id: string, on: boolean) => {
+    const cell = cellMap.get(cellKey(id, line.id));
+    // Quitarla conserva la nota (sin participación); marcarla respeta su papel.
+    void story
+      .getState()
+      .upsertPlotCell(
+        on
+          ? { ...cell!, role: "none" }
+          : { ...(cell ?? emptyCell(line.id, id)), role: cell && cell.role !== "none" ? cell.role : "mention" },
+      );
+  };
 
   return (
     <article aria-label="Trama" className="space-y-4 p-4">
@@ -161,7 +174,7 @@ export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boo
 
       <section aria-label="Apariciones" className="space-y-2">
         <h3 className="text-xs font-medium text-ink-muted">
-          Aparece en {coverage.sceneIds.length} de {scenes.length} escenas
+          Aparece en {linked.size} de {scenes.length} escenas
         </h3>
         {scenes.length === 0 ? (
           <p className="text-xs italic text-ink-muted/70">El manuscrito aún no tiene escenas.</p>
@@ -177,11 +190,13 @@ export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boo
                     aria-pressed={on}
                     aria-label={`${titleOf(index, id)}${isResolution ? " (resolución)" : ""}`}
                     title={titleOf(index, id)}
-                    onClick={() => void story.getState().setPlotScene(line.id, id, !on)}
+                    onClick={() => toggle(id, on)}
                     className={`flex h-7 min-w-7 items-center justify-center rounded border px-1 text-[11px] tabular-nums ${
                       on ? "font-semibold text-surface-0" : "border-line text-ink-muted hover:bg-surface-2"
                     } ${isResolution ? "ring-2 ring-accent/70" : ""}`}
-                    style={on ? { background: line.color ?? "var(--color-accent)", borderColor: "transparent" } : undefined}
+                    style={
+                      on ? { background: line.color ?? "var(--color-accent)", borderColor: "transparent" } : undefined
+                    }
                   >
                     {i + 1}
                   </button>
@@ -190,11 +205,11 @@ export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boo
             })}
           </ol>
         )}
-        {coverage.warnings.length > 0 && (
+        {alerts.length > 0 && (
           <ul aria-label="Avisos" className="space-y-1">
-            {coverage.warnings.map((warning) => (
-              <li key={warning} className="flex items-start gap-1.5 text-xs text-amber-300">
-                <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {warning}
+            {alerts.map((alert) => (
+              <li key={alert.id} className="flex items-start gap-1.5 text-xs text-highlight">
+                <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {alert.message}
               </li>
             ))}
           </ul>

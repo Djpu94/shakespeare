@@ -12,12 +12,14 @@ import type {
   PlotLine,
   PlotLineInput,
   PlotLineSaved,
+  PlotRowsReordered,
   SnowflakeOutlineGenerated,
   SnowflakeScenesGenerated,
   SnowflakeState,
   StoryBible,
   WorldEntry,
 } from "../../types/backend";
+import { applyCellEdit, cellKey } from "./plotGridModel";
 import { emptyCharacter, emptyWorldEntry } from "./storyModel";
 
 /** Backend de la biblia, las tramas y el Snowflake. Inyectable para tests. */
@@ -28,12 +30,12 @@ export interface StoryApi {
   upsertPlotLine(input: PlotLineInput): Promise<PlotLineSaved>;
   deletePlotLine(lineId: string): Promise<StoryBible>;
   reorderPlotLines(lineIds: string[]): Promise<StoryBible>;
-  setPlotScene(lineId: string, nodeId: string, linked: boolean): Promise<StoryBible>;
   saveSnowflake(snowflake: SnowflakeState): Promise<StoryBible>;
   generateScenes(parentId: string | null): Promise<SnowflakeScenesGenerated>;
   generateOutline(): Promise<SnowflakeOutlineGenerated>;
   saveEscaleta(escaleta: EscaletaState): Promise<StoryBible>;
-  setPlotCellText(lineId: string, nodeId: string, text: string): Promise<StoryBible>;
+  upsertPlotCell(cell: PlotCell): Promise<StoryBible>;
+  reorderPlotRows(nodeIds: string[]): Promise<PlotRowsReordered>;
 }
 
 export const tauriStoryApi: StoryApi = {
@@ -43,12 +45,12 @@ export const tauriStoryApi: StoryApi = {
   upsertPlotLine: (input) => call("upsert_plot_line", { input }),
   deletePlotLine: (lineId) => call("delete_plot_line", { lineId }),
   reorderPlotLines: (lineIds) => call("reorder_plot_lines", { lineIds }),
-  setPlotScene: (lineId, nodeId, linked) => call("set_plot_scene", { lineId, nodeId, linked }),
   saveSnowflake: (snowflake) => call("save_snowflake", { snowflake }),
   generateScenes: (parentId) => call("generate_snowflake_scenes", { parentId }),
   generateOutline: () => call("generate_snowflake_outline", {}),
   saveEscaleta: (escaleta) => call("save_escaleta", { escaleta }),
-  setPlotCellText: (lineId, nodeId, text) => call("set_plot_cell_text", { lineId, nodeId, text }),
+  upsertPlotCell: (cell) => call("upsert_plot_cell", { cell }),
+  reorderPlotRows: (nodeIds) => call("reorder_plot_rows", { nodeIds }),
 };
 
 /** Sección principal de la ventana: el editor o una de las vistas de la historia. */
@@ -92,9 +94,10 @@ export interface StoryActions {
   savePlotLine(input: PlotLineInput): Promise<string | null>;
   deletePlotLine(lineId: string): Promise<void>;
   movePlotLine(lineId: string, delta: -1 | 1): Promise<void>;
-  setPlotScene(lineId: string, nodeId: string, linked: boolean): Promise<void>;
-  /** Nota de la trama en la escena; la marca como presente. */
-  setPlotCellText(lineId: string, nodeId: string, text: string): Promise<void>;
+  /** Crea, cambia o vacía una celda (se ve al instante; se confirma después). */
+  upsertPlotCell(cell: PlotCell): Promise<void>;
+  /** Nuevo orden narrativo de las filas; se aplica al binder. */
+  reorderPlotRows(nodeIds: string[]): Promise<boolean>;
 
   generateScenes(parentId: string | null): Promise<string[]>;
   generateOutline(): Promise<void>;
@@ -183,6 +186,12 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
   let chain: Promise<void> = Promise.resolve();
   /** Cambia al reiniciar: las respuestas de un proyecto anterior se ignoran. */
   let generation = 0;
+  /** Celdas editadas aún sin confirmar: se superponen a cada respuesta. */
+  const pendingCells = new Map<string, PlotCell>();
+  const withPendingCells = (story: StoryBible): StoryBible =>
+    pendingCells.size === 0
+      ? story
+      : { ...story, plotCells: [...pendingCells.values()].reduce(applyCellEdit, story.plotCells) };
 
   return createStore<StoryState>()((set, get) => {
     const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
@@ -276,6 +285,7 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
 
       reset() {
         generation += 1;
+        pendingCells.clear();
         for (const timer of timers.values()) clearTimeout(timer);
         timers.clear();
         tasks.clear();
@@ -340,12 +350,37 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
         await perform(() => api.reorderPlotLines(ids), (story) => story);
       },
 
-      async setPlotScene(lineId, nodeId, linked) {
-        await perform(() => api.setPlotScene(lineId, nodeId, linked), (story) => story);
+      async upsertPlotCell(cell) {
+        const key = cellKey(cell.nodeId, cell.lineId);
+        pendingCells.set(key, cell);
+        const current = get().story;
+        if (current) set({ story: { ...current, plotCells: applyCellEdit(current.plotCells, cell) } });
+        const done = () => {
+          if (pendingCells.get(key) === cell) pendingCells.delete(key);
+        };
+        const result = await perform(
+          () => api.upsertPlotCell(cell),
+          (story) => {
+            done();
+            return withPendingCells(story);
+          },
+        );
+        if (!result) {
+          // Rechazada: se descarta lo optimista y se relee lo guardado (sin perder el aviso).
+          done();
+          const error = get().error;
+          await get().load();
+          if (error) set({ error });
+        }
       },
 
-      async setPlotCellText(lineId, nodeId, text) {
-        await perform(() => api.setPlotCellText(lineId, nodeId, text), (story) => story);
+      async reorderPlotRows(nodeIds) {
+        const result = await perform(
+          () => api.reorderPlotRows(nodeIds),
+          (r) => withPendingCells(r.story),
+        );
+        if (result) options.onBinder?.(result.binder);
+        return result !== null;
       },
 
       async generateScenes(parentId) {

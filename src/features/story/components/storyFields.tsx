@@ -348,15 +348,18 @@ export function FormCard({ title, children }: { title: string; children: ReactNo
   );
 }
 
+/** Iniciales (dos como mucho) de un nombre. */
+export const initialsOf = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("") || "?";
+
 /** Avatar con las iniciales del nombre. */
 export function Avatar({ name, className = "" }: { name: string; className?: string }) {
-  const initials =
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((w) => w[0]!.toUpperCase())
-      .join("") || "?";
+  const initials = initialsOf(name);
   return (
     <span
       aria-hidden

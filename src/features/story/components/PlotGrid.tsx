@@ -1,0 +1,768 @@
+import { AlertTriangle, ArrowDown, ArrowUp, ExternalLink, Info, Plus, Table2, X } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+
+import type { BinderNodeMeta, PlotCell, PlotLine } from "../../../types/backend";
+import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
+import { NodeIcon } from "../../binder/components/NodeIcon";
+import { formatNumber } from "../../stats/statsModel";
+import {
+  cellKey,
+  emptyCell,
+  indexCells,
+  isActive,
+  MAX_INTENSITY,
+  plotGridAlerts,
+  plotRows,
+  roleInfo,
+  rowsAfterMove,
+  type PlotGridAlert,
+} from "../plotGridModel";
+import { characterIds, labelOf, PLOT_CATEGORIES, titleOf } from "../storyModel";
+import { escaletaOf, plotCellsOf, plotLinesOf, useStory, useStoryStoreApi } from "../storyStore";
+import { BeatTag } from "./BeatTag";
+import { PlotCellEditor } from "./PlotCellEditor";
+import { newPlotLineInput, PlotLineForm } from "./PlotLineForm";
+import { EmptyState, initialsOf, PrimaryButton, ViewHeader } from "./storyFields";
+
+/** Columna de la cabecera de fila (título de la escena). */
+const HEADER_COL = -1;
+const PAGE_ROWS = 10;
+const NO_ALERTS: readonly PlotGridAlert[] = [];
+
+interface Position {
+  row: string;
+  col: number;
+}
+
+/**
+ * Plot Grid: escenas (filas, en orden de lectura) × tramas (columnas). Cada
+ * celda dice cómo participa la trama (papel, resumen, intensidad, personajes).
+ *
+ * Pensado para matrices grandes: una sola celda es tabulable (tabindex
+ * itinerante), las flechas mueven el foco y solo se vuelven a pintar las filas
+ * cuyo contenido cambia.
+ */
+export function PlotGrid() {
+  const story = useStoryStoreApi();
+  const binder = useBinderStoreApi();
+  const index = useBinder((s) => s.index);
+  const totals = useBinder((s) => s.totals);
+  const lines = useStory(plotLinesOf);
+  const cells = useStory(plotCellsOf);
+  const escaleta = useStory(escaletaOf);
+  const selectedLineId = useStory((s) => s.selectedLineId);
+
+  const rows = useMemo(() => plotRows(index), [index]);
+  const cellMap = useMemo(() => indexCells(cells), [cells]);
+  const alerts = useMemo(() => plotGridAlerts(lines, cellMap, rows, index), [lines, cellMap, rows, index]);
+  const { byLine, idleRows, gapCells } = useMemo(() => groupAlerts(alerts), [alerts]);
+  const beatOf = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const act of escaleta?.acts ?? [])
+      for (const seq of act.sequences)
+        for (const beat of seq.beats)
+          for (const id of beat.linkedNodeIds) if (!map.has(id)) map.set(id, beat.tag || beat.title);
+    return map;
+  }, [escaleta]);
+  const movable = useMemo(
+    () =>
+      new Map(
+        rows.map((id) => [id, { up: rowsAfterMove(index, rows, id, -1), down: rowsAfterMove(index, rows, id, 1) }]),
+      ),
+    [index, rows],
+  );
+  const characters = useMemo(() => characterIds(index).map((id) => ({ id, title: titleOf(index, id) })), [index]);
+
+  const [active, setActive] = useState<Position | null>(null);
+  const [editing, setEditing] = useState<{ pos: Position; style: CSSProperties } | null>(null);
+  const [panel, setPanel] = useState<"alerts" | "line" | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const wantFocus = useRef(false);
+
+  // Si la fila activa desaparece (borrada, a la papelera), el foco vuelve al principio.
+  const current: Position | null = active && rows.includes(active.row) && active.col < lines.length ? active : null;
+  const tabStop: Position | null =
+    current ?? (rows[0] ? { row: rows[0], col: lines.length > 0 ? 0 : HEADER_COL } : null);
+
+  const focusAt = useCallback((pos: Position) => {
+    wantFocus.current = true;
+    setActive({ ...pos });
+  }, []);
+
+  useEffect(() => {
+    if (!wantFocus.current || !active) return;
+    wantFocus.current = false;
+    scroller.current?.querySelector<HTMLElement>(`[data-pos="${CSS.escape(`${active.row}|${active.col}`)}"]`)?.focus();
+  }, [active]);
+
+  const selectedLine = lines.find((l) => l.id === selectedLineId) ?? null;
+  const showLine = panel === "line" && selectedLine !== null;
+  const warnings = alerts.filter((a) => a.severity === "warning").length;
+
+  const save = (cell: PlotCell) => void story.getState().upsertPlotCell(cell);
+  const cellAt = (pos: Position): PlotCell | undefined => {
+    const line = lines[pos.col];
+    return line ? cellMap.get(cellKey(pos.row, line.id)) : undefined;
+  };
+
+  const openEditor = (pos: Position) => {
+    const container = scroller.current;
+    const td = container?.querySelector<HTMLElement>(`[data-pos="${CSS.escape(`${pos.row}|${pos.col}`)}"]`);
+    if (!container || !td || pos.col < 0) return;
+    const box = container.getBoundingClientRect();
+    const rect = td.getBoundingClientRect();
+    const width = 336;
+    const left = Math.min(rect.left - box.left + container.scrollLeft, container.scrollWidth - width - 8);
+    setActive(pos);
+    setEditing({
+      pos,
+      style: { top: rect.bottom - box.top + container.scrollTop + 4, left: Math.max(8, left) },
+    });
+  };
+  const closeEditor = () => {
+    if (editing) focusAt(editing.pos);
+    setEditing(null);
+  };
+
+  const moveRow = async (id: string, delta: -1 | 1) => {
+    const order = delta < 0 ? movable.get(id)?.up : movable.get(id)?.down;
+    if (!order) return;
+    const ok = await story.getState().reorderPlotRows(order);
+    // Al recolocar la fila el navegador le quita el foco: se le devuelve.
+    if (ok && active) focusAt(active);
+  };
+
+  const open = (id: string) => {
+    story.getState().setSection("writing");
+    binder.getState().reveal(id);
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTableElement>) => {
+    if (!current || !(event.target as HTMLElement).dataset.pos) return;
+    const r = rows.indexOf(current.row);
+    const last = lines.length - 1;
+    const go = (row: number, col: number) => {
+      event.preventDefault();
+      const target = rows[Math.max(0, Math.min(rows.length - 1, row))]!;
+      focusAt({ row: target, col: Math.max(HEADER_COL, Math.min(last, col)) });
+    };
+    const cell = cellAt(current);
+    const line = lines[current.col];
+
+    if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      event.preventDefault();
+      void moveRow(current.row, event.key === "ArrowUp" ? -1 : 1);
+      return;
+    }
+    switch (event.key) {
+      case "ArrowUp":
+        return go(r - 1, current.col);
+      case "ArrowDown":
+        return go(r + 1, current.col);
+      case "ArrowLeft":
+        return go(r, current.col - 1);
+      case "ArrowRight":
+        return go(r, current.col + 1);
+      case "PageUp":
+        return go(r - PAGE_ROWS, current.col);
+      case "PageDown":
+        return go(r + PAGE_ROWS, current.col);
+      case "Home":
+        return go(event.ctrlKey ? 0 : r, event.ctrlKey ? 0 : HEADER_COL);
+      case "End":
+        return go(event.ctrlKey ? rows.length - 1 : r, last);
+    }
+    if (current.col === HEADER_COL) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        open(current.row);
+      }
+      return;
+    }
+    if (!line) return;
+    if (event.key === "Enter" || event.key === "F2") {
+      event.preventDefault();
+      openEditor(current);
+    } else if (event.key === " ") {
+      event.preventDefault();
+      // Espacio: marca la trama en la escena (o la desmarca, conservando la nota).
+      save(
+        isActive(cell) ? { ...cell, role: "none" } : { ...(cell ?? emptyCell(line.id, current.row)), role: "mention" },
+      );
+    } else if (event.key === "Delete" || event.key === "Backspace") {
+      event.preventDefault();
+      if (cell) save({ ...cell, role: "none", summary: "" });
+    } else if (/^[1-5]$/.test(event.key) && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      const base = cell ?? emptyCell(line.id, current.row);
+      save({ ...base, role: base.role === "none" ? "mention" : base.role, intensity: Number(event.key) });
+    }
+  };
+
+  // Las filas memorizadas no se repintan por cada cambio: llaman a la versión
+  // actual de estos manejadores (con el orden de filas vigente) vía la ref.
+  const handlers = useRef({ moveRow, openEditor, open });
+  handlers.current = { moveRow, openEditor, open };
+
+  const jumpTo = (alert: PlotGridAlert) => {
+    if (!alert.nodeId) {
+      if (alert.lineId) {
+        story.getState().selectLine(alert.lineId);
+        setPanel("line");
+      }
+      return;
+    }
+    const col = alert.lineId ? lines.findIndex((l) => l.id === alert.lineId) : HEADER_COL;
+    focusAt({ row: alert.nodeId, col });
+  };
+
+  const create = async () => {
+    const id = await story.getState().savePlotLine(newPlotLineInput(lines.length));
+    if (id) setPanel("line");
+  };
+
+  const editingLine = editing ? lines[editing.pos.col] : undefined;
+  const editingCell = editing ? cellAt(editing.pos) : undefined;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <ViewHeader
+        title="Plot Grid"
+        icon={Table2}
+        subtitle={`${rows.length} ${rows.length === 1 ? "escena" : "escenas"} × ${lines.length} ${lines.length === 1 ? "trama" : "tramas"}`}
+      >
+        <button
+          type="button"
+          aria-pressed={panel === "alerts"}
+          onClick={() => setPanel(panel === "alerts" ? null : "alerts")}
+          className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs ${
+            warnings > 0 ? "border-highlight/40 text-highlight" : "border-line text-ink-muted"
+          } ${panel === "alerts" ? "bg-surface-3" : "hover:bg-surface-2"}`}
+        >
+          <AlertTriangle className="size-3.5" aria-hidden />
+          Alertas ({alerts.length})
+        </button>
+        <PrimaryButton icon={Plus} onClick={() => void create()}>
+          Nueva trama
+        </PrimaryButton>
+      </ViewHeader>
+
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div ref={scroller} className="relative min-h-0 flex-1 overflow-auto">
+            {lines.length === 0 ? (
+              <EmptyState>
+                Crea una trama (la principal, una subtrama, el arco de un personaje…) para seguir cómo participa en cada
+                escena.
+              </EmptyState>
+            ) : rows.length === 0 ? (
+              <EmptyState>El manuscrito aún no tiene escenas.</EmptyState>
+            ) : (
+              <table
+                role="grid"
+                aria-label="Plot Grid"
+                aria-rowcount={rows.length + 1}
+                aria-colcount={lines.length + 1}
+                onKeyDown={onKeyDown}
+                className="border-separate border-spacing-0 text-sm"
+              >
+                <thead>
+                  <tr>
+                    <th
+                      scope="col"
+                      className="sticky left-0 top-0 z-30 w-72 min-w-72 border-b border-r border-line bg-surface-1 px-3 py-2 text-left align-bottom"
+                    >
+                      <span className="section-label">Escena</span>
+                    </th>
+                    {lines.map((line) => (
+                      <ColumnHeader
+                        key={line.id}
+                        line={line}
+                        alerts={byLine.get(line.id) ?? NO_ALERTS}
+                        selected={showLine && line.id === selectedLine?.id}
+                        onSelect={() => {
+                          const same = showLine && line.id === selectedLine?.id;
+                          story.getState().selectLine(same ? null : line.id);
+                          setPanel(same ? null : "line");
+                        }}
+                      />
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((id, i) => {
+                    const node = index.nodes[id]!;
+                    return (
+                      <GridRow
+                        key={id}
+                        node={node}
+                        position={i + 1}
+                        words={totals[id] ?? 0}
+                        beat={beatOf.get(id)}
+                        idle={idleRows.has(id)}
+                        lines={lines}
+                        cells={cellMap}
+                        gaps={gapCells}
+                        names={index}
+                        tabCol={tabStop?.row === id ? tabStop.col : null}
+                        activeCol={current?.row === id ? current.col : null}
+                        canUp={movable.get(id)?.up != null}
+                        canDown={movable.get(id)?.down != null}
+                        onFocusCell={(col) => setActive({ row: id, col })}
+                        onEdit={(col) => handlers.current.openEditor({ row: id, col })}
+                        onMove={(delta) => void handlers.current.moveRow(id, delta)}
+                        onOpen={() => handlers.current.open(id)}
+                      />
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+            {editing && editingLine && (
+              <PlotCellEditor
+                key={`${editing.pos.row}|${editing.pos.col}`}
+                cell={editingCell ?? emptyCell(editingLine.id, editing.pos.row)}
+                exists={editingCell !== undefined}
+                line={editingLine}
+                sceneTitle={titleOf(index, editing.pos.row)}
+                characters={characters}
+                style={editing.style}
+                onSave={(cell) => {
+                  save(cell);
+                  closeEditor();
+                }}
+                onClear={() => {
+                  save({ ...(editingCell ?? emptyCell(editingLine.id, editing.pos.row)), role: "none", summary: "" });
+                  closeEditor();
+                }}
+                onClose={closeEditor}
+              />
+            )}
+          </div>
+          {lines.length > 0 && rows.length > 0 && (
+            <footer className="flex h-7 shrink-0 items-center gap-3 overflow-hidden border-t border-line bg-surface-1 px-3 text-[11px] text-ink-muted">
+              <Kbd>↑↓←→</Kbd> moverse <Kbd>Intro</Kbd> editar <Kbd>Espacio</Kbd> marcar <Kbd>1–5</Kbd> intensidad
+              <Kbd>Supr</Kbd> vaciar <Kbd>Alt+↑↓</Kbd> mover escena
+            </footer>
+          )}
+        </div>
+
+        {panel === "alerts" && <AlertsPanel alerts={alerts} onJump={jumpTo} onClose={() => setPanel(null)} />}
+        {showLine && selectedLine && (
+          <aside
+            aria-label="Detalle de la trama"
+            className="flex w-[22rem] shrink-0 flex-col border-l border-line bg-surface-1"
+          >
+            <PanelHeader title="Trama" closeLabel="Cerrar detalle de la trama" onClose={() => setPanel(null)} />
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <PlotLineForm
+                key={selectedLine.id}
+                line={selectedLine}
+                first={lines[0]?.id === selectedLine.id}
+                last={lines.at(-1)?.id === selectedLine.id}
+              />
+            </div>
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function groupAlerts(alerts: readonly PlotGridAlert[]) {
+  const byLine = new Map<string, PlotGridAlert[]>();
+  const idleRows = new Set<string>();
+  const gapCells = new Set<string>();
+  for (const alert of alerts) {
+    if (alert.lineId) {
+      const list = byLine.get(alert.lineId) ?? [];
+      list.push(alert);
+      byLine.set(alert.lineId, list);
+    }
+    if (alert.kind === "idleScene" && alert.nodeId) idleRows.add(alert.nodeId);
+    if (alert.kind === "gap" && alert.lineId) {
+      for (const id of alert.nodeIds) gapCells.add(cellKey(id, alert.lineId));
+    }
+  }
+  return { byLine, idleRows, gapCells };
+}
+
+function Kbd({ children }: { children: string }) {
+  return <kbd className="rounded border border-line bg-surface-2 px-1 font-sans text-[10px] text-ink">{children}</kbd>;
+}
+
+function PanelHeader({ title, closeLabel, onClose }: { title: string; closeLabel: string; onClose(): void }) {
+  return (
+    <header className="flex h-10 shrink-0 items-center border-b border-line px-3">
+      <span className="section-label flex-1">{title}</span>
+      <button
+        type="button"
+        aria-label={closeLabel}
+        onClick={onClose}
+        className="rounded p-1 text-ink-muted hover:bg-surface-2 hover:text-ink"
+      >
+        <X className="size-4" aria-hidden />
+      </button>
+    </header>
+  );
+}
+
+function ColumnHeader({
+  line,
+  alerts,
+  selected,
+  onSelect,
+}: {
+  line: PlotLine;
+  alerts: readonly PlotGridAlert[];
+  selected: boolean;
+  onSelect(): void;
+}) {
+  const color = line.color ?? "var(--color-accent)";
+  const warnings = alerts.filter((a) => a.severity === "warning");
+  return (
+    <th
+      scope="col"
+      className={`sticky top-0 z-20 w-56 min-w-56 border-b border-r border-line p-0 text-left align-top ${
+        warnings.length > 0
+          ? "bg-[color-mix(in_srgb,var(--color-highlight)_8%,var(--color-surface-1))]"
+          : "bg-surface-1"
+      }`}
+    >
+      <button
+        type="button"
+        aria-pressed={selected}
+        aria-label={`Trama ${line.title}`}
+        title={alerts.length > 0 ? alerts.map((a) => a.message).join("\n") : "Ver y editar la trama"}
+        onClick={onSelect}
+        className={`flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-surface-2/60 ${
+          selected ? "bg-surface-2" : ""
+        }`}
+      >
+        <span aria-hidden className="mt-0.5 h-8 w-1 shrink-0 rounded-full" style={{ background: color }} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold text-ink">{line.title}</span>
+          <span className="block truncate text-[11px] font-normal text-ink-muted">
+            {labelOf(PLOT_CATEGORIES, line.category)}
+          </span>
+          {warnings.length > 0 && (
+            <span className="mt-0.5 flex items-center gap-1 text-[11px] font-normal text-highlight">
+              <AlertTriangle className="size-3 shrink-0" aria-hidden />
+              {warnings.length === 1 ? "1 alerta" : `${warnings.length} alertas`}
+            </span>
+          )}
+        </span>
+      </button>
+    </th>
+  );
+}
+
+interface GridRowProps {
+  node: BinderNodeMeta;
+  position: number;
+  words: number;
+  beat: string | undefined;
+  idle: boolean;
+  lines: readonly PlotLine[];
+  cells: ReadonlyMap<string, PlotCell>;
+  gaps: ReadonlySet<string>;
+  /** Índice del binder, solo para nombrar personajes. */
+  names: { nodes: Record<string, BinderNodeMeta> };
+  /** Columna tabulable de esta fila (`null`: ninguna). */
+  tabCol: number | null;
+  activeCol: number | null;
+  canUp: boolean;
+  canDown: boolean;
+  onFocusCell(col: number): void;
+  onEdit(col: number): void;
+  onMove(delta: -1 | 1): void;
+  onOpen(): void;
+}
+
+/**
+ * Una fila. Solo se vuelve a pintar si cambia algo suyo: mover el foco por la
+ * cuadrícula repinta dos filas, no todas.
+ */
+const GridRow = memo(function GridRow(props: GridRowProps) {
+  const { node, lines, cells, gaps, tabCol, activeCol, idle } = props;
+  const chapter = node.kind === "chapter";
+  const headerPos = `${node.id}|${HEADER_COL}`;
+  return (
+    <tr>
+      <th
+        scope="row"
+        data-pos={headerPos}
+        tabIndex={tabCol === HEADER_COL ? 0 : -1}
+        onFocus={() => props.onFocusCell(HEADER_COL)}
+        className={`group/row sticky left-0 z-10 w-72 min-w-72 scroll-ml-0 scroll-mt-16 border-b border-r border-line px-3 py-2 text-left align-top font-normal outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+          idle
+            ? "bg-[color-mix(in_srgb,var(--color-highlight)_9%,var(--color-surface-1))] shadow-[inset_3px_0_0_var(--color-highlight)]"
+            : chapter
+              ? "bg-surface-2"
+              : "bg-surface-1"
+        }`}
+      >
+        <div className="flex items-start gap-2">
+          <span className="mt-0.5 w-6 shrink-0 text-right text-[11px] tabular-nums text-ink-muted">
+            {props.position}
+          </span>
+          <NodeIcon node={node} />
+          <span className={`min-w-0 flex-1 truncate ${chapter ? "font-semibold" : ""}`} title={node.title}>
+            {node.title}
+          </span>
+          <span className="flex shrink-0 opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">
+            <RowButton label={`Subir «${node.title}»`} disabled={!props.canUp} onClick={() => props.onMove(-1)}>
+              <ArrowUp className="size-3.5" />
+            </RowButton>
+            <RowButton label={`Bajar «${node.title}»`} disabled={!props.canDown} onClick={() => props.onMove(1)}>
+              <ArrowDown className="size-3.5" />
+            </RowButton>
+            <RowButton label={`Abrir «${node.title}»`} onClick={props.onOpen}>
+              <ExternalLink className="size-3.5" />
+            </RowButton>
+          </span>
+        </div>
+        <div className="ml-8 mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
+          {props.beat && <BeatTag tag={props.beat} />}
+          <span className="tabular-nums">{formatNumber(props.words)} pal.</span>
+        </div>
+        {idle && (
+          <p className="ml-8 mt-1 flex items-center gap-1 text-[11px] text-highlight">
+            <AlertTriangle className="size-3" aria-hidden /> Escena sin avance de trama
+          </p>
+        )}
+      </th>
+      {lines.map((line, col) => {
+        const key = cellKey(node.id, line.id);
+        return (
+          <GridCell
+            key={line.id}
+            pos={`${node.id}|${col}`}
+            line={line}
+            sceneTitle={node.title}
+            cell={cells.get(key)}
+            inGap={gaps.has(key)}
+            names={props.names}
+            tabbable={tabCol === col}
+            active={activeCol === col}
+            onFocus={() => props.onFocusCell(col)}
+            onEdit={() => props.onEdit(col)}
+          />
+        );
+      })}
+    </tr>
+  );
+}, sameRow);
+
+function sameRow(a: GridRowProps, b: GridRowProps): boolean {
+  if (
+    a.node !== b.node ||
+    a.position !== b.position ||
+    a.words !== b.words ||
+    a.beat !== b.beat ||
+    a.idle !== b.idle ||
+    a.lines !== b.lines ||
+    a.tabCol !== b.tabCol ||
+    a.activeCol !== b.activeCol ||
+    a.canUp !== b.canUp ||
+    a.canDown !== b.canDown
+  ) {
+    return false;
+  }
+  // Las celdas y huecos de esta fila (no los de toda la cuadrícula).
+  for (const line of a.lines) {
+    const key = cellKey(a.node.id, line.id);
+    if (a.cells.get(key) !== b.cells.get(key) || a.gaps.has(key) !== b.gaps.has(key)) return false;
+  }
+  // Personajes renombrados: cambia el índice; basta con mirar los que aparecen.
+  for (const line of a.lines) {
+    for (const id of a.cells.get(cellKey(a.node.id, line.id))?.characterIds ?? []) {
+      if (a.names.nodes[id]?.title !== b.names.nodes[id]?.title) return false;
+    }
+  }
+  return true;
+}
+
+function RowButton({
+  label,
+  onClick,
+  disabled,
+  children,
+}: {
+  label: string;
+  onClick(): void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      className="rounded p-0.5 text-ink-muted hover:bg-surface-3 hover:text-ink disabled:pointer-events-none disabled:opacity-25"
+    >
+      {children}
+    </button>
+  );
+}
+
+function GridCell({
+  pos,
+  line,
+  sceneTitle,
+  cell,
+  inGap,
+  names,
+  tabbable,
+  active,
+  onFocus,
+  onEdit,
+}: {
+  pos: string;
+  line: PlotLine;
+  sceneTitle: string;
+  cell: PlotCell | undefined;
+  inGap: boolean;
+  names: { nodes: Record<string, BinderNodeMeta> };
+  tabbable: boolean;
+  active: boolean;
+  onFocus(): void;
+  onEdit(): void;
+}) {
+  const color = line.color ?? "#22b8d6";
+  const role = cell ? roleInfo(cell.role) : null;
+  const present = isActive(cell);
+  const label = cell
+    ? `«${line.title}» en «${sceneTitle}»: ${role!.label}${present ? `, intensidad ${cell.intensity}` : ""}${cell.summary ? `. ${cell.summary}` : ""}`
+    : `«${line.title}» en «${sceneTitle}»: vacía`;
+
+  return (
+    <td
+      role="gridcell"
+      data-pos={pos}
+      tabIndex={tabbable ? 0 : -1}
+      aria-label={label}
+      aria-selected={active}
+      onFocus={onFocus}
+      onDoubleClick={onEdit}
+      title={inGap ? "Hueco: la trama lleva demasiadas escenas sin aparecer" : undefined}
+      className={`group/cell h-[5.5rem] w-56 min-w-56 scroll-ml-72 scroll-mt-16 border-b border-r border-line/60 p-1.5 align-top outline-none ${
+        active ? "relative z-[1] shadow-[inset_0_0_0_2px_var(--color-accent)]" : ""
+      } ${inGap && !present ? "bg-[repeating-linear-gradient(135deg,transparent_0_6px,color-mix(in_srgb,var(--color-highlight)_7%,transparent)_6px_12px)]" : ""}`}
+    >
+      {cell ? (
+        <div
+          className={`flex h-full flex-col gap-1 rounded-md px-2 py-1.5 ${present ? "" : "border border-dashed border-line"}`}
+          style={
+            present
+              ? {
+                  boxShadow: `inset 3px 0 0 ${color}`,
+                  background: `color-mix(in srgb, ${color} ${4 + cell.intensity * 2.5}%, var(--color-surface-1))`,
+                }
+              : undefined
+          }
+        >
+          <div className="flex items-center gap-1.5">
+            <span
+              className={`rounded-full border px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide ${role!.pill}`}
+            >
+              {role!.label}
+            </span>
+            <span className="flex-1" />
+            {present && <IntensityMeter value={cell.intensity} color={color} />}
+          </div>
+          {cell.summary && (
+            <p className={`line-clamp-2 text-xs leading-snug ${present ? "text-ink" : "italic text-ink-muted"}`}>
+              {cell.summary}
+            </p>
+          )}
+          {cell.characterIds.length > 0 && (
+            <div className="mt-auto flex -space-x-1">
+              {cell.characterIds.slice(0, 4).map((id) => (
+                <span
+                  key={id}
+                  title={names.nodes[id]?.title}
+                  className="grid size-4 place-items-center rounded-full bg-surface-3 text-[8px] font-bold text-ink ring-1 ring-surface-1"
+                >
+                  {initialsOf(names.nodes[id]?.title ?? "?")}
+                </span>
+              ))}
+              {cell.characterIds.length > 4 && (
+                <span className="pl-1.5 text-[10px] text-ink-muted">+{cell.characterIds.length - 4}</span>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div
+          aria-hidden
+          className={`dot-grid grid h-full place-items-center rounded-md text-ink-muted transition-opacity ${
+            active ? "opacity-100" : "opacity-60 group-hover/cell:opacity-100"
+          }`}
+        >
+          <Plus className={`size-4 ${active ? "opacity-70" : "opacity-0 group-hover/cell:opacity-50"}`} />
+        </div>
+      )}
+    </td>
+  );
+}
+
+function IntensityMeter({ value, color }: { value: number; color: string }) {
+  return (
+    <span aria-hidden className="flex items-end gap-px" title={`Intensidad ${value} / ${MAX_INTENSITY}`}>
+      {Array.from({ length: MAX_INTENSITY }, (_, i) => (
+        <span
+          key={i}
+          className="w-[3px] rounded-[1px]"
+          style={{ height: 3 + i * 2, background: i < value ? color : "var(--color-surface-3)" }}
+        />
+      ))}
+    </span>
+  );
+}
+
+function AlertsPanel({
+  alerts,
+  onJump,
+  onClose,
+}: {
+  alerts: readonly PlotGridAlert[];
+  onJump(alert: PlotGridAlert): void;
+  onClose(): void;
+}) {
+  return (
+    <aside aria-label="Alertas de coherencia" className="flex w-80 shrink-0 flex-col border-l border-line bg-surface-1">
+      <PanelHeader title={`Alertas (${alerts.length})`} closeLabel="Cerrar alertas" onClose={onClose} />
+      {alerts.length === 0 ? (
+        <p className="p-4 text-sm text-ink-muted">
+          Todo en orden: ninguna trama se pierde y cada escena avanza alguna.
+        </p>
+      ) : (
+        <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
+          {alerts.map((alert) => (
+            <li key={alert.id}>
+              <button
+                type="button"
+                onClick={() => onJump(alert)}
+                className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-surface-2"
+              >
+                {alert.severity === "warning" ? (
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-highlight" aria-hidden />
+                ) : (
+                  <Info className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden />
+                )}
+                <span className="text-ink">{alert.message}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </aside>
+  );
+}

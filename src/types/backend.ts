@@ -219,12 +219,6 @@ export interface PlotLine {
   order: number;
 }
 
-export interface PlotCell {
-  lineId: string;
-  nodeId: string;
-  text: string;
-}
-
 export interface PlotGridState {
   formatVersion: number;
   lines: PlotLine[];
@@ -449,12 +443,12 @@ export interface BackendCommands {
   upsert_plot_line: [{ input: PlotLineInput }, PlotLineSaved];
   delete_plot_line: [{ lineId: string }, StoryBible];
   reorder_plot_lines: [{ lineIds: string[] }, StoryBible];
-  set_plot_scene: [{ lineId: string; nodeId: string; linked: boolean }, StoryBible];
   save_snowflake: [{ snowflake: SnowflakeState }, StoryBible];
   generate_snowflake_scenes: [{ parentId: string | null }, SnowflakeScenesGenerated];
   generate_snowflake_outline: [Record<string, never>, SnowflakeOutlineGenerated];
   save_escaleta: [{ escaleta: EscaletaState }, StoryBible];
-  set_plot_cell_text: [{ lineId: string; nodeId: string; text: string }, StoryBible];
+  upsert_plot_cell: [{ cell: PlotCell }, StoryBible];
+  reorder_plot_rows: [{ nodeIds: string[] }, PlotRowsReordered];
 }
 
 export type CommandName = keyof BackendCommands;
@@ -518,11 +512,28 @@ export interface PlotLine {
 
 export type PlotLineInput = Omit<PlotLine, "id" | "order"> & { id: string | null };
 
-/** Celda del Plot Grid (`plots/grid.json`): la trama aparece en la escena. */
+/** Cómo participa una trama en una escena. `none`: no participa (solo nota). */
+export type PlotCellRole = "setup" | "escalation" | "midpoint" | "twist" | "crisis" | "payoff" | "mention" | "none";
+
+/**
+ * Celda del Plot Grid. En disco (`plots/plot_cells.json`) va bajo la clave
+ * `${nodeId}::${lineId}`; aquí la trae con los dos ids.
+ */
 export interface PlotCell {
   lineId: string;
   nodeId: string;
-  text: string;
+  role: PlotCellRole;
+  /** Una o dos líneas: qué avanza la trama aquí. */
+  summary: string;
+  /** 1 (apenas) – 5 (máxima tensión). */
+  intensity: number;
+  /** Personajes implicados (nodos del binder). */
+  characterIds: string[];
+}
+
+export interface PlotRowsReordered {
+  story: StoryBible;
+  binder: BinderSnapshot;
 }
 
 export interface SnowflakeScene {
