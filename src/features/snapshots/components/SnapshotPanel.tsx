@@ -26,7 +26,7 @@ export function SnapshotPanel({ nodeId, currentWords }: { nodeId: string; curren
 
   return (
     <section aria-labelledby="snapshots-heading" className="flex min-h-0 flex-col gap-3">
-      <h2 id="snapshots-heading" className="text-xs font-semibold tracking-wide text-ink-muted uppercase">
+      <h2 id="snapshots-heading" className="section-label">
         Instantáneas
       </h2>
 
@@ -42,7 +42,7 @@ export function SnapshotPanel({ nodeId, currentWords }: { nodeId: string; curren
         <button
           type="submit"
           disabled={busy}
-          className="flex shrink-0 items-center gap-1.5 rounded-md bg-accent/90 px-2.5 py-1 text-sm font-medium text-white hover:bg-accent disabled:opacity-50"
+          className="flex shrink-0 items-center gap-1.5 rounded-md bg-accent px-2.5 py-1 text-sm font-semibold text-accent-ink hover:bg-accent/90 disabled:opacity-50"
         >
           <Camera className="size-4" />
           Tomar

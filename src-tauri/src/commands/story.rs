@@ -10,6 +10,7 @@ use crate::application::story_service::{
     self as service, SnowflakeOutlineGenerated, SnowflakeScenesGenerated, StoryBible,
 };
 use crate::domain::bible::{CharacterSheet, WorldEntry};
+use crate::domain::escaleta::EscaletaState;
 use crate::domain::plot::PlotLineInput;
 use crate::domain::snowflake::SnowflakeState;
 use crate::infrastructure::fs_repo::FsProjectRepo;
@@ -130,6 +131,32 @@ pub async fn generate_snowflake_outline(
 ) -> AppResult<SnowflakeOutlineGenerated> {
     with_project(state, |p| {
         service::generate_snowflake_outline(&STORE, &mut p.index, &p.root)
+    })
+    .await
+}
+
+/// Sustituye la escaleta (actos, secuencias y beats).
+#[tauri::command]
+pub async fn save_escaleta(
+    state: State<'_, AppState>,
+    escaleta: EscaletaState,
+) -> AppResult<StoryBible> {
+    with_project(state, move |p| {
+        service::save_escaleta(&STORE, &mut p.index, &p.root, escaleta)
+    })
+    .await
+}
+
+/// Nota de una trama en una escena (celda del Plot Grid).
+#[tauri::command]
+pub async fn set_plot_cell_text(
+    state: State<'_, AppState>,
+    line_id: String,
+    node_id: String,
+    text: String,
+) -> AppResult<StoryBible> {
+    with_project(state, move |p| {
+        service::set_plot_cell_text(&STORE, &mut p.index, &p.root, &line_id, &node_id, &text)
     })
     .await
 }

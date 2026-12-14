@@ -86,7 +86,7 @@ function DiffDialog() {
             type="button"
             disabled={!snapshot || busy || (diff.status === "ready" && isIdentical(diff.result))}
             onClick={() => snapshot && void store.getState().restore(snapshot.id)}
-            className="flex items-center gap-1.5 rounded-md bg-accent/90 px-3 py-1.5 text-sm font-medium text-white hover:bg-accent disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-accent-ink hover:bg-accent/90 disabled:opacity-50"
           >
             <ArchiveRestore className="size-4" />
             Restaurar esta versión

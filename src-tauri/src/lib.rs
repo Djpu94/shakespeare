@@ -57,6 +57,8 @@ pub fn run() {
             commands::story::save_snowflake,
             commands::story::generate_snowflake_scenes,
             commands::story::generate_snowflake_outline,
+            commands::story::save_escaleta,
+            commands::story::set_plot_cell_text,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar skakespeare");

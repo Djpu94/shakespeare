@@ -1,4 +1,4 @@
-import { ExternalLink, X } from "lucide-react";
+import { ExternalLink, X, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import type { PlotLine } from "../../../types/backend";
@@ -247,15 +247,68 @@ export function PlotToggles({
   );
 }
 
-/** Lista lateral de una vista (personajes, mundo, tramas). */
+/** Cabecera de una vista de la historia: título, resumen y acciones. */
+export function ViewHeader({
+  title,
+  subtitle,
+  icon: Icon,
+  children,
+}: {
+  title: string;
+  subtitle?: ReactNode;
+  icon?: LucideIcon;
+  children?: ReactNode;
+}) {
+  return (
+    <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-surface-1 px-4 py-2">
+      {Icon && (
+        <span aria-hidden className="grid size-7 place-items-center rounded-md bg-accent/10 text-accent">
+          <Icon className="size-4" />
+        </span>
+      )}
+      <div className="min-w-0 flex-1">
+        <h2 className="truncate text-sm font-semibold">{title}</h2>
+        {subtitle && <p className="truncate text-xs text-ink-muted">{subtitle}</p>}
+      </div>
+      {children && <div className="flex items-center gap-1.5">{children}</div>}
+    </header>
+  );
+}
+
+/** Botón principal de una vista (acento). */
+export function PrimaryButton({
+  children,
+  onClick,
+  disabled,
+  icon: Icon,
+}: {
+  children: ReactNode;
+  onClick(): void;
+  disabled?: boolean;
+  icon?: LucideIcon;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-ink hover:bg-accent/90 disabled:opacity-50"
+    >
+      {Icon && <Icon className="size-3.5" aria-hidden />}
+      {children}
+    </button>
+  );
+}
+
+/** Lista lateral de una vista (personajes, mundo). */
 export function SideList({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <nav aria-label={title} className="flex w-64 shrink-0 flex-col border-r border-line bg-surface-1">
-      <header className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3 text-sm">
-        <span className="flex-1 font-medium">{title}</span>
+      <header className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-3">
+        <span className="section-label flex-1">{title}</span>
         {action}
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto p-1">{children}</div>
+      <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5">{children}</div>
     </nav>
   );
 }
@@ -274,8 +327,10 @@ export function SideItem({
       type="button"
       aria-current={selected ? "true" : undefined}
       onClick={onSelect}
-      className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${
-        selected ? "bg-surface-3 text-ink" : "text-ink-muted hover:bg-surface-2 hover:text-ink"
+      className={`relative flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors ${
+        selected
+          ? "bg-surface-3 text-ink before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent"
+          : "text-ink-muted hover:bg-surface-2 hover:text-ink"
       }`}
     >
       {children}
@@ -283,6 +338,37 @@ export function SideItem({
   );
 }
 
+/** Bloque de una ficha (personaje, mundo): tarjeta con título. */
+export function FormCard({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="space-y-4 rounded-card border border-line bg-surface-1 p-4">
+      <h3 className="section-label">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+/** Avatar con las iniciales del nombre. */
+export function Avatar({ name, className = "" }: { name: string; className?: string }) {
+  const initials =
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]!.toUpperCase())
+      .join("") || "?";
+  return (
+    <span
+      aria-hidden
+      className={`grid size-12 shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent/30 to-highlight/30 text-base font-semibold text-ink ring-1 ring-line ${className}`}
+    >
+      {initials}
+    </span>
+  );
+}
+
 export function EmptyState({ children }: { children: ReactNode }) {
-  return <p className="p-8 text-sm text-ink-muted">{children}</p>;
+  return (
+    <p className="m-6 rounded-card border border-dashed border-line p-8 text-center text-sm text-ink-muted">{children}</p>
+  );
 }

@@ -172,7 +172,7 @@ impl SnowflakeState {
                 id: new_id(),
                 title: ACT_TITLES[escaleta.acts.len()].to_string(),
                 order,
-                sequences: Vec::new(),
+                ..ActItem::default()
             });
         }
 
@@ -198,27 +198,38 @@ impl SnowflakeState {
                         id: new_id(),
                         title: OUTLINE_SEQUENCE_TITLE.to_string(),
                         order,
-                        beats: Vec::new(),
+                        ..SequenceItem::default()
                     });
                     (act_index, act.sequences.len() - 1)
                 }
             };
             let sequence = &mut escaleta.acts[a].sequences[s];
-            let old_ids: Vec<String> = sequence.beats.iter().map(|b| b.id.clone()).collect();
+            // Lo editado a mano en cada beat (objetivo, conflicto, punto de vista...)
+            // se conserva; solo se regeneran título, texto y escenas.
+            let old = std::mem::take(&mut sequence.beats);
             sequence.beats = (0..PARAGRAPH_SENTENCES)
                 .filter(|i| ACT_OF_SENTENCE[*i] == act_index)
                 .zip(0u32..)
-                .map(|(sentence, order)| BeatItem {
-                    id: old_ids.get(order as usize).cloned().unwrap_or_else(new_id),
-                    title: SENTENCE_TITLES[sentence].to_string(),
-                    description: self.beat_text(sentence),
-                    order,
-                    linked_node_ids: self
-                        .scenes
-                        .iter()
-                        .filter(|sc| sc.sentence == u8::try_from(sentence).ok())
-                        .filter_map(|sc| sc.node_id.clone())
-                        .collect(),
+                .map(|(sentence, order)| {
+                    let previous = old
+                        .get(order as usize)
+                        .cloned()
+                        .unwrap_or_else(|| BeatItem {
+                            id: new_id(),
+                            ..BeatItem::default()
+                        });
+                    BeatItem {
+                        title: SENTENCE_TITLES[sentence].to_string(),
+                        description: self.beat_text(sentence),
+                        order,
+                        linked_node_ids: self
+                            .scenes
+                            .iter()
+                            .filter(|sc| sc.sentence == u8::try_from(sentence).ok())
+                            .filter_map(|sc| sc.node_id.clone())
+                            .collect(),
+                        ..previous
+                    }
                 })
                 .collect();
             beats += sequence.beats.len();
@@ -311,8 +322,9 @@ mod tests {
             "Vuelve a casa, cambiada."
         );
 
-        // Regenerar no duplica: mismas secuencias, mismos beats.
+        // Regenerar no duplica (mismas secuencias, mismos beats) ni borra lo editado.
         let beat_id = act1.beats[0].id.clone();
+        escaleta.acts[0].sequences[0].beats[0].goal = "Mostrar la rutina".into();
         state.paragraph[0] = "Ana desembarca".into();
         state.apply_to_escaleta(&mut escaleta);
         assert_eq!(escaleta.acts[0].sequences.len(), 1);
@@ -320,6 +332,10 @@ mod tests {
         assert_eq!(
             escaleta.acts[0].sequences[0].beats[0].description,
             "Ana desembarca"
+        );
+        assert_eq!(
+            escaleta.acts[0].sequences[0].beats[0].goal,
+            "Mostrar la rutina"
         );
     }
 

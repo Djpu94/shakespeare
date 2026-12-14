@@ -1,69 +1,31 @@
-import { AlertTriangle, ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
 import type { PlotLine, PlotLineInput } from "../../../types/backend";
 import { useBinder } from "../../binder/binderStore";
 import { TargetInput } from "../../views/components/fields";
-import { labelOf, manuscriptScenes, PLOT_CATEGORIES, plotCoverage, plotInput, titleOf } from "../storyModel";
-import { plotCellsOf, plotLinesOf, useStory, useStoryStoreApi } from "../storyStore";
-import { EmptyState, SelectField, SideItem, SideList, TextField } from "./storyFields";
+import { manuscriptScenes, PLOT_CATEGORIES, plotCoverage, plotInput, titleOf } from "../storyModel";
+import { plotCellsOf, useStory, useStoryStoreApi } from "../storyStore";
+import { SelectField, TextField } from "./storyFields";
 
-const DEFAULT_COLORS = ["#d97706", "#2563eb", "#16a34a", "#db2777", "#7c3aed", "#0891b2"];
+const DEFAULT_COLORS = ["#22b8d6", "#f2a93b", "#a78bfa", "#f472b6", "#4ade80", "#60a5fa"];
 
-/** Tramas (`plots/plot_lines.json`) y en qué escenas aparece cada una (Plot Grid). */
-export function PlotsView() {
-  const story = useStoryStoreApi();
-  const lines = useStory(plotLinesOf);
-  const selected = useStory((s) => s.selectedLineId);
-  const current = lines.find((l) => l.id === selected) ?? lines[0] ?? null;
-
-  const create = () =>
-    void story.getState().savePlotLine({
-      id: null,
-      title: `Trama ${lines.length + 1}`,
-      color: DEFAULT_COLORS[lines.length % DEFAULT_COLORS.length]!,
-      category: lines.length === 0 ? "main" : "subplot",
-      description: "",
-      targetResolution: "",
-      resolutionNodeId: null,
-      maxGapScenes: null,
-    });
-
-  return (
-    <div className="flex h-full min-h-0">
-      <SideList
-        title="Tramas"
-        action={
-          <button
-            type="button"
-            onClick={create}
-            className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
-          >
-            <Plus className="size-3.5" aria-hidden /> Nueva trama
-          </button>
-        }
-      >
-        {lines.length === 0 && <p className="p-2 text-xs text-ink-muted">Aún no hay tramas.</p>}
-        {lines.map((line) => (
-          <SideItem key={line.id} selected={line.id === current?.id} onSelect={() => story.getState().selectLine(line.id)}>
-            <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: line.color ?? "var(--color-ink-muted)" }} />
-            <span className="min-w-0 flex-1 truncate">{line.title}</span>
-            <span className="shrink-0 text-[11px] text-ink-muted">{labelOf(PLOT_CATEGORIES, line.category)}</span>
-          </SideItem>
-        ))}
-      </SideList>
-      <div className="min-w-0 flex-1 overflow-y-auto">
-        {current ? (
-          <PlotLineForm key={current.id} line={current} first={lines[0]?.id === current.id} last={lines.at(-1)?.id === current.id} />
-        ) : (
-          <EmptyState>Crea una trama para seguir en qué escenas aparece.</EmptyState>
-        )}
-      </div>
-    </div>
-  );
+/** Datos de una trama nueva (la primera es la principal). */
+export function newPlotLineInput(existing: number): PlotLineInput {
+  return {
+    id: null,
+    title: `Trama ${existing + 1}`,
+    color: DEFAULT_COLORS[existing % DEFAULT_COLORS.length]!,
+    category: existing === 0 ? "main" : "subplot",
+    description: "",
+    targetResolution: "",
+    resolutionNodeId: null,
+    maxGapScenes: null,
+  };
 }
 
-function PlotLineForm({ line, first, last }: { line: PlotLine; first: boolean; last: boolean }) {
+/** Ficha de una trama: datos, apariciones por escena y avisos. */
+export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boolean; last: boolean }) {
   const story = useStoryStoreApi();
   const index = useBinder((s) => s.index);
   const cells = useStory(plotCellsOf);
@@ -84,7 +46,7 @@ function PlotLineForm({ line, first, last }: { line: PlotLine; first: boolean; l
   const linked = new Set(coverage.sceneIds);
 
   return (
-    <article aria-label="Trama" className="mx-auto max-w-3xl space-y-4 p-6">
+    <article aria-label="Trama" className="space-y-4 p-4">
       <header className="flex items-end gap-2">
         <div className="min-w-0 flex-1 space-y-1">
           <label htmlFor={titleId} className="block text-xs font-medium text-ink-muted">
@@ -142,7 +104,7 @@ function PlotLineForm({ line, first, last }: { line: PlotLine; first: boolean; l
         </button>
       </header>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4">
         <SelectField
           label="Categoría"
           value={draft.category}
@@ -217,7 +179,7 @@ function PlotLineForm({ line, first, last }: { line: PlotLine; first: boolean; l
                     title={titleOf(index, id)}
                     onClick={() => void story.getState().setPlotScene(line.id, id, !on)}
                     className={`flex h-7 min-w-7 items-center justify-center rounded border px-1 text-[11px] tabular-nums ${
-                      on ? "text-white" : "border-line text-ink-muted hover:bg-surface-2"
+                      on ? "font-semibold text-surface-0" : "border-line text-ink-muted hover:bg-surface-2"
                     } ${isResolution ? "ring-2 ring-accent/70" : ""}`}
                     style={on ? { background: line.color ?? "var(--color-accent)", borderColor: "transparent" } : undefined}
                   >

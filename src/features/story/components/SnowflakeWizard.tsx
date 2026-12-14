@@ -27,23 +27,42 @@ export function SnowflakeWizard() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <nav aria-label="Pasos del Snowflake" className="flex shrink-0 items-center gap-1 border-b border-line bg-surface-1 px-3 py-2">
-        <Snowflake className="mr-1 size-4 text-accent" aria-hidden />
-        <ol className="flex flex-wrap gap-1">
-          {SNOWFLAKE_STEPS.map((s) => (
-            <li key={s.step}>
-              <button
-                type="button"
-                aria-current={s.step === step ? "step" : undefined}
-                onClick={() => go(s.step)}
-                className={`rounded-md px-2 py-1 text-xs ${
-                  s.step === step ? "bg-surface-3 text-ink" : "text-ink-muted hover:bg-surface-2 hover:text-ink"
-                }`}
-              >
-                {s.step}. {s.title}
-              </button>
-            </li>
-          ))}
+      <nav
+        aria-label="Pasos del Snowflake"
+        className="flex shrink-0 items-center gap-3 border-b border-line bg-surface-1 px-4 py-2"
+      >
+        <span aria-hidden className="grid size-7 place-items-center rounded-md bg-accent/10 text-accent">
+          <Snowflake className="size-4" />
+        </span>
+        <ol className="flex flex-wrap items-center gap-1">
+          {SNOWFLAKE_STEPS.map((s, i) => {
+            const current = s.step === step;
+            const done = s.step < step;
+            return (
+              <li key={s.step} className="flex items-center gap-1">
+                {i > 0 && <span aria-hidden className={`h-px w-4 ${done || current ? "bg-accent/60" : "bg-line"}`} />}
+                <button
+                  type="button"
+                  aria-label={`${s.step}. ${s.title}`}
+                  aria-current={current ? "step" : undefined}
+                  onClick={() => go(s.step)}
+                  className={`flex items-center gap-1.5 rounded-full py-1 pl-1 pr-2.5 text-xs transition-colors ${
+                    current ? "bg-surface-3 text-ink" : "text-ink-muted hover:bg-surface-2 hover:text-ink"
+                  }`}
+                >
+                  <span
+                    aria-hidden
+                    className={`grid size-5 place-items-center rounded-full text-[10px] font-semibold tabular-nums ${
+                      current ? "bg-accent text-accent-ink" : done ? "bg-accent/20 text-accent" : "bg-surface-3"
+                    }`}
+                  >
+                    {s.step}
+                  </span>
+                  <span aria-hidden>{s.title}</span>
+                </button>
+              </li>
+            );
+          })}
         </ol>
       </nav>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -312,7 +331,7 @@ function ScenesStep({ snowflake }: { snowflake: SnowflakeState }) {
             type="button"
             disabled={busy || snowflake.scenes.length === 0}
             onClick={() => void story.getState().generateScenes(parentId || null)}
-            className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-40"
+            className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:bg-accent/90 disabled:opacity-40"
           >
             <Wand2 className="size-3.5" aria-hidden />
             {pending > 0 ? `Generar ${pending} ${pending === 1 ? "escena" : "escenas"} en el binder` : "Actualizar escenas del binder"}

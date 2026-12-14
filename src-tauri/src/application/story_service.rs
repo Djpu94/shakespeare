@@ -15,6 +15,7 @@ use crate::domain::bible::{is_character_node, CharacterSheet, WorldEntry};
 use crate::domain::binder::{BinderDocument, BinderNodeKind, BinderRole};
 use crate::domain::binder_ops;
 use crate::domain::error::DomainError;
+use crate::domain::escaleta::EscaletaState;
 use crate::domain::plot::{is_scene, PlotCategory, PlotCell, PlotLine, PlotLineInput};
 use crate::domain::snowflake::{SnowflakeState, PARAGRAPH_SENTENCES};
 
@@ -33,6 +34,8 @@ pub struct StoryBible {
     pub plot_lines: Vec<PlotLine>,
     pub plot_cells: Vec<PlotCell>,
     pub snowflake: SnowflakeState,
+    /// Actos > secuencias > beats, con escenas y punto de vista ya podados.
+    pub escaleta: EscaletaState,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -87,13 +90,65 @@ pub fn load_story(store: &impl ProjectStore, root: &Path) -> AppResult<StoryBibl
             scene.character_id = None;
         }
     }
+    let escaleta = store.load_escaleta(root)?.normalized(
+        |id| tree.get(id).is_some(),
+        |id| is_character_node(&tree, id),
+    );
     Ok(StoryBible {
         characters: characters.characters,
         world: world.entries,
         plot_lines: lines.lines,
         plot_cells: grid.cells,
         snowflake,
+        escaleta,
     })
+}
+
+/// Sustituye la escaleta por la editada (normalizada).
+pub fn save_escaleta(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    edit: EscaletaState,
+) -> AppResult<StoryBible> {
+    let tree = store.load_tree(root)?;
+    let escaleta = edit.normalized(|id| is_scene(&tree, id), |id| is_character_node(&tree, id));
+    store.save_escaleta(root, &escaleta)?;
+    sync_story(store, index, root)?;
+    load_story(store, root)
+}
+
+/// Nota de una trama en una escena (celda del Plot Grid); la crea si no existía.
+pub fn set_plot_cell_text(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    line_id: &str,
+    node_id: &str,
+    text: &str,
+) -> AppResult<StoryBible> {
+    let tree = store.load_tree(root)?;
+    store.load_plot_lines(root)?.require(line_id)?;
+    require_scene(&tree, node_id)?;
+    let mut grid = store.load_plot_grid(root)?;
+    if grid.set_text(line_id, node_id, text) {
+        store.save_plot_grid(root, &grid)?;
+        sync_story(store, index, root)?;
+    }
+    load_story(store, root)
+}
+
+fn require_scene(tree: &crate::domain::binder::BinderTreeState, node_id: &str) -> AppResult<()> {
+    let node = tree.require(node_id)?;
+    if is_scene(tree, node_id) {
+        Ok(())
+    } else {
+        Err(DomainError::InvalidReference(format!(
+            "«{}» no es una escena ni un capítulo",
+            node.title
+        ))
+        .into())
+    }
 }
 
 pub fn save_character(
@@ -206,14 +261,7 @@ pub fn set_plot_scene(
     let tree = store.load_tree(root)?;
     let lines = store.load_plot_lines(root)?;
     lines.require(line_id)?;
-    let node = tree.require(node_id)?;
-    if !is_scene(&tree, node_id) {
-        return Err(DomainError::InvalidReference(format!(
-            "«{}» no es una escena ni un capítulo",
-            node.title
-        ))
-        .into());
-    }
+    require_scene(&tree, node_id)?;
     let mut grid = store.load_plot_grid(root)?;
     if grid.set_cell(line_id, node_id, linked, "") {
         store.save_plot_grid(root, &grid)?;
@@ -719,6 +767,43 @@ mod tests {
 
         // Una escena no es contenedor válido.
         assert!(generate_snowflake_scenes(&REPO, &mut f.index, &f.root, Some(&a_node)).is_err());
+    }
+
+    #[test]
+    fn escaleta_and_cell_notes_are_saved_normalized() {
+        let mut f = fixture();
+        let ana = f.create(BinderRole::Characters, BinderNodeKind::Character, "Ana");
+        let scene = f.create(BinderRole::Manuscript, BinderNodeKind::Scene, "Una");
+        let line = f.line("Viaje");
+
+        let story =
+            set_plot_cell_text(&REPO, &mut f.index, &f.root, &line, &scene, "Ana zarpa").unwrap();
+        assert_eq!(story.plot_cells[0].text, "Ana zarpa");
+        assert!(set_plot_cell_text(&REPO, &mut f.index, &f.root, &line, &ana, "x").is_err());
+
+        let mut edit = EscaletaState::three_act_template();
+        edit.acts[0]
+            .sequences
+            .push(crate::domain::escaleta::SequenceItem {
+                id: "s1".into(),
+                title: "Mundo ordinario".into(),
+                beats: vec![crate::domain::escaleta::BeatItem {
+                    id: "b1".into(),
+                    title: "Imagen inicial".into(),
+                    tag: "Opening Image".into(),
+                    goal: "Mostrar la rutina".into(),
+                    linked_node_ids: vec![scene.clone(), "fantasma".into()],
+                    pov_character_id: Some(ana.clone()),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+        let story = save_escaleta(&REPO, &mut f.index, &f.root, edit).unwrap();
+        let beat = &story.escaleta.acts[0].sequences[0].beats[0];
+        assert_eq!(beat.linked_node_ids, vec![scene.clone()]);
+        assert_eq!(beat.pov_character_id.as_deref(), Some(ana.as_str()));
+        assert_eq!(beat.tag, "Opening Image");
+        f.assert_index_fresh();
     }
 
     #[test]

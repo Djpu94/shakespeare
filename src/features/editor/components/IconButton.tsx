@@ -21,8 +21,8 @@ export function IconButton({ label, onClick, disabled = false, pressed, keepFocu
       disabled={disabled}
       onMouseDown={keepFocus ? (event) => event.preventDefault() : undefined}
       onClick={onClick}
-      className={`grid size-7 shrink-0 place-items-center rounded-md hover:bg-surface-2 hover:text-ink disabled:pointer-events-none disabled:opacity-40 ${
-        pressed ? "bg-surface-3 text-ink" : "text-ink-muted"
+      className={`grid size-7 shrink-0 place-items-center rounded-md transition-colors hover:bg-surface-2 disabled:pointer-events-none disabled:opacity-40 ${
+        pressed ? "bg-accent/15 text-accent" : "text-ink-muted hover:text-ink"
       }`}
     >
       {children}

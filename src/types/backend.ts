@@ -236,12 +236,21 @@ export interface BeatItem {
   title: string;
   description: string;
   order: number;
+  /** Escenas o capítulos que lo desarrollan. */
   linkedNodeIds: string[];
+  /** Etiqueta de la plantilla («Catalyst», «Midpoint»…). */
+  tag: string;
+  goal: string;
+  conflict: string;
+  outcome: string;
+  /** Personaje (nodo del binder) desde cuyo punto de vista se cuenta. */
+  povCharacterId: string | null;
 }
 
 export interface SequenceItem {
   id: string;
   title: string;
+  description: string;
   order: number;
   beats: BeatItem[];
 }
@@ -249,6 +258,7 @@ export interface SequenceItem {
 export interface ActItem {
   id: string;
   title: string;
+  description: string;
   order: number;
   sequences: SequenceItem[];
 }
@@ -443,6 +453,8 @@ export interface BackendCommands {
   save_snowflake: [{ snowflake: SnowflakeState }, StoryBible];
   generate_snowflake_scenes: [{ parentId: string | null }, SnowflakeScenesGenerated];
   generate_snowflake_outline: [Record<string, never>, SnowflakeOutlineGenerated];
+  save_escaleta: [{ escaleta: EscaletaState }, StoryBible];
+  set_plot_cell_text: [{ lineId: string; nodeId: string; text: string }, StoryBible];
 }
 
 export type CommandName = keyof BackendCommands;
@@ -545,6 +557,7 @@ export interface StoryBible {
   plotLines: PlotLine[];
   plotCells: PlotCell[];
   snowflake: SnowflakeState;
+  escaleta: EscaletaState;
 }
 
 export interface SnowflakeScenesGenerated {

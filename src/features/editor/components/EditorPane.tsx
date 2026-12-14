@@ -10,7 +10,6 @@ import {
   ListTree,
   LoaderCircle,
   Maximize2,
-  PanelRight,
   PenLine,
   Rows2,
   Scissors,
@@ -37,7 +36,6 @@ export function EditorPane({ pane }: { pane: PaneId }) {
   const focusMode = useEditorUi((s) => s.focusMode);
   const node = useBinder((s) => (nodeId ? s.index.nodes[nodeId] : undefined));
   const revision = useEditorUi((s) => (nodeId ? s.revisions[nodeId] ?? 0 : 0));
-  const inspectorOpen = useEditorUi((s) => s.inspectorOpen);
   const group = useEditorUi((s) => s.groups[pane]);
   const scrivenings = group?.mode === "scrivenings";
   // Corkboard y Outliner: vistas de organización, sin editor de texto.
@@ -58,8 +56,8 @@ export function EditorPane({ pane }: { pane: PaneId }) {
     >
       {!focusMode && (
         <header
-          className={`flex h-9 shrink-0 items-center gap-2 border-b px-3 text-sm ${
-            isSplit && isActive ? "border-accent/60" : "border-line"
+          className={`flex h-10 shrink-0 items-center gap-2 border-b px-3 text-sm ${
+            isSplit && isActive ? "border-accent/60 bg-surface-1" : "border-line bg-surface-1/60"
           }`}
         >
           {group && (scrivenings || board) ? (
@@ -75,7 +73,7 @@ export function EditorPane({ pane }: { pane: PaneId }) {
           )}
           <span className="flex-1" />
           {group?.mode === "single" && <GroupNavigator pane={pane} group={group} current={nodeId} />}
-          {group && <ViewModeToggle pane={pane} mode={group.mode} />}
+          {group && !board && <ViewModeToggle pane={pane} mode={group.mode} />}
           {!isSplit && (
             <>
               <IconButton label="Dividir en vertical" onClick={() => actions.openSplit("vertical")}>
@@ -90,15 +88,6 @@ export function EditorPane({ pane }: { pane: PaneId }) {
           {((node && !board) || scrivenings) && (
             <IconButton label="Modo foco (Ctrl+Mayús+F)" onClick={() => actions.setFocusMode(true)}>
               <Maximize2 className="size-4" />
-            </IconButton>
-          )}
-          {pane === "primary" && (
-            <IconButton
-              label="Inspector y instantáneas"
-              pressed={inspectorOpen}
-              onClick={() => actions.setInspectorOpen(!inspectorOpen)}
-            >
-              <PanelRight className="size-4" />
             </IconButton>
           )}
           {(isSplit || nodeId || group) && (
@@ -140,15 +129,16 @@ export function EditorPane({ pane }: { pane: PaneId }) {
 const MODES: { mode: ViewMode; label: string; icon: typeof FileText }[] = [
   { mode: "single", label: "Documento único", icon: FileText },
   { mode: "scrivenings", label: "Scrivenings: todos como un texto continuo", icon: Layers },
-  { mode: "corkboard", label: "Corkboard: tarjetas con la sinopsis", icon: LayoutGrid },
-  { mode: "outliner", label: "Outliner: esquema con metadatos y objetivos", icon: ListTree },
 ];
 
-/** Conmutador Single Document / Scrivenings; solo aparece con un grupo abierto. */
+/**
+ * Conmutador Documento único / Scrivenings; solo aparece con un grupo de texto
+ * abierto (Corkboard y Outliner se eligen en el selector de vistas de la cabecera).
+ */
 function ViewModeToggle({ pane, mode }: { pane: PaneId; mode: ViewMode }) {
   const ui = useEditorStoreApi();
   return (
-    <div role="group" aria-label="Modo de vista" className="flex shrink-0 rounded-md border border-line p-0.5">
+    <div role="group" aria-label="Modo de vista" className="flex shrink-0 gap-0.5 rounded-lg border border-line bg-surface-0/60 p-0.5">
       {MODES.map(({ mode: value, label, icon: Icon }) => (
         <IconButton
           key={value}
