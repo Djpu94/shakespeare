@@ -12,6 +12,15 @@ npm run typecheck      # TypeScript
 cd src-tauri && cargo test
 ```
 
+## Compilar y exportar el manuscrito
+
+Botón **Compilar** de la cabecera. Se elige el alcance (manuscrito, carpeta o colección), se filtra por «Incluir en la compilación» y por estado, se asigna un *Section Layout* a cada tipo de sección (carpeta, capítulo, escena, nota) y se ve una vista previa (documento y estructura) antes de exportar a Markdown, HTML, DOCX o PDF.
+
+- Backend en `src-tauri/src/exporter/` (puro, sin E/S) y `application/compile_service.rs` (lee el proyecto y escribe el archivo final).
+- Compilar **solo lee** el proyecto. El archivo de salida se escribe de forma atómica y se rechaza si cae dentro de la carpeta del proyecto. La configuración se guarda en el almacenamiento local de la app, no en el proyecto.
+- Crates, todas en Rust puro y sin dependencias del sistema: `pulldown-cmark` (Markdown → HTML y bloques), `zip` (paquete DOCX, solo *deflate*), `pdf-writer` + `ttf-parser` (PDF con la fuente Crimson Text incrustada, licencia SIL OFL, en `src-tauri/assets/fonts/`).
+- DOCX y PDF son *features* de Cargo activas por defecto (`export-docx`, `export-pdf`). Con `cargo build --no-default-features` solo quedan Markdown y HTML, y la interfaz desactiva los otros formatos.
+
 ## Compilar con Docker (sin instalar Rust)
 
 La imagen contiene Rust, Node y las dependencias de WebKitGTK necesarias para compilar en Linux.

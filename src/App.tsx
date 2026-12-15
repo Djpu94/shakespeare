@@ -7,6 +7,7 @@ import { SplitEditor } from "./features/editor/components/SplitEditor";
 import { useEditorServices } from "./features/editor/editorContext";
 import { useEditorStoreApi, useEditorUi } from "./features/editor/editorStore";
 import { useEditorWorkspace } from "./features/editor/useEditorWorkspace";
+import { CompileDialog } from "./features/compile/components/CompileDialog";
 import { DocumentInspector } from "./features/inspector/DocumentInspector";
 import { ProjectGate } from "./features/project/ProjectGate";
 import { useProjectStore } from "./features/project/projectStore";
@@ -31,6 +32,7 @@ export function App() {
   const stats = useStatsStoreApi();
   const statsOpen = useStats((s) => s.panelOpen);
   const [binderOpen, setBinderOpen] = useState(true);
+  const [compileOpen, setCompileOpen] = useState(false);
 
   // Instantáneas ↔ editor: antes de leer el documento se guarda lo pendiente;
   // tras restaurar se descarta lo pendiente y el editor se recarga desde disco.
@@ -95,6 +97,7 @@ export function App() {
             path={project.path}
             binderOpen={binderOpen}
             onToggleBinder={() => setBinderOpen((open) => !open)}
+            onCompile={() => setCompileOpen(true)}
           />
         )}
         <div className="flex min-h-0 flex-1">
@@ -116,6 +119,7 @@ export function App() {
         <StatusBar />
       </div>
       <SnapshotDiffDialog />
+      {compileOpen && <CompileDialog key={project.path} projectId={project.meta.id} onClose={() => setCompileOpen(false)} />}
     </SnapshotStoreContext.Provider>
     </StoryStoreContext.Provider>
   );
