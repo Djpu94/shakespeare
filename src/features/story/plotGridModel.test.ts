@@ -8,6 +8,8 @@ import {
   cellKey,
   emptyCell,
   indexCells,
+  MAX_CELL_SUMMARY,
+  normalizeCell,
   plotGridAlerts,
   plotRows,
   rowsAfterMove,
@@ -123,5 +125,31 @@ describe("mover filas", () => {
     // No sale de su capítulo.
     expect(rowsAfterMove(index, rows, "e1", -1)).toBeNull();
     expect(rowsAfterMove(index, rows, "e4", 1)).toBeNull();
+  });
+});
+
+describe("reglas de las celdas (las mismas que aplica el backend)", () => {
+  it("normaliza resumen, intensidad y personajes", () => {
+    const long = normalizeCell({ ...cell("e1"), summary: ` ${"x".repeat(MAX_CELL_SUMMARY + 50)} ` })!;
+    expect(long.summary).toHaveLength(MAX_CELL_SUMMARY);
+    expect(normalizeCell({ ...cell("e1"), intensity: 0 })!.intensity).toBe(3);
+    expect(normalizeCell({ ...cell("e1"), intensity: -4 })!.intensity).toBe(1);
+    expect(normalizeCell({ ...cell("e1"), intensity: 4.6 })!.intensity).toBe(5);
+    expect(normalizeCell({ ...cell("e1"), characterIds: ["ana", "leo", "ana"] })!.characterIds).toEqual(["ana", "leo"]);
+  });
+
+  it("una celda sin participación solo se conserva si tiene nota", () => {
+    expect(normalizeCell(cell("e1", "none"))).toBeNull();
+    expect(normalizeCell({ ...cell("e1", "none"), summary: "   " })).toBeNull();
+    expect(normalizeCell({ ...cell("e1", "none"), summary: "pista" })).not.toBeNull();
+  });
+
+  it("editar conserva la posición de las demás celdas y no muta la lista", () => {
+    const cells = [cell("e1"), cell("e2"), cell("e1", "mention", "t2")];
+    const frozen = structuredClone(cells);
+    const next = applyCellEdit(cells, { ...cell("e2", "payoff"), summary: "cierra" });
+    expect(next.map((c) => cellKey(c.nodeId, c.lineId))).toEqual(["e1::t", "e2::t", "e1::t2"]);
+    expect(next[1]!.role).toBe("payoff");
+    expect(cells).toEqual(frozen);
   });
 });

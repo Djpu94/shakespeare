@@ -5,6 +5,7 @@ import { indexTree } from "../binder/binderModel";
 import { sampleNodes } from "../binder/testing/fixtures";
 import {
   actMetrics,
+  actUpdate,
   actShares,
   applyEscaletaUpdate,
   beatTone,
@@ -118,5 +119,40 @@ describe("escaletaModel", () => {
     expect(beatTone("Ordinary World")).toBe("setup");
     expect(beatTone("Return with the Elixir")).toBe("payoff");
     expect(beatTone("Otra cosa")).toBe("neutral");
+  });
+});
+
+describe("escaletaModel · límites", () => {
+  it("el margen del ±15 % incluye los extremos", () => {
+    expect(estimateFit(850, 1000)).toBe("ok");
+    expect(estimateFit(849, 1000)).toBe("under");
+    expect(estimateFit(1150, 1000)).toBe("ok");
+    expect(estimateFit(1151, 1000)).toBe("over");
+    expect(estimateFit(900, null)).toBe("none");
+  });
+
+  it("los rangos de los actos son contiguos y suman el 100 %", () => {
+    const metrics = actMetrics(state, 90_000, {}, index);
+    metrics.forEach((m, i) => {
+      expect(m.range[1] - m.range[0]).toBeCloseTo(m.share);
+      if (i > 0) expect(m.range[0]).toBe(metrics[i - 1]!.range[1]);
+    });
+    expect(metrics.at(-1)!.range[1]).toBeCloseTo(100);
+  });
+
+  it("una edición de un id inexistente o de un acto no muta el estado original", () => {
+    const frozen = structuredClone(state);
+    const ghost = applyEscaletaUpdate(state, { ...beatUpdate(beat("nadie")), title: "x" });
+    expect(ghost).toEqual(state);
+    const a1 = applyEscaletaUpdate(state, actUpdate({ ...state.acts[0]!, targetSharePercent: 50 }));
+    expect(a1.acts[0]!.targetSharePercent).toBe(50);
+    expect(a1.acts[0]!.sequences).toBe(state.acts[0]!.sequences);
+    expect(state).toEqual(frozen);
+  });
+
+  it("subir/bajar de un id desconocido no hace nada", () => {
+    expect(moveTarget(state, "beat", "nadie", 1)).toBeNull();
+    expect(moveTarget(state, "sequence", "nadie", -1)).toBeNull();
+    expect(moveTarget(state, "act", "a3", 1)).toBeNull();
   });
 });

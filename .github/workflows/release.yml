@@ -1,7 +1,8 @@
 name: Release
 
 # Al publicar un tag vX.Y.Z se compilan los instaladores de Windows, macOS
-# (Apple Silicon e Intel) y Linux y se adjuntan a un release en borrador.
+# (Apple Silicon e Intel) y Linux y se adjuntan a un release en BORRADOR.
+# Pasos y firma: docs/RELEASE.md.
 on:
   push:
     tags: ["v*"]
@@ -10,8 +11,23 @@ permissions:
   contents: write
 
 jobs:
+  # Falla en segundos si el tag no coincide con la versión de package.json
+  # (la única fuente: tauri.conf.json la lee de ahí).
+  preflight:
+    name: Comprobar versión
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::El tag $GITHUB_REF_NAME no coincide con package.json ($version). Usa 'npm version'."
+            exit 1
+          fi
+
   build:
     name: ${{ matrix.name }}
+    needs: preflight
     strategy:
       fail-fast: false
       matrix:
@@ -31,6 +47,12 @@ jobs:
             os: ubuntu-24.04
             args: ""
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      # Firma opcional: sin estos secretos los instaladores salen sin firmar
+      # (macOS con firma ad hoc). Ver docs/RELEASE.md.
+      HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
+      HAS_NOTARIZATION: ${{ secrets.APPLE_ID != '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -44,16 +66,38 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.rust-targets }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          key: ${{ matrix.args }}
+      # Sin caché de Cargo a propósito: una caché creada en un tag solo la
+      # puede leer ese mismo tag, así que nunca se reutilizaría.
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
       - run: npm ci --no-audit --no-fund
 
+      # Un secreto vacío haría fallar al bundler: solo se exportan los que existen.
+      - name: Certificado de macOS
+        if: runner.os == 'macOS' && env.HAS_APPLE_CERT == 'true'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY; do
+            # Formato multilínea de GITHUB_ENV: admite el certificado en base64 con saltos.
+            { echo "$name<<__FIN__"; printf '%s\n' "${!name}"; echo "__FIN__"; } >> "$GITHUB_ENV"
+          done
+      - name: Notarización de macOS
+        if: runner.os == 'macOS' && env.HAS_NOTARIZATION == 'true'
+        shell: bash
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for name in APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            { echo "$name<<__FIN__"; printf '%s\n' "${!name}"; echo "__FIN__"; } >> "$GITHUB_ENV"
+          done
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -62,5 +106,5 @@ jobs:
           releaseName: skakespeare ${{ github.ref_name }}
           releaseBody: Instaladores generados automáticamente. Revisa y publica el borrador.
           releaseDraft: true
-          prerelease: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
           args: ${{ matrix.args }}

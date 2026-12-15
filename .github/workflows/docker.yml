@@ -1,0 +1,77 @@
+name: Docker
+
+# Imagen de herramientas (Rust + Node + WebKitGTK) y paquetes Linux hechos en
+# Docker. Separado de CI porque tarda ~5 min y no aporta nada al validar el
+# código: solo se ejecuta si cambia el entorno de Docker, o a mano.
+on:
+  push:
+    branches: [main]
+    paths: ["Dockerfile", ".dockerignore", ".github/workflows/docker.yml"]
+  pull_request:
+    paths: ["Dockerfile", ".dockerignore", ".github/workflows/docker.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: docker-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  BUILDER_IMAGE: ghcr.io/${{ github.repository_owner }}/skakespeare-builder
+  # La imagen solo se publica desde main.
+  PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+
+jobs:
+  docker:
+    name: Imagen Docker y paquetes Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Login en GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.BUILDER_IMAGE }}
+          tags: |
+            type=sha
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Imagen toolchain
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: toolchain
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=toolchain
+          cache-to: type=gha,scope=toolchain,mode=max
+
+      # Compilación dentro de la imagen: .deb y .AppImage como artefactos.
+      - name: Paquetes Linux en Docker
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: artifacts
+          outputs: type=local,dest=out
+          cache-from: type=gha,scope=toolchain
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux-bundles
+          path: out/
+          retention-days: 14

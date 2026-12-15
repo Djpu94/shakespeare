@@ -188,4 +188,141 @@ mod tests {
         let leftovers = fs::read_dir(dir.path()).unwrap().count();
         assert_eq!(leftovers, 1, "no quedan temporales");
     }
+
+    fn temporaries_in(dir: &Path) -> Vec<String> {
+        fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.ends_with(TMP_SUFFIX))
+            .collect()
+    }
+
+    /// En Windows el sistema puede negar el acceso un instante mientras otro
+    /// proceso reemplaza el archivo; no es corrupción.
+    fn is_transient(err: &io::Error) -> bool {
+        cfg!(windows)
+            && matches!(
+                err.kind(),
+                io::ErrorKind::PermissionDenied | io::ErrorKind::NotFound
+            )
+    }
+
+    /// Varios escritores reemplazan el mismo archivo mientras un lector lo lee
+    /// sin parar: cada lectura ve una versión completa (todos los bytes iguales
+    /// y la longitud entera), nunca una mezcla ni un archivo truncado.
+    #[test]
+    fn concurrent_writers_never_expose_partial_or_mixed_content() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+
+        const SIZE: usize = 256 * 1024;
+        const WRITERS: u8 = 4;
+        const ROUNDS: usize = 15;
+
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("tree.json");
+        write_atomic(&target, &vec![b'0'; SIZE]).unwrap();
+
+        let stop = Arc::new(AtomicBool::new(false));
+        let reader = {
+            let (stop, target) = (Arc::clone(&stop), target.clone());
+            thread::spawn(move || {
+                let mut complete_reads = 0;
+                while !stop.load(Ordering::Relaxed) {
+                    match fs::read(&target) {
+                        Ok(bytes) => {
+                            assert_eq!(bytes.len(), SIZE, "lectura truncada");
+                            assert!(bytes.iter().all(|b| *b == bytes[0]), "versiones mezcladas");
+                            complete_reads += 1;
+                        }
+                        Err(err) if is_transient(&err) => {}
+                        Err(err) => panic!("lectura fallida: {err}"),
+                    }
+                }
+                complete_reads
+            })
+        };
+
+        let writers: Vec<_> = (0..WRITERS)
+            .map(|w| {
+                let target = target.clone();
+                thread::spawn(move || {
+                    let payload = vec![b'a' + w; SIZE];
+                    let mut written = 0;
+                    for _ in 0..ROUNDS {
+                        match write_atomic(&target, &payload) {
+                            Ok(()) => written += 1,
+                            Err(err) if is_transient(&err) => {}
+                            Err(err) => panic!("escritura fallida: {err}"),
+                        }
+                    }
+                    written
+                })
+            })
+            .collect();
+        let written: usize = writers.into_iter().map(|h| h.join().unwrap()).sum();
+        stop.store(true, Ordering::Relaxed);
+        let reads = reader.join().unwrap();
+
+        assert!(written > 0, "ninguna escritura terminó");
+        assert!(reads > 0, "el lector no llegó a leer");
+        let last = fs::read(&target).unwrap();
+        assert_eq!(last.len(), SIZE);
+        assert!((b'a'..b'a' + WRITERS).contains(&last[0]));
+        assert!(last.iter().all(|b| *b == last[0]));
+        assert_eq!(temporaries_in(dir.path()), Vec::<String>::new());
+    }
+
+    /// Si el reemplazo falla (aquí el destino es un directorio) el destino
+    /// queda como estaba y el temporal se borra.
+    #[test]
+    fn failed_replace_keeps_target_and_removes_temporary() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("ocupado");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("dentro.txt"), b"intacto").unwrap();
+
+        assert!(write_atomic(&target, b"nuevo").is_err());
+
+        assert!(target.is_dir());
+        assert_eq!(fs::read(target.join("dentro.txt")).unwrap(), b"intacto");
+        assert_eq!(temporaries_in(dir.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn round_trips_empty_large_and_unicode_payloads() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("capítulo ñ 🌊.md");
+
+        write_atomic(&target, b"").unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"");
+
+        let text = "---\nid: x\n---\r\n\r\nÁrbol, «niño» y 🌊.\r\n".repeat(2000);
+        write_atomic(&target, text.as_bytes()).unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), text);
+
+        let big: Vec<u8> = (0..4 * 1024 * 1024).map(|i| (i % 251) as u8).collect();
+        write_atomic(&target, &big).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), big);
+        assert_eq!(temporaries_in(dir.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn rejects_paths_without_directory_or_file_name() {
+        for path in [Path::new("suelto.json"), Path::new("/")] {
+            let err = write_atomic(path, b"x").unwrap_err();
+            assert_eq!(err.kind(), io::ErrorKind::InvalidInput, "{path:?}");
+        }
+    }
+
+    #[test]
+    fn temporaries_are_hidden_siblings_of_the_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("tree.json");
+        let (parent, tmp) = temp_path_for(&target).unwrap();
+        assert_eq!(parent, dir.path(), "mismo directorio => mismo volumen");
+        let name = tmp.file_name().unwrap().to_string_lossy();
+        assert!(name.starts_with(".tree.json.") && name.ends_with(TMP_SUFFIX));
+        assert_ne!(tmp, temp_path_for(&target).unwrap().1, "nombres únicos");
+    }
 }

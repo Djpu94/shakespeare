@@ -1,14 +1,22 @@
 name: CI
 
+# Lint, tests y compilación de prueba en Linux, macOS y Windows.
+#
+# - Se ejecuta en pull requests y al fusionar en `main` (no en cada push de una
+#   rama: abrir el PR basta y evita ejecutar todo dos veces). Para probar una
+#   rama sin PR: Actions → CI → Run workflow.
+# - Los cambios que solo tocan documentación no lo disparan.
 on:
   push:
-    branches: [main, "feature/**"]
+    branches: [main]
+    paths-ignore: ["**/*.md", ".claude/**", "docs/**"]
   pull_request:
+    paths-ignore: ["**/*.md", ".claude/**", "docs/**"]
   workflow_dispatch:
 
-# Un push nuevo cancela la ejecución anterior de la misma rama.
+# Un push nuevo al mismo PR (o a main) cancela la ejecución anterior.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -17,133 +25,92 @@ permissions:
 env:
   NODE_VERSION: "24"
   CARGO_TERM_COLOR: always
-  BUILDER_IMAGE: ghcr.io/${{ github.repository_owner }}/skakespeare-builder
+  RUST_BACKTRACE: short
 
 jobs:
-  # Las ramas que aún no contienen la app (p. ej. main antes de fusionar las
-  # features) solo construyen la imagen de herramientas.
-  detect:
-    name: Detectar contenido
-    runs-on: ubuntu-24.04
-    outputs:
-      app: ${{ steps.check.outputs.app }}
-    steps:
-      - uses: actions/checkout@v7
-      - id: check
-        run: |
-          if [ -f package.json ] && [ -f src-tauri/Cargo.toml ]; then
-            echo "app=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "app=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Sin package.json o src-tauri/Cargo.toml: se omiten los jobs de la app."
-          fi
-
   frontend:
-    name: Frontend (typecheck, Vitest, build)
-    needs: detect
-    if: needs.detect.outputs.app == 'true'
+    name: Frontend · tsc, ESLint, Vitest
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/eslint/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint:setup
+      - name: tsc
+        run: npm run typecheck
+      - name: ESLint
+        run: npm run lint
+      - name: Vitest
+        run: npm test
+      - name: Build web
+        run: npx vite build
+
+  rust:
+    name: Rust · ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # fmt y clippy no dependen de la plataforma: solo en Linux.
+          - { name: Linux, os: ubuntu-24.04, lint: true }
+          - { name: macOS, os: macos-latest, lint: false }
+          - { name: Windows, os: windows-latest, lint: false }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Dependencias de sistema de Tauri
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: ${{ matrix.lint && 'clippy, rustfmt' || '' }}
+
+      # Caché de ~/.cargo y src-tauri/target. Solo `main` la guarda: los PR la
+      # reutilizan sin llenar el límite de 10 GB con cachés de ramas.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
-      - uses: actions/upload-artifact@v7
-        with:
-          name: web-dist
-          path: dist/
-          retention-days: 7
+      # `tauri::generate_context!` exige que exista ../dist al compilar.
+      - run: npx vite build
 
-  rust:
-    name: Rust (cargo test, clippy, fmt)
-    needs: detect
-    if: needs.detect.outputs.app == 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - name: Dependencias de sistema de Tauri
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      # tauri::generate_context! necesita el frontend compilado en ../dist.
-      - run: npm ci --no-audit --no-fund && npm run build
       - name: cargo fmt
+        if: matrix.lint
         working-directory: src-tauri
         run: cargo fmt --check
       - name: cargo clippy
+        if: matrix.lint
         working-directory: src-tauri
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
+
       - name: cargo test
         working-directory: src-tauri
-        run: cargo test --all-targets
+        run: cargo test --locked --all-targets
 
-  docker:
-    name: Imagen Docker y paquetes Linux
-    needs: detect
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
-
-      - name: Login en GHCR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - id: meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ${{ env.BUILDER_IMAGE }}
-          tags: |
-            type=sha
-            type=raw,value=latest,enable={{is_default_branch}}
-
-      # Imagen de herramientas: se publica en GHCR solo desde main.
-      - name: Imagen toolchain
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          target: toolchain
-          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=toolchain
-          cache-to: type=gha,scope=toolchain,mode=max
-
-      # Compilación dentro de la imagen: .deb y .AppImage como artefactos del workflow.
-      - name: Paquetes Linux en Docker
-        if: needs.detect.outputs.app == 'true'
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          target: artifacts
-          outputs: type=local,dest=out
-          cache-from: type=gha,scope=toolchain
-      - uses: actions/upload-artifact@v7
-        if: needs.detect.outputs.app == 'true'
-        with:
-          name: linux-bundles
-          path: out/
-          retention-days: 14
+      # Compila la app como en una release (protocolo propio, frontend
+      # embebido) pero en debug y sin instaladores: comprueba que enlaza en
+      # cada sistema sin el coste de empaquetar.
+      - name: tauri build (prueba, sin instaladores)
+        run: npm run tauri -- build --debug --no-bundle --ci

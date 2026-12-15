@@ -13,6 +13,9 @@ mod domain;
 mod exporter;
 mod infrastructure;
 
+#[cfg(test)]
+mod integration_tests;
+
 use commands::state::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

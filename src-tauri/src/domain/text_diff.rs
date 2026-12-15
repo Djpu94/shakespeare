@@ -182,4 +182,184 @@ mod tests {
         let diff = diff_lines("a\r\nb", "a\r\nb\r\n");
         assert!(diff.lines.iter().all(|l| !l.text.ends_with(['\r', '\n'])));
     }
+
+    // ----------------------------------------------------------- invariantes
+
+    /// Generador congruencial: textos «aleatorios» pero idénticos en cada
+    /// ejecución y plataforma (sin dependencias nuevas ni tests intermitentes).
+    struct Lcg(u64);
+
+    impl Lcg {
+        fn next(&mut self) -> usize {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (self.0 >> 33) as usize
+        }
+        fn below(&mut self, n: usize) -> usize {
+            self.next() % n
+        }
+    }
+
+    const WORDS: &[&str] = &[
+        "la", "luz", "giraba", "sobre", "el", "mar", "canción", "faro", "niño", "«dijo»", "—Ana",
+        "🌊", "año", "Über", "", "  ", "\t", "fin.",
+    ];
+
+    fn random_paragraph(rng: &mut Lcg) -> String {
+        (0..rng.below(8))
+            .map(|_| WORDS[rng.below(WORDS.len())])
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    fn random_text(rng: &mut Lcg) -> Vec<String> {
+        (0..rng.below(12)).map(|_| random_paragraph(rng)).collect()
+    }
+
+    /// Variante del texto: borra, inserta, modifica o mueve párrafos.
+    fn mutate(rng: &mut Lcg, lines: &[String]) -> Vec<String> {
+        let mut out = lines.to_vec();
+        for _ in 0..rng.below(5) {
+            let at = rng.below(out.len() + 1);
+            match rng.below(4) {
+                0 if at < out.len() => {
+                    out.remove(at);
+                }
+                1 => out.insert(at, random_paragraph(rng)),
+                2 if at < out.len() => {
+                    out[at] = format!("{} {}", out[at], WORDS[rng.below(WORDS.len())]);
+                }
+                _ if at < out.len() => {
+                    let moved = out.remove(at);
+                    let to = rng.below(out.len() + 1);
+                    out.insert(to, moved);
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    fn join(lines: &[String], eol: &str, final_eol: bool) -> String {
+        let mut text = lines.join(eol);
+        if final_eol && !lines.is_empty() {
+            text.push_str(eol);
+        }
+        text
+    }
+
+    /// Propiedades que la vista de comparación da por hechas.
+    fn assert_invariants(old: &str, new: &str) {
+        let diff = diff_lines(old, new);
+        let ctx = || format!("old={old:?}\nnew={new:?}");
+
+        // 1. Con las líneas sin cambios + eliminadas se recompone la instantánea,
+        //    y con las sin cambios + añadidas, el borrador.
+        let side = |skip: DiffLineKind| -> Vec<&str> {
+            diff.lines
+                .iter()
+                .filter(|l| l.kind != skip)
+                .map(|l| l.text.as_str())
+                .collect()
+        };
+        assert_eq!(
+            side(DiffLineKind::Added),
+            old.lines().collect::<Vec<_>>(),
+            "{}",
+            ctx()
+        );
+        assert_eq!(
+            side(DiffLineKind::Removed),
+            new.lines().collect::<Vec<_>>(),
+            "{}",
+            ctx()
+        );
+
+        // 2. Los contadores cuadran con las líneas tipadas.
+        let count = |k| diff.lines.iter().filter(|l| l.kind == k).count() as u32;
+        assert_eq!(diff.added_lines, count(DiffLineKind::Added), "{}", ctx());
+        assert_eq!(
+            diff.removed_lines,
+            count(DiffLineKind::Removed),
+            "{}",
+            ctx()
+        );
+
+        // 3. Numeración: 1..n sin saltos en cada lado, y solo donde corresponde.
+        let (mut next_old, mut next_new) = (1, 1);
+        for line in &diff.lines {
+            assert_eq!(
+                line.old_line.is_some(),
+                line.kind != DiffLineKind::Added,
+                "{}",
+                ctx()
+            );
+            assert_eq!(
+                line.new_line.is_some(),
+                line.kind != DiffLineKind::Removed,
+                "{}",
+                ctx()
+            );
+            if let Some(n) = line.old_line {
+                assert_eq!(n, next_old, "{}", ctx());
+                next_old += 1;
+            }
+            if let Some(n) = line.new_line {
+                assert_eq!(n, next_new, "{}", ctx());
+                next_new += 1;
+            }
+            // 4. Nada de saltos de línea en el texto mostrado.
+            assert!(
+                !line.text.contains(['\r', '\n']),
+                "{:?} {}",
+                line.text,
+                ctx()
+            );
+            // 5. Los segmentos, si los hay, recomponen la línea y mezclan
+            //    partes cambiadas y sin cambiar.
+            if !line.segments.is_empty() {
+                assert_ne!(line.kind, DiffLineKind::Unchanged);
+                let joined: String = line.segments.iter().map(|s| s.text.as_str()).collect();
+                assert_eq!(joined, line.text, "{}", ctx());
+                assert!(line.segments.iter().any(|s| s.changed));
+                assert!(line.segments.iter().any(|s| !s.changed));
+            }
+        }
+
+        // 6. Comparar un texto consigo mismo no muestra cambios.
+        let same = diff_lines(new, new);
+        assert_eq!((same.added_lines, same.removed_lines), (0, 0), "{}", ctx());
+    }
+
+    #[test]
+    fn invariants_hold_for_edge_cases() {
+        for (old, new) in [
+            ("", ""),
+            ("", "a"),
+            ("a", ""),
+            ("a", "a\n"),
+            ("a\n", "a"),
+            ("\n\n\n", "\n"),
+            ("a\r\nb\r\n", "a\nb\n"),
+            ("uno\r\ndos", "uno\r\ndos modificado\r\n"),
+            ("🌊 mar\n", "🌊 mar y faro\n"),
+            ("  sangría\n\tcódigo\n", "\tcódigo\n  sangría\n"),
+        ] {
+            assert_invariants(old, new);
+        }
+    }
+
+    #[test]
+    fn invariants_hold_for_generated_texts() {
+        let mut rng = Lcg(0x5ca1_ab1e);
+        for _ in 0..400 {
+            let eol = if rng.below(3) == 0 { "\r\n" } else { "\n" };
+            let old = random_text(&mut rng);
+            let new = mutate(&mut rng, &old);
+            let (old_final, new_final) = (rng.below(2) == 0, rng.below(2) == 0);
+            assert_invariants(&join(&old, eol, old_final), &join(&new, eol, new_final));
+        }
+    }
 }

@@ -18,6 +18,9 @@ import {
 import { InlineSynopsis, ProgressBar, TargetInput, TaxonomyChip } from "./fields";
 import { openNode } from "./openNode";
 
+/** Vacío estable: un `[]` nuevo en cada render invalidaría el `useMemo` de las filas. */
+const NO_TAXONOMY: readonly TaxonomyItem[] = [];
+
 const ROW_HEIGHT = 44;
 const COLUMNS_KEY = "skakespeare.outliner.columns";
 
@@ -94,9 +97,9 @@ export function Outliner({ pane, items }: { pane: PaneId; items: string[] }) {
     return () => observer.disconnect();
   }, []);
 
-  const labels = taxonomy?.labels ?? [];
-  const statuses = taxonomy?.statuses ?? [];
-  const keywords = taxonomy?.keywords ?? [];
+  const labels = taxonomy?.labels ?? NO_TAXONOMY;
+  const statuses = taxonomy?.statuses ?? NO_TAXONOMY;
+  const keywords = taxonomy?.keywords ?? NO_TAXONOMY;
   const roots = useMemo(() => cardIds(index, items), [index, items]);
   const rows = useMemo(
     () => outlineRows(index, roots, collapsed, sort, { totals, labels, statuses, keywords }),
