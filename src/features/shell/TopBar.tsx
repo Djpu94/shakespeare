@@ -1,4 +1,4 @@
-import { PanelLeft, PanelRight, Target } from "lucide-react";
+import { FileOutput, PanelLeft, PanelRight, Target } from "lucide-react";
 
 import { IconButton } from "../editor/components/IconButton";
 import { useEditorStoreApi, useEditorUi } from "../editor/editorStore";
@@ -13,11 +13,14 @@ export function TopBar({
   path,
   binderOpen,
   onToggleBinder,
+  onCompile,
 }: {
   title: string;
   path: string;
   binderOpen: boolean;
   onToggleBinder(): void;
+  /** Abre el diálogo «Compilar». */
+  onCompile(): void;
 }) {
   const ui = useEditorStoreApi();
   const stats = useStatsStoreApi();
@@ -38,6 +41,14 @@ export function TopBar({
       <ViewSwitcher />
       <div className="flex min-w-0 items-center justify-end gap-1.5">
         <SaveStatus />
+        <button
+          type="button"
+          title="Compilar y exportar el manuscrito (Markdown, HTML, DOCX, PDF)"
+          onClick={onCompile}
+          className="flex shrink-0 items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
+        >
+          <FileOutput className="size-3.5" aria-hidden /> Compilar
+        </button>
         <button
           type="button"
           aria-pressed={statsOpen}

@@ -6,6 +6,7 @@ use serde::{Serialize, Serializer};
 use thiserror::Error;
 
 use crate::domain::error::DomainError;
+use crate::exporter::error::CompileError;
 
 pub type AppResult<T> = Result<T, AppError>;
 
@@ -53,6 +54,13 @@ pub enum AppError {
     #[error("la instantánea {0} está dañada o se modificó fuera de skakespeare")]
     SnapshotCorrupted(String),
 
+    #[error(transparent)]
+    Compile(#[from] CompileError),
+
+    /// Ruta del archivo de salida rechazada (extensión, carpeta, dentro del proyecto...).
+    #[error("ruta de salida no válida: {0}")]
+    InvalidOutputPath(String),
+
     #[error("error interno: {0}")]
     Internal(String),
 }
@@ -96,6 +104,9 @@ impl AppError {
             Self::DirectoryNotFound(_) => "directoryNotFound",
             Self::NoProjectOpen => "noProjectOpen",
             Self::SnapshotCorrupted(_) => "snapshotCorrupted",
+            Self::Compile(CompileError::InvalidConfig(_)) => "invalidCompileConfig",
+            Self::Compile(CompileError::Render(_)) => "compileFailed",
+            Self::InvalidOutputPath(_) => "invalidOutputPath",
             Self::Internal(_) => "internal",
         }
     }

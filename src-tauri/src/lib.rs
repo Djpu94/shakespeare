@@ -4,11 +4,13 @@
 //! - `domain`: modelos y reglas puras, sin E/S.
 //! - `application`: casos de uso y puertos (traits) que la infraestructura implementa.
 //! - `infrastructure`: disco (escritura atómica, repositorio de proyecto) y SQLite.
+//! - `exporter`: compilación del manuscrito y exportadores (puro, sin E/S).
 //! - `commands`: frontera IPC con el frontend (Tauri).
 
 mod application;
 mod commands;
 mod domain;
+mod exporter;
 mod infrastructure;
 
 use commands::state::AppState;
@@ -66,6 +68,9 @@ pub fn run() {
             commands::story::clean_escaleta_orphans,
             commands::story::upsert_plot_cell,
             commands::story::reorder_plot_rows,
+            commands::compile::get_compile_defaults,
+            commands::compile::preview_compile,
+            commands::compile::run_compile,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar skakespeare");

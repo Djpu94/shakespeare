@@ -4,6 +4,7 @@
 // - application/ports.rs           (IndexStats, SearchHit)
 // - application/binder_service.rs  (BinderSnapshot, BinderMutation)
 // - commands/*.rs                  (firmas de comandos -> BackendCommands)
+// - exporter/{config,mod,resolve}.rs y application/compile_service.rs (compilación)
 // Las fechas viajan como strings RFC 3339 (UTC).
 
 export type IsoDateTime = string;
@@ -390,6 +391,124 @@ export interface DocumentSaved {
   indexWarning: string | null;
 }
 
+// ------------------------------------------------------------- Compilación
+
+export type ExportFormat = "markdown" | "html" | "docx" | "pdf";
+
+export type CompileScope =
+  | { type: "manuscript" }
+  /** La carpeta o documento y su contenido (el nodo también se emite). */
+  | { type: "folder"; nodeId: string }
+  /** Los documentos de la colección, en su orden, sin sus descendientes. */
+  | { type: "collection"; collectionId: string };
+
+export interface CompileFilter {
+  /** Un nodo desmarcado excluye también todo su subárbol. */
+  respectIncludeInCompile: boolean;
+  /** Vacío = cualquier estado. */
+  statusIds: string[];
+  /** Con `statusIds` no vacío: si entran también los nodos sin estado. */
+  includeWithoutStatus: boolean;
+}
+
+/** Decide qué layout se aplica: carpetas, capítulos, escenas y el resto (notas, fichas). */
+export type SectionType = "folder" | "chapter" | "scene" | "text";
+
+export type NumberStyle = "none" | "arabic" | "romanUpper" | "romanLower" | "wordsLower" | "wordsCapitalized";
+
+export type TextCase = "asIs" | "upper";
+
+export type Alignment = "left" | "center";
+
+/** Entre dos secciones consecutivas con el mismo layout. */
+export type Separator =
+  | { type: "none" }
+  | { type: "blankLine" }
+  | { type: "text"; text: string }
+  | { type: "pageBreak" };
+
+export interface SectionLayout {
+  id: string;
+  name: string;
+  showTitle: boolean;
+  /** `{n}` = número, `{title}` = título del nodo. */
+  titleTemplate: string;
+  numbering: NumberStyle;
+  /** Reinicia la numeración en cada carpeta contenedora. */
+  restartNumbering: boolean;
+  titleCase: TextCase;
+  titleAlign: Alignment;
+  /** 1–6. */
+  headingLevel: number;
+  includeSynopsis: boolean;
+  includeText: boolean;
+  pageBreakBefore: boolean;
+  separator: Separator;
+}
+
+/** Id de layout por tipo de sección. */
+export type LayoutAssignments = Record<SectionType, string>;
+
+export type PageSize = "a4" | "a5" | "letter";
+
+export interface DocumentSettings {
+  title: string;
+  author: string;
+  titlePage: boolean;
+  pageSize: PageSize;
+  /** 8–24 pt. */
+  fontSizePt: number;
+  /** 1–3. */
+  lineSpacing: number;
+  /** 10–50 mm. */
+  marginMm: number;
+  indentParagraphs: boolean;
+}
+
+export interface CompileConfig {
+  format: ExportFormat;
+  scope: CompileScope;
+  filter: CompileFilter;
+  layouts: SectionLayout[];
+  assignments: LayoutAssignments;
+  document: DocumentSettings;
+}
+
+export type CompileExclusion = "excludedFromCompile" | "excludedByAncestor" | "status" | "notCompilable";
+
+export interface CompilePreviewEntry {
+  nodeId: string;
+  title: string;
+  kind: BinderNodeKind;
+  depth: number;
+  included: boolean;
+  /** `false`: entra solo como estructura (título, sin texto). */
+  textIncluded: boolean;
+  exclusion: CompileExclusion | null;
+  layoutName: string | null;
+  /** Encabezado tal como saldrá. */
+  heading: string | null;
+  wordCount: number;
+}
+
+export interface CompilePreview {
+  entries: CompilePreviewEntry[];
+  sections: number;
+  wordCount: number;
+  /** Documento HTML completo (el del exportador HTML). */
+  html: string;
+}
+
+export interface CompileResult {
+  path: string;
+  format: ExportFormat;
+  bytes: number;
+  sections: number;
+  wordCount: number;
+  /** Avisos sobre el archivo generado (p. ej. caracteres que el PDF no puede mostrar). */
+  warnings: string[];
+}
+
 // ---------------------------------------------------------------- Errores
 
 export type AppErrorKind =
@@ -412,6 +531,9 @@ export type AppErrorKind =
   | "notAProject"
   | "directoryNotFound"
   | "noProjectOpen"
+  | "invalidCompileConfig"
+  | "compileFailed"
+  | "invalidOutputPath"
   | "internal";
 
 /** Forma con la que se rechaza la promesa de `invoke` cuando un comando falla. */
@@ -466,6 +588,9 @@ export interface BackendCommands {
   upsert_collection: [{ collection: CollectionInput }, BinderMutation];
   delete_collection: [{ collectionId: string }, BinderMutation];
   resolve_collection: [{ collectionId: string }, string[]];
+  get_compile_defaults: [NoArgs, CompileConfig];
+  preview_compile: [{ config: CompileConfig }, CompilePreview];
+  run_compile: [{ config: CompileConfig; outputPath: string }, CompileResult];
   search_binder: [{ query: string; limit: number | null }, SearchHit[]];
   get_story_bible: [Record<string, never>, StoryBible];
   save_character_sheet: [{ sheet: CharacterSheet }, StoryBible];

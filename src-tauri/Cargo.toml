@@ -25,6 +25,13 @@ uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 similar = { version = "2.7.0", features = ["inline"] }
 sha2 = "0.10.9"
+# Compilación/exportación (src/exporter). Markdown → HTML y bloques.
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+# DOCX: solo el empaquetado ZIP con deflate (el XML se escribe a mano).
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# PDF: escritor de bajo nivel + métricas de las fuentes incrustadas (assets/fonts).
+pdf-writer = { version = "0.16" }
+ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 tempfile = "3"
