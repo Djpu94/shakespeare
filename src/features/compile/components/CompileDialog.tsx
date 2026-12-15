@@ -72,6 +72,7 @@ export function CompileDialog({
       cancelled = true;
     };
     // Solo al abrir: el binder no cambia con el diálogo abierto (es modal).
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ver comentario anterior
   }, [api, projectId]);
 
   // Vista previa con retardo; descarta respuestas de peticiones viejas.

@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
+    "lint": "node tools/eslint/node_modules/eslint/bin/eslint.js -c tools/eslint/eslint.config.js --max-warnings 0 --cache --cache-location node_modules/.cache/eslint/ .",
+    "lint:setup": "npm ci --prefix tools/eslint --no-audit --no-fund",
     "test": "vitest run",
     "test:watch": "vitest",
     "tauri": "tauri"

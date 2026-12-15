@@ -31,6 +31,7 @@ export function WorldView() {
   useEffect(() => {
     if (focused && ids.includes(focused)) story.getState().selectWorld(focused);
     // `ids` cambia de identidad en cada render: basta con reaccionar al foco.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ver comentario anterior
   }, [focused, story]);
 
   const create = async () => {

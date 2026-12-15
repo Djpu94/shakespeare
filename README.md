@@ -6,11 +6,17 @@ Aplicación de escritorio *local-first* para escritores (Tauri v2 + React + SQLi
 
 ```bash
 npm ci
+npm run lint:setup     # una vez: instala ESLint (tools/eslint)
 npm run tauri dev      # app con recarga en caliente
 npm test               # Vitest
-npm run typecheck      # TypeScript
-cd src-tauri && cargo test
+npm run typecheck      # TypeScript (tsc 7)
+npm run lint           # ESLint
+cd src-tauri && cargo test && cargo clippy --all-targets -- -D warnings
 ```
+
+ESLint vive en `tools/eslint/` con su propio `package.json`. `typescript-eslint` necesita la API JS de TypeScript ≤ 6, y el proyecto usa TypeScript 7, que ya no la expone. Ahí, TypeScript 6 solo se usa para parsear; el typecheck lo hace `tsc` 7.
+
+Las pruebas de integración de Rust (`src-tauri/src/integration_tests/`) recorren casos de uso completos sobre un proyecto real en disco y el índice SQLite. Entre otras cosas comprueban que el índice que se mantiene de forma incremental es idéntico, tabla a tabla, al que da reconstruirlo desde disco.
 
 ## Compilar y exportar el manuscrito
 
@@ -40,11 +46,10 @@ docker build --target toolchain -t skakespeare-builder .
 
 | Workflow | Cuándo | Qué hace |
 |---|---|---|
-| `ci.yml` | push a `main` y `feature/**`, pull requests | Frontend (typecheck, Vitest, build), Rust (`fmt`, `clippy -D warnings`, `test`), imagen Docker y paquetes Linux como artefactos |
-| `release.yml` | tag `v*` | Instaladores de Windows, macOS (ARM e Intel) y Linux en un release en borrador |
+| `ci.yml` | pull requests y push a `main` (no si solo cambia documentación) | Frontend: `tsc`, ESLint, Vitest y build web. Rust en Linux, macOS y Windows: `cargo test` y compilación de prueba de Tauri (`--debug --no-bundle`); `fmt` y `clippy -D warnings` solo en Linux |
+| `release.yml` | tag `v*` | Instaladores de Windows, macOS (ARM e Intel) y Linux en un release en borrador. Ver [docs/RELEASE.md](docs/RELEASE.md) |
+| `docker.yml` | cambios en `Dockerfile`, o a mano | Imagen de herramientas (publicada en GHCR desde `main`) y paquetes Linux hechos en Docker |
 
-- La imagen `ghcr.io/<owner>/skakespeare-builder` se publica en GHCR solo desde `main` (etiquetas `latest` y `sha-…`).
-- Las ramas que todavía no contienen la app (sin `package.json` o `src-tauri/Cargo.toml`) solo construyen la imagen de herramientas.
-- Para publicar una versión: actualiza `version` en `src-tauri/tauri.conf.json` y `package.json`, crea el tag `vX.Y.Z` y haz push del tag.
-
-Los instaladores no están firmados. Windows SmartScreen y macOS Gatekeeper mostrarán un aviso hasta que se configuren los certificados de firma.
+- Cachés: npm (`setup-node`) y Cargo (`Swatinem/rust-cache`). La de Cargo solo se guarda desde `main`; los PR la reutilizan sin llenar el límite de 10 GB.
+- Para ejecutar el CI en una rama sin PR: *Actions → CI → Run workflow*.
+- Publicar una versión: `npm version X.Y.Z && git push --follow-tags`. Los detalles y la firma están en [docs/RELEASE.md](docs/RELEASE.md).

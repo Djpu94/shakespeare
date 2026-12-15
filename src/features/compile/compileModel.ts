@@ -45,6 +45,7 @@ export const EXCLUSION_LABELS: Record<CompileExclusion, string> = {
 export function suggestFileName(title: string, format: ExportFormat): string {
   const base =
     title
+      // eslint-disable-next-line no-control-regex -- se quitan a propósito los caracteres de control
       .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "")
       .replace(/\s+/g, " ")
       .trim()

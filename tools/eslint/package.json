@@ -1,0 +1,14 @@
+{
+  "name": "skakespeare-eslint",
+  "private": true,
+  "type": "module",
+  "description": "ESLint aislado: typescript-eslint necesita la API JS de TypeScript 6; el proyecto compila con TypeScript 7 (nativo).",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0"
+  }
+}

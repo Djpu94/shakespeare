@@ -326,6 +326,7 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
       const done = () => {
         if (pendingEscaleta.get(sent.id) === sent) pendingEscaleta.delete(sent.id);
       };
+      const mine = generation;
       const result = await perform(
         () => api.updateEscaletaItem(sent),
         (story) => {
@@ -333,7 +334,8 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
           return withPending(story);
         },
       );
-      if (!result) {
+      // Descartada por cambiar de proyecto: no hay nada que releer.
+      if (!result && mine === generation) {
         // Rechazada (p. ej. un punto de vista que ya no existe): se relee lo guardado.
         done();
         const error = get().error;
@@ -527,6 +529,7 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
         const done = () => {
           if (pendingCells.get(key) === cell) pendingCells.delete(key);
         };
+        const mine = generation;
         const result = await perform(
           () => api.upsertPlotCell(cell),
           (story) => {
@@ -534,7 +537,8 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
             return withPending(story);
           },
         );
-        if (!result) {
+        // Descartada por cambiar de proyecto: no hay nada que releer.
+        if (!result && mine === generation) {
           // Rechazada: se descarta lo optimista y se relee lo guardado (sin perder el aviso).
           done();
           const error = get().error;

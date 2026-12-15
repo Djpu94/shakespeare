@@ -187,6 +187,7 @@ function LoadedScrivenings({
       savers.clear();
     };
     // Una vez por montaje: el editor y la lista inicial no cambian.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ver comentario anterior
   }, [editor]);
 
   // Ctrl+K: lo que sigue al cursor pasa a un documento nuevo del binder.
