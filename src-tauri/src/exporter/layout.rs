@@ -79,8 +79,16 @@ pub fn apply_layouts(
             level: layout.heading_level,
             align: layout.title_align,
         });
+        // Una sola línea: los saltos de la sinopsis romperían el énfasis en
+        // Markdown y en DOCX saldrían como espacios dobles.
         let synopsis = (layout.include_synopsis && entry.with_text)
-            .then(|| entry.synopsis.trim().to_string())
+            .then(|| {
+                entry
+                    .synopsis
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
             .filter(|s| !s.is_empty());
         let body = if layout.include_text && entry.with_text {
             bodies
@@ -123,7 +131,13 @@ pub fn apply_layouts(
             heading,
             synopsis,
             body,
-            heading_base: layout.heading_level,
+            // Sin título visible, los `#` del texto cuelgan del nivel superior
+            // (en una escena sin título, `#` pasa a H2 bajo el capítulo H1).
+            heading_base: if layout.show_title {
+                layout.heading_level
+            } else {
+                layout.heading_level - 1
+            },
         });
     }
 
@@ -187,8 +201,9 @@ mod tests {
 
     #[test]
     fn default_layouts_number_chapters_and_separate_scenes() {
-        let config = CompileConfig::defaults("Novela").normalized().unwrap();
-        let doc = compile(&config);
+        let mut config = CompileConfig::defaults("Novela");
+        config.assignments.chapter = "numbered".into();
+        let doc = compile(&config.normalized().unwrap());
         let summary: Vec<_> = doc
             .sections
             .iter()
@@ -250,6 +265,32 @@ mod tests {
             .map(|s| s.heading.as_ref().unwrap().text.as_str())
             .collect();
         assert_eq!(titles, ["ESCENA UNO", "ESCENA DOS", "ESCENA UNO"]);
+    }
+
+    #[test]
+    fn synopsis_is_one_line_and_hidden_titles_lift_body_headings() {
+        let mut config = CompileConfig::defaults("Novela");
+        for layout in &mut config.layouts {
+            layout.include_synopsis = true;
+        }
+        let config = config.normalized().unwrap();
+        let mut tree = sample_tree();
+        tree.require_mut("a").unwrap().synopsis = "Dos\n\nlíneas  aquí".into();
+        let plan =
+            resolve_plan(&tree, &ResolvedScope::Manuscript, &CompileFilter::default()).unwrap();
+        let doc = apply_layouts(&config, &plan, &bodies());
+        let scene = doc.sections.iter().find(|s| s.node_id == "a").unwrap();
+        assert_eq!(scene.synopsis.as_deref(), Some("Dos líneas aquí"));
+        // Escena sin título (nivel 2): su `#` cuelga del capítulo (H1) → H2.
+        assert_eq!(scene.heading_base, 1);
+        let chapter = doc.sections.iter().find(|s| s.node_id == "cap1").unwrap();
+        assert_eq!(chapter.heading_base, 1);
+    }
+
+    #[test]
+    fn default_chapter_layout_does_not_repeat_the_number() {
+        let doc = compile(&CompileConfig::defaults("Novela").normalized().unwrap());
+        assert_eq!(doc.sections[0].heading.as_ref().unwrap().text, "CAP1");
     }
 
     #[test]

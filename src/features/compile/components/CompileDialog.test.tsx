@@ -41,7 +41,6 @@ function previewFor(config: CompileConfig): CompilePreview {
     sections: 1,
     wordCount: 12345,
     html: `<!DOCTYPE html><p>${config.document.title}</p>`,
-    availableFormats: ["markdown", "html", "docx", "pdf"],
   };
 }
 
@@ -52,7 +51,7 @@ function setup() {
     preview: vi.fn(async (config: CompileConfig) => previewFor(config)),
     run: vi.fn(async (config: CompileConfig, path: string) => {
       order.push(`run:${path}`);
-      return { path, format: config.format, bytes: 2048, sections: 1, wordCount: 12345 };
+      return { path, format: config.format, bytes: 2048, sections: 1, wordCount: 12345, warnings: [] };
     }),
     pickOutput: vi.fn(async (_format, name: string) => {
       order.push(`pick:${name}`);
@@ -104,7 +103,7 @@ describe("CompileDialog", () => {
         }),
       ),
     );
-    const stored = JSON.parse(localStorage.getItem("skakespeare.compile.p1")!) as CompileConfig;
+    const stored = JSON.parse(localStorage.getItem("skakespeare.compile.v2.p1")!) as CompileConfig;
     expect(stored.format).toBe("pdf");
   });
 
@@ -142,6 +141,65 @@ describe("CompileDialog", () => {
     api.run.mockRejectedValueOnce({ kind: "invalidOutputPath", message: "ruta de salida no válida: dentro del proyecto" });
     await userEvent.click(screen.getByRole("button", { name: /Exportar/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("dentro del proyecto");
+  });
+
+  it("los cuatro formatos se pueden elegir y exportar (DOCX y PDF incluidos)", async () => {
+    const { api } = setup();
+    await screen.findByTitle("Vista previa del documento");
+    for (const [name, format] of [
+      ["DOCX", "docx"],
+      ["PDF", "pdf"],
+      ["HTML", "html"],
+      ["MD", "markdown"],
+    ] as const) {
+      const radio = screen.getByRole("radio", { name });
+      expect(radio).toBeEnabled();
+      await userEvent.click(radio);
+      expect(radio).toHaveAttribute("aria-checked", "true");
+      await waitFor(() => expect(api.preview).toHaveBeenLastCalledWith(expect.objectContaining({ format })));
+    }
+    await userEvent.click(screen.getByRole("radio", { name: "PDF" }));
+    await userEvent.click(screen.getByRole("button", { name: /Exportar PDF/ }));
+    await waitFor(() => expect(api.run).toHaveBeenCalledWith(expect.objectContaining({ format: "pdf" }), "C:/Exportaciones/La novela.pdf"));
+  });
+
+  it("los campos numéricos admiten escribir valores de varias cifras", async () => {
+    const { api } = setup();
+    await screen.findByTitle("Vista previa del documento");
+    const size = screen.getByRole("spinbutton", { name: "Cuerpo (pt)" });
+    await userEvent.clear(size);
+    await userEvent.type(size, "14");
+    expect(size).toHaveValue(14);
+    await waitFor(() =>
+      expect(api.preview).toHaveBeenLastCalledWith(expect.objectContaining({ document: expect.objectContaining({ fontSizePt: 14 }) })),
+    );
+    // Fuera de rango no se aplica y al salir vuelve al último valor válido.
+    await userEvent.clear(size);
+    await userEvent.type(size, "30");
+    await userEvent.tab();
+    expect(size).toHaveValue(14);
+  });
+
+  it("muestra los avisos del exportador y no se cierra a mitad de exportación", async () => {
+    const { api, onClose } = setup();
+    await screen.findByTitle("Vista previa del documento");
+    let finish!: () => void;
+    api.run.mockImplementationOnce(
+      (config, path) =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({ path, format: config.format, bytes: 10, sections: 1, wordCount: 3, warnings: ["la fuente del PDF no tiene estos caracteres y se muestran como «?»: 🎭"] });
+        }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Exportar/ }));
+    await waitFor(() => expect(api.run).toHaveBeenCalled());
+    for (const close of screen.getAllByRole("button", { name: "Cerrar" })) expect(close).toBeDisabled();
+    await act(async () => {
+      await userEvent.keyboard("{Escape}");
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => finish());
+    expect(await screen.findByText(/Aviso: la fuente del PDF/)).toBeInTheDocument();
   });
 
   it("se cierra con Escape", async () => {

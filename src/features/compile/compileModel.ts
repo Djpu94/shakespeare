@@ -54,7 +54,11 @@ export function suggestFileName(title: string, format: ExportFormat): string {
 
 // ---------------------------------------------------------- Persistencia
 
-const STORAGE_PREFIX = "skakespeare.compile.";
+/**
+ * Versión en la clave: al cambiar los valores por defecto o el formato, las
+ * configuraciones guardadas con una versión anterior se descartan.
+ */
+const STORAGE_PREFIX = "skakespeare.compile.v2.";
 
 /**
  * La configuración se guarda en el almacenamiento local de la app, por

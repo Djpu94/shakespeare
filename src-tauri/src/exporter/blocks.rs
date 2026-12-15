@@ -2,12 +2,6 @@
 //! código, línea) con tramos de estilo. Es el modelo que pintan DOCX y PDF;
 //! HTML y Markdown no lo necesitan. El HTML crudo del texto se trata como texto.
 
-// Sin DOCX ni PDF (features desactivadas) solo se usan las opciones y `heading_number`.
-#![cfg_attr(
-    not(any(feature = "export-docx", feature = "export-pdf")),
-    allow(dead_code)
-)]
-
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

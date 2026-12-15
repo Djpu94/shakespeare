@@ -42,9 +42,9 @@ describe("compileModel", () => {
     expect(loadStoredConfig("p1", storage)).toEqual(sampleConfig());
     expect(loadStoredConfig("p2", storage)).toBeNull();
 
-    storage.setItem("skakespeare.compile.p3", "{ no es json");
+    storage.setItem("skakespeare.compile.v2.p3", "{ no es json");
     expect(loadStoredConfig("p3", storage)).toBeNull();
-    storage.setItem("skakespeare.compile.p4", JSON.stringify({ format: "pdf", layouts: [] }));
+    storage.setItem("skakespeare.compile.v2.p4", JSON.stringify({ format: "pdf", layouts: [] }));
     expect(loadStoredConfig("p4", storage)).toBeNull();
 
     forgetConfig("p1", storage);

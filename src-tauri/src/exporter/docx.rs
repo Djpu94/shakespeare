@@ -23,12 +23,13 @@ const SEPARATOR_TEXT: &str = "* * *";
 
 pub fn render_docx(doc: &CompiledDocument) -> Result<Vec<u8>, CompileError> {
     let settings = &doc.settings;
-    let parts: [(&str, String); 7] = [
+    let parts: [(&str, String); 8] = [
         ("[Content_Types].xml", content_types()),
         ("_rels/.rels", package_rels()),
         ("docProps/core.xml", core_props(settings)),
         ("word/_rels/document.xml.rels", document_rels()),
         ("word/styles.xml", styles(settings)),
+        ("word/settings.xml", doc_settings()),
         ("word/footer1.xml", footer()),
         ("word/document.xml", document(doc)),
     ];
@@ -363,6 +364,7 @@ fn content_types() -> String {
 <Default Extension=\"xml\" ContentType=\"application/xml\"/>\
 <Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>\
 <Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>\
+<Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/>\
 <Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>\
 <Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>\
 </Types>"
@@ -383,8 +385,22 @@ fn document_rels() -> String {
 <Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
 <Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>\
 <Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/>\
+<Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/>\
 </Relationships>"
         .into()
+}
+
+/// Ajustes del documento: idioma y, sobre todo, no estirar las líneas que
+/// acaban en un salto de línea manual (Mayús+Intro) en párrafos justificados;
+/// sin esto Word y LibreOffice reparten huecos enormes entre las palabras.
+fn doc_settings() -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
+<w:settings xmlns:w=\"{W_NS}\"><w:defaultTabStop w:val=\"709\"/>\
+<w:characterSpacingControl w:val=\"doNotCompress\"/>\
+<w:compat><w:doNotExpandShiftReturn/></w:compat>\
+<w:themeFontLang w:val=\"es-ES\"/></w:settings>"
+    )
 }
 
 fn core_props(s: &DocumentSettings) -> String {
@@ -445,6 +461,7 @@ mod tests {
                 "word/_rels/document.xml.rels",
                 "word/document.xml",
                 "word/footer1.xml",
+                "word/settings.xml",
                 "word/styles.xml"
             ]
         );
@@ -460,6 +477,9 @@ mod tests {
         assert!(document.contains("<w:titlePg/>"));
         assert!(part(&bytes, "docProps/core.xml").contains("<dc:creator>Ana</dc:creator>"));
         assert!(part(&bytes, "word/styles.xml").contains("w:styleId=\"BodyText\""));
+        assert!(part(&bytes, "word/settings.xml").contains("<w:doNotExpandShiftReturn/>"));
+        assert!(part(&bytes, "[Content_Types].xml").contains("/word/settings.xml"));
+        assert!(part(&bytes, "word/_rels/document.xml.rels").contains("Target=\"settings.xml\""));
     }
 
     #[test]

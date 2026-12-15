@@ -46,15 +46,6 @@ impl ExportFormat {
             Self::Pdf => &["pdf"],
         }
     }
-
-    /// `false` si este binario se compiló sin la *feature* de Cargo del formato.
-    pub fn is_available(self) -> bool {
-        match self {
-            Self::Markdown | Self::Html => true,
-            Self::Docx => cfg!(feature = "export-docx"),
-            Self::Pdf => cfg!(feature = "export-pdf"),
-        }
-    }
 }
 
 /// Qué parte del binder se compila.
@@ -222,10 +213,6 @@ pub enum PageSize {
 
 impl PageSize {
     /// Ancho y alto en puntos tipográficos (1/72").
-    #[cfg_attr(
-        not(any(feature = "export-docx", feature = "export-pdf")),
-        allow(dead_code)
-    )]
     pub fn points(self) -> (f32, f32) {
         match self {
             Self::A4 => (595.28, 841.89),
@@ -290,8 +277,10 @@ fn check_len(text: &str, max: usize, what: &str) -> Result<(), CompileError> {
 }
 
 impl CompileConfig {
-    /// Configuración inicial: capítulos con salto de página y número, escenas
-    /// sin título separadas por `* * *`.
+    /// Configuración inicial: capítulos con su título en página nueva y
+    /// escenas sin título separadas por `* * *`. El título del capítulo va tal
+    /// cual porque suele incluir ya el número («Capítulo 1»); quien titule
+    /// sus capítulos sin número puede elegir «Capítulo numerado».
     pub fn defaults(title: &str) -> Self {
         let layout = |id: &str, name: &str| SectionLayout {
             id: id.into(),
@@ -309,10 +298,14 @@ impl CompileConfig {
             separator: Separator::None,
         };
         let chapter = SectionLayout {
+            page_break_before: true,
+            ..layout("chapter", "Capítulo")
+        };
+        let numbered = SectionLayout {
             title_template: "Capítulo {n}: {title}".into(),
             numbering: NumberStyle::Arabic,
             page_break_before: true,
-            ..layout("chapter", "Capítulo numerado")
+            ..layout("numbered", "Capítulo numerado")
         };
         let part = SectionLayout {
             title_template: "Parte {n}: {title}".into(),
@@ -344,7 +337,7 @@ impl CompileConfig {
             format: ExportFormat::Docx,
             scope: CompileScope::Manuscript,
             filter: CompileFilter::default(),
-            layouts: vec![chapter, part, scene, titled, plain],
+            layouts: vec![chapter, part, scene, titled, plain, numbered],
             assignments: LayoutAssignments {
                 folder: "chapter".into(),
                 chapter: "chapter".into(),

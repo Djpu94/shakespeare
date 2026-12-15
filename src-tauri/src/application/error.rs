@@ -105,7 +105,6 @@ impl AppError {
             Self::NoProjectOpen => "noProjectOpen",
             Self::SnapshotCorrupted(_) => "snapshotCorrupted",
             Self::Compile(CompileError::InvalidConfig(_)) => "invalidCompileConfig",
-            Self::Compile(CompileError::FormatUnavailable(_)) => "formatUnavailable",
             Self::Compile(CompileError::Render(_)) => "compileFailed",
             Self::InvalidOutputPath(_) => "invalidOutputPath",
             Self::Internal(_) => "internal",

@@ -139,7 +139,10 @@ export function CompileDialog({
   const empty = ready !== null && ready.sections === 0;
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-6" onMouseDown={onClose}>
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-6"
+      onMouseDown={() => exporting.status !== "working" && onClose()}
+    >
       <div
         ref={dialog}
         role="dialog"
@@ -164,7 +167,8 @@ export function CompileDialog({
             type="button"
             aria-label="Cerrar"
             onClick={onClose}
-            className="grid size-7 place-items-center rounded-md text-ink-muted hover:bg-surface-2 hover:text-ink"
+            disabled={exporting.status === "working"}
+            className="grid size-7 place-items-center rounded-md text-ink-muted hover:bg-surface-2 hover:text-ink disabled:opacity-50"
           >
             <X className="size-4" />
           </button>
@@ -183,7 +187,6 @@ export function CompileDialog({
                 config={current}
                 onChange={update}
                 binder={binder}
-                availableFormats={ready?.availableFormats ?? null}
                 selectedLayout={selectedLayout}
                 onSelectLayout={setSelectedLayout}
               />
@@ -255,12 +258,19 @@ export function CompileDialog({
               </span>
             )}
             {exporting.status === "done" && (
-              <span className="flex items-center gap-1.5 text-emerald-300" title={exporting.result.path}>
-                <CheckCircle2 className="size-3.5 shrink-0" />
-                <span className="truncate">
-                  Guardado en {exporting.result.path} · {exporting.result.wordCount.toLocaleString("es")} palabras ·{" "}
-                  {formatBytes(exporting.result.bytes)}
+              <span className="flex flex-col gap-0.5">
+                <span className="flex items-center gap-1.5 text-emerald-300" title={exporting.result.path}>
+                  <CheckCircle2 className="size-3.5 shrink-0" />
+                  <span className="truncate">
+                    Guardado en {exporting.result.path} · {exporting.result.wordCount.toLocaleString("es")} palabras ·{" "}
+                    {formatBytes(exporting.result.bytes)}
+                  </span>
                 </span>
+                {exporting.result.warnings.map((warning) => (
+                  <span key={warning} className="truncate text-highlight" title={warning}>
+                    Aviso: {warning}
+                  </span>
+                ))}
               </span>
             )}
             {exporting.status === "idle" && (
@@ -270,7 +280,8 @@ export function CompileDialog({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md px-3 py-1.5 text-sm text-ink-muted hover:bg-surface-2 hover:text-ink"
+            disabled={exporting.status === "working"}
+            className="rounded-md px-3 py-1.5 text-sm text-ink-muted hover:bg-surface-2 hover:text-ink disabled:opacity-50"
           >
             Cerrar
           </button>

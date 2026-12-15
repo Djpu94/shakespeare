@@ -497,7 +497,6 @@ export interface CompilePreview {
   wordCount: number;
   /** Documento HTML completo (el del exportador HTML). */
   html: string;
-  availableFormats: ExportFormat[];
 }
 
 export interface CompileResult {
@@ -506,6 +505,8 @@ export interface CompileResult {
   bytes: number;
   sections: number;
   wordCount: number;
+  /** Avisos sobre el archivo generado (p. ej. caracteres que el PDF no puede mostrar). */
+  warnings: string[];
 }
 
 // ---------------------------------------------------------------- Errores
@@ -531,7 +532,6 @@ export type AppErrorKind =
   | "directoryNotFound"
   | "noProjectOpen"
   | "invalidCompileConfig"
-  | "formatUnavailable"
   | "compileFailed"
   | "invalidOutputPath"
   | "internal";

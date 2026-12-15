@@ -5,22 +5,21 @@
 //!
 //! 1. `resolve`: árbol + alcance + filtros → plan ordenado (con lo excluido y su motivo).
 //! 2. `layout`: plan + textos + *Section Layouts* → `CompiledDocument` neutro.
-//! 3. Exportadores: `markdown`, `html`, `docx` (feature `export-docx`) y `pdf`
-//!    (feature `export-pdf`). Ambas *features* van activadas por defecto.
+//! 3. Exportadores: `markdown`, `html`, `docx` y `pdf`. Se compilan siempre:
+//!    no son *features* opcionales porque `tauri dev` compila con
+//!    `--no-default-features` y desactivaría DOCX y PDF sin avisar.
 //!
 //! Crates: `pulldown-cmark` (Markdown → HTML/bloques), `zip` (paquete DOCX),
 //! `pdf-writer` + `ttf-parser` (PDF con fuentes incrustadas).
 
 pub mod blocks;
 pub mod config;
-#[cfg(feature = "export-docx")]
 pub mod docx;
 pub mod error;
 pub mod html;
 pub mod layout;
 pub mod markdown;
 pub mod numbering;
-#[cfg(feature = "export-pdf")]
 pub mod pdf;
 pub mod resolve;
 
@@ -34,17 +33,35 @@ use error::CompileError;
 use layout::CompiledDocument;
 use resolve::{Exclusion, PlanEntry};
 
+/// Archivo generado y avisos para el usuario (el archivo se escribe igual).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rendered {
+    pub bytes: Vec<u8>,
+    pub warnings: Vec<String>,
+}
+
 /// Genera los bytes del archivo final.
-pub fn render(doc: &CompiledDocument, format: ExportFormat) -> Result<Vec<u8>, CompileError> {
+pub fn render(doc: &CompiledDocument, format: ExportFormat) -> Result<Rendered, CompileError> {
+    let plain = |bytes: Vec<u8>| Rendered {
+        bytes,
+        warnings: Vec::new(),
+    };
     match format {
-        ExportFormat::Markdown => Ok(markdown::render_markdown(doc).into_bytes()),
-        ExportFormat::Html => Ok(html::render_html(doc).into_bytes()),
-        #[cfg(feature = "export-docx")]
-        ExportFormat::Docx => docx::render_docx(doc),
-        #[cfg(feature = "export-pdf")]
-        ExportFormat::Pdf => pdf::render_pdf(doc),
-        #[allow(unreachable_patterns)]
-        other => Err(CompileError::FormatUnavailable(other)),
+        ExportFormat::Markdown => Ok(plain(markdown::render_markdown(doc).into_bytes())),
+        ExportFormat::Html => Ok(plain(html::render_html(doc).into_bytes())),
+        ExportFormat::Docx => docx::render_docx(doc).map(plain),
+        ExportFormat::Pdf => {
+            let (bytes, missing) = pdf::render_pdf(doc)?;
+            let mut warnings = Vec::new();
+            if !missing.is_empty() {
+                let list: String = missing.iter().take(20).flat_map(|c| [*c, ' ']).collect();
+                warnings.push(format!(
+                    "la fuente del PDF no tiene estos caracteres y se muestran como «?»: {}",
+                    list.trim_end()
+                ));
+            }
+            Ok(Rendered { bytes, warnings })
+        }
     }
 }
 
@@ -75,8 +92,6 @@ pub struct CompilePreview {
     pub sections: usize,
     pub word_count: u32,
     pub html: String,
-    /// Formatos que este binario puede exportar.
-    pub available_formats: Vec<ExportFormat>,
 }
 
 pub fn build_preview(
@@ -119,14 +134,5 @@ pub fn build_preview(
         sections: doc.sections.len(),
         word_count: doc.sections.iter().map(|s| count_words(&s.body)).sum(),
         html: html::render_html(doc),
-        available_formats: [
-            ExportFormat::Markdown,
-            ExportFormat::Html,
-            ExportFormat::Docx,
-            ExportFormat::Pdf,
-        ]
-        .into_iter()
-        .filter(|f| f.is_available())
-        .collect(),
     }
 }

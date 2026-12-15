@@ -1,6 +1,9 @@
 //! Exportador a Markdown: frontmatter YAML (título y autor, compatible con
 //! Pandoc), encabezados `#` y el texto de cada documento tal cual.
 
+use pulldown_cmark::{Event, Parser, Tag};
+
+use super::blocks::{heading_number, markdown_options};
 use super::layout::{Break, CompiledDocument};
 
 /// Marcador de salto de página: Markdown no tiene uno; este `div` lo respetan
@@ -46,13 +49,42 @@ pub fn render_markdown(doc: &CompiledDocument) -> String {
             out.push_str(&format!("*{}*\n\n", escape_inline(synopsis)));
         }
         if !section.body.is_empty() {
-            out.push_str(&section.body);
+            out.push_str(&shift_headings(&section.body, section.heading_base));
             out.push_str("\n\n");
         }
     }
     let trimmed = out.trim_end().len();
     out.truncate(trimmed);
     out.push('\n');
+    out
+}
+
+/// Desplaza los títulos `#` del texto bajo el de la sección (como en HTML,
+/// DOCX y PDF) sin reescribir el resto del Markdown. Los subrayados (setext)
+/// y los que están dentro de citas se dejan como están.
+fn shift_headings(body: &str, base: u8) -> String {
+    if base == 0 {
+        return body.to_string();
+    }
+    let mut inserts = Vec::new();
+    for (event, range) in Parser::new_ext(body, markdown_options()).into_offset_iter() {
+        if let Event::Start(Tag::Heading { level, .. }) = event {
+            let slice = &body[range.clone()];
+            let lead = slice.len() - slice.trim_start_matches(' ').len();
+            if slice[lead..].starts_with('#') {
+                let n = heading_number(level);
+                inserts.push((range.start + lead, (n + base).min(6) - n));
+            }
+        }
+    }
+    let mut out = String::with_capacity(body.len() + inserts.len() * 6);
+    let mut last = 0;
+    for (pos, extra) in inserts {
+        out.push_str(&body[last..pos]);
+        out.push_str(&"#".repeat(usize::from(extra)));
+        last = pos;
+    }
+    out.push_str(&body[last..]);
     out
 }
 
@@ -104,6 +136,18 @@ pub(crate) mod tests {
                 section("c2", Break::Page, Some("Capítulo 2"), "Fin."),
             ],
         }
+    }
+
+    #[test]
+    fn body_headings_shift_below_the_section() {
+        assert_eq!(
+            shift_headings(
+                "# Uno\n\nTexto # no\n\n  ## Dos\n\n```\n# código\n```\n\n###### Seis",
+                1
+            ),
+            "## Uno\n\nTexto # no\n\n  ### Dos\n\n```\n# código\n```\n\n###### Seis"
+        );
+        assert_eq!(shift_headings("# Uno", 0), "# Uno");
     }
 
     #[test]

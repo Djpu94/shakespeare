@@ -19,7 +19,7 @@ Botón **Compilar** de la cabecera. Se elige el alcance (manuscrito, carpeta o c
 - Backend en `src-tauri/src/exporter/` (puro, sin E/S) y `application/compile_service.rs` (lee el proyecto y escribe el archivo final).
 - Compilar **solo lee** el proyecto. El archivo de salida se escribe de forma atómica y se rechaza si cae dentro de la carpeta del proyecto. La configuración se guarda en el almacenamiento local de la app, no en el proyecto.
 - Crates, todas en Rust puro y sin dependencias del sistema: `pulldown-cmark` (Markdown → HTML y bloques), `zip` (paquete DOCX, solo *deflate*), `pdf-writer` + `ttf-parser` (PDF con la fuente Crimson Text incrustada, licencia SIL OFL, en `src-tauri/assets/fonts/`).
-- DOCX y PDF son *features* de Cargo activas por defecto (`export-docx`, `export-pdf`). Con `cargo build --no-default-features` solo quedan Markdown y HTML, y la interfaz desactiva los otros formatos.
+- Los cuatro exportadores se compilan siempre. No son *features* opcionales de Cargo porque `tauri dev` compila con `--no-default-features` y los desactivaría.
 
 ## Compilar con Docker (sin instalar Rust)
 

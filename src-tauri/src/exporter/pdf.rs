@@ -12,7 +12,7 @@
 //! Limitaciones conocidas: sin partición silábica, sin kerning ni ligaduras,
 //! y la fuente se incrusta completa (≈110 KB por estilo usado).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use pdf_writer::types::{CidFontType, FontFlags, SystemInfo, UnicodeCmap};
 use pdf_writer::{Content, Finish, Name, Pdf, Rect, Ref, Str, TextStr};
@@ -76,6 +76,8 @@ struct Fonts {
     faces: Vec<Face<'static>>,
     /// Glifos usados por fuente (id → carácter), para anchos y `ToUnicode`.
     used: Vec<BTreeMap<u16, char>>,
+    /// Caracteres sin glifo en la fuente (se pintan como «?»).
+    missing: BTreeSet<char>,
 }
 
 impl Fonts {
@@ -90,16 +92,22 @@ impl Fonts {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
             used: vec![BTreeMap::new(); faces.len()],
+            missing: BTreeSet::new(),
             faces,
         })
     }
 
-    fn glyph(&self, font: usize, c: char) -> u16 {
-        let face = &self.faces[font];
+    /// Glifo del carácter, si la fuente lo tiene (el espacio duro se pinta como espacio).
+    fn lookup(&self, font: usize, c: char) -> Option<u16> {
         let c = if c == '\u{a0}' { ' ' } else { c };
-        face.glyph_index(c)
-            .or_else(|| face.glyph_index('?'))
-            .map_or(0, |g| g.0)
+        self.faces[font].glyph_index(c).map(|g| g.0)
+    }
+
+    /// Glifo para maquetar: el del carácter o, si falta, el de «?».
+    fn glyph(&self, font: usize, c: char) -> u16 {
+        self.lookup(font, c)
+            .or_else(|| self.lookup(font, '?'))
+            .unwrap_or(0)
     }
 
     /// Ancho del glifo en unidades de texto (1/1000 del cuerpo).
@@ -121,8 +129,17 @@ impl Fonts {
     fn encode(&mut self, font: usize, text: &str) -> Vec<u8> {
         let mut out = Vec::with_capacity(text.len() * 2);
         for c in text.chars() {
-            let gid = self.glyph(font, c);
-            self.used[font].entry(gid).or_insert(c);
+            // `ToUnicode` debe decir lo que se ve: un glifo de sustitución es «?».
+            let (gid, shown) = match self.lookup(font, c) {
+                Some(gid) => (gid, if c == '\u{a0}' { ' ' } else { c }),
+                None => {
+                    if !c.is_control() {
+                        self.missing.insert(c);
+                    }
+                    (self.glyph(font, '?'), '?')
+                }
+            };
+            self.used[font].entry(gid).or_insert(shown);
             out.extend_from_slice(&gid.to_be_bytes());
         }
         out
@@ -138,11 +155,29 @@ struct Placed {
     x: f32,
     y: f32,
     text: String,
+    /// Raya de tachado sobre el texto.
+    strike: bool,
 }
 
 #[derive(Default)]
 struct Page {
     items: Vec<Placed>,
+}
+
+/// Tramo de entrada: fuente, tachado y texto (`"\n"` = salto forzado).
+#[derive(Clone, Copy)]
+struct Span<'a> {
+    font: usize,
+    strike: bool,
+    text: &'a str,
+}
+
+fn span(font: usize, text: &str) -> Span<'_> {
+    Span {
+        font,
+        strike: false,
+        text,
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -164,6 +199,7 @@ struct ParaStyle {
 /// Trozo de palabra con un solo estilo.
 struct Piece {
     font: usize,
+    strike: bool,
     text: String,
 }
 
@@ -233,7 +269,7 @@ impl<'f> Layout<'f> {
         }
     }
 
-    fn tokenize(runs: &[(usize, &str)]) -> Vec<Token> {
+    fn tokenize(runs: &[Span<'_>]) -> Vec<Token> {
         let mut tokens = Vec::new();
         let mut word: Vec<Piece> = Vec::new();
         let flush = |word: &mut Vec<Piece>, tokens: &mut Vec<Token>| {
@@ -241,7 +277,7 @@ impl<'f> Layout<'f> {
                 tokens.push(Token::Word(std::mem::take(word)));
             }
         };
-        for &(font, text) in runs {
+        for &Span { font, strike, text } in runs {
             if text == "\n" {
                 flush(&mut word, &mut tokens);
                 tokens.push(Token::Newline);
@@ -256,9 +292,12 @@ impl<'f> Layout<'f> {
                     continue;
                 }
                 match word.last_mut() {
-                    Some(piece) if piece.font == font => piece.text.push(c),
+                    Some(piece) if piece.font == font && piece.strike == strike => {
+                        piece.text.push(c)
+                    }
                     _ => word.push(Piece {
                         font,
+                        strike,
                         text: c.to_string(),
                     }),
                 }
@@ -287,9 +326,10 @@ impl<'f> Layout<'f> {
                     width = 0.0;
                 }
                 match current.last_mut() {
-                    Some(p) if p.font == piece.font => p.text.push(c),
+                    Some(p) if p.font == piece.font && p.strike == piece.strike => p.text.push(c),
                     _ => current.push(Piece {
                         font: piece.font,
+                        strike: piece.strike,
                         text: c.to_string(),
                     }),
                 }
@@ -302,20 +342,23 @@ impl<'f> Layout<'f> {
         out
     }
 
-    fn break_lines(&self, runs: &[(usize, &str)], style: &ParaStyle) -> Vec<Line> {
+    fn break_lines(&self, runs: &[Span<'_>], style: &ParaStyle) -> Vec<Line> {
         let available = self.content_width() - style.left - style.right;
         let space = self.fonts.width(REGULAR, " ", style.size);
         let mut lines = Vec::new();
         let mut words: Vec<Vec<Piece>> = Vec::new();
         let mut width = 0.0;
 
-        for token in Self::tokenize(runs) {
-            let line_max = available
+        // Ancho útil de la línea en curso: la primera lleva la sangría.
+        let line_max = |lines: &Vec<Line>| {
+            available
                 - if lines.is_empty() {
                     style.first_indent
                 } else {
                     0.0
-                };
+                }
+        };
+        for token in Self::tokenize(runs) {
             match token {
                 Token::Space => {}
                 Token::Newline => {
@@ -327,27 +370,25 @@ impl<'f> Layout<'f> {
                 }
                 Token::Word(word) => {
                     let w = self.word_width(&word, style.size);
-                    let needed = if words.is_empty() {
-                        w
-                    } else {
-                        width + space + w
-                    };
-                    if needed <= line_max || words.is_empty() && w <= line_max {
-                        width = needed;
-                        words.push(word);
-                        continue;
-                    }
                     if !words.is_empty() {
+                        if width + space + w <= line_max(&lines) {
+                            width += space + w;
+                            words.push(word);
+                            continue;
+                        }
                         lines.push(Line {
                             words: std::mem::take(&mut words),
                             last: false,
                         });
                     }
-                    if w <= available {
+                    // Línea vacía: la palabra entra entera o se parte en trozos
+                    // que caben en cualquier línea (también en la primera).
+                    let max = line_max(&lines);
+                    if w <= max {
                         width = w;
                         words.push(word);
                     } else {
-                        let mut chunks = self.split_word(word, style.size, available);
+                        let mut chunks = self.split_word(word, style.size, max.min(available));
                         let tail = chunks.pop();
                         for chunk in chunks {
                             lines.push(Line {
@@ -371,7 +412,7 @@ impl<'f> Layout<'f> {
         lines
     }
 
-    fn paragraph(&mut self, runs: &[(usize, &str)], style: &ParaStyle) {
+    fn paragraph(&mut self, runs: &[Span<'_>], style: &ParaStyle) {
         let lines = self.break_lines(runs, style);
         let available = self.content_width() - style.left - style.right;
         let space = self.fonts.width(REGULAR, " ", style.size);
@@ -412,6 +453,7 @@ impl<'f> Layout<'f> {
                         x: px,
                         y: baseline,
                         text: piece.text,
+                        strike: piece.strike,
                     });
                     px += w;
                 }
@@ -421,7 +463,7 @@ impl<'f> Layout<'f> {
         }
     }
 
-    fn text_height(&self, runs: &[(usize, &str)], style: &ParaStyle) -> f32 {
+    fn text_height(&self, runs: &[Span<'_>], style: &ParaStyle) -> f32 {
         self.break_lines(runs, style).len() as f32 * style.line_height
     }
 
@@ -459,7 +501,7 @@ impl<'f> Layout<'f> {
     /// Título que nunca queda solo al pie: reserva sitio para dos líneas más.
     fn heading(&mut self, text: &str, level: u8, align: Alignment) {
         let style = self.heading_style(level, align);
-        let runs = [(BOLD, text)];
+        let runs = [span(BOLD, text)];
         let before = if level == 1 {
             self.line_height * 3.0
         } else {
@@ -488,15 +530,30 @@ impl<'f> Layout<'f> {
     fn centered_line(&mut self, text: &str) {
         self.space(self.line_height * 0.5);
         let style = self.body_style(Align::Center, 0.0);
-        self.paragraph(&[(REGULAR, text)], &style);
+        self.paragraph(&[span(REGULAR, text)], &style);
         self.space(self.line_height * 0.5);
     }
 }
 
-fn styled_runs(runs: &[Run]) -> Vec<(usize, &str)> {
+fn styled_runs(runs: &[Run]) -> Vec<Span<'_>> {
     runs.iter()
-        .map(|r| (font_index(r.style), r.text.as_str()))
+        .map(|r| Span {
+            font: font_index(r.style),
+            strike: r.style.strike,
+            text: r.text.as_str(),
+        })
         .collect()
+}
+
+/// En código, la sangría inicial se conserva con espacios duros (el
+/// tokenizador no corta en ellos) y los tabuladores valen cuatro espacios.
+fn code_line(text: &str) -> String {
+    let rest = text.trim_start_matches([' ', '\t']);
+    let lead = &text[..text.len() - rest.len()];
+    let width: usize = lead.chars().map(|c| if c == '\t' { 4 } else { 1 }).sum();
+    let mut out = "\u{a0}".repeat(width);
+    out.push_str(&rest.replace('\t', "    "));
+    out
 }
 
 fn layout_document(doc: &CompiledDocument, fonts: &Fonts) -> Vec<Page> {
@@ -537,7 +594,7 @@ fn layout_document(doc: &CompiledDocument, fonts: &Fonts) -> Vec<Page> {
                 left: 0.0,
                 right: 0.0,
             };
-            layout.paragraph(&[(BOLD, s.title.as_str())], &style);
+            layout.paragraph(&[span(BOLD, s.title.as_str())], &style);
             layout.y -= layout.line_height;
         }
         if !s.author.is_empty() {
@@ -550,7 +607,7 @@ fn layout_document(doc: &CompiledDocument, fonts: &Fonts) -> Vec<Page> {
                 left: 0.0,
                 right: 0.0,
             };
-            layout.paragraph(&[(ITALIC, s.author.as_str())], &style);
+            layout.paragraph(&[span(ITALIC, s.author.as_str())], &style);
         }
         layout.new_page();
     }
@@ -559,12 +616,18 @@ fn layout_document(doc: &CompiledDocument, fonts: &Fonts) -> Vec<Page> {
         layout_section(&mut layout, section, i > 0, indent, paragraph_gap);
     }
 
-    // Números de página centrados al pie (la portada no lleva).
+    // Sin página final en blanco (p. ej. portada sin secciones detrás).
+    while layout.pages.len() > 1 && layout.page_is_empty() {
+        layout.pages.pop();
+    }
+
+    // Números de página centrados al pie. Como en el DOCX, la portada cuenta
+    // como página 1 pero no muestra el número.
     let number_size = s.font_size_pt * 0.8;
     let first_numbered = usize::from(title_page);
     let y = layout.margin * 0.5;
     for (i, page) in layout.pages.iter_mut().enumerate().skip(first_numbered) {
-        let text = (i + 1 - first_numbered).to_string();
+        let text = (i + 1).to_string();
         let w = fonts.width(REGULAR, &text, number_size);
         page.items.push(Placed {
             font: REGULAR,
@@ -572,6 +635,7 @@ fn layout_document(doc: &CompiledDocument, fonts: &Fonts) -> Vec<Page> {
             x: (width - w) / 2.0,
             y,
             text,
+            strike: false,
         });
     }
     layout.pages
@@ -598,7 +662,7 @@ fn layout_section(
     }
     if let Some(synopsis) = &section.synopsis {
         let style = layout.body_style(Align::Left, 0.0);
-        layout.paragraph(&[(ITALIC, synopsis.as_str())], &style);
+        layout.paragraph(&[span(ITALIC, synopsis.as_str())], &style);
         layout.space(layout.line_height * 0.5);
     }
 
@@ -619,15 +683,16 @@ fn layout_section(
             }
             BlockKind::Quote => {
                 layout.space(small);
-                let italic: Vec<(usize, &str)> = block
+                let italic: Vec<Span<'_>> = block
                     .runs
                     .iter()
-                    .map(|r| {
-                        let style = RunStyle {
+                    .map(|r| Span {
+                        font: font_index(RunStyle {
                             italic: !r.style.italic,
                             ..r.style
-                        };
-                        (font_index(style), r.text.as_str())
+                        }),
+                        strike: r.style.strike,
+                        text: r.text.as_str(),
                     })
                     .collect();
                 let mut style = layout.body_style(Align::Justify, 0.0);
@@ -660,6 +725,7 @@ fn layout_section(
                         x,
                         y: baseline,
                         text: marker.clone(),
+                        strike: false,
                     });
                 }
                 after_break = true;
@@ -674,12 +740,8 @@ fn layout_section(
                     left: layout.body_size,
                     right: 0.0,
                 };
-                let plain: Vec<(usize, &str)> = block
-                    .runs
-                    .iter()
-                    .map(|r| (REGULAR, r.text.as_str()))
-                    .collect();
-                layout.paragraph(&plain, &style);
+                let text = code_line(&block.plain_text());
+                layout.paragraph(&[span(REGULAR, &text)], &style);
                 after_break = true;
             }
             BlockKind::Rule => {
@@ -692,7 +754,8 @@ fn layout_section(
 
 // --------------------------------------------------------------- Escritura
 
-pub fn render_pdf(doc: &CompiledDocument) -> Result<Vec<u8>, CompileError> {
+/// PDF y caracteres que la fuente incrustada no tiene (salen como «?»).
+pub fn render_pdf(doc: &CompiledDocument) -> Result<(Vec<u8>, Vec<char>), CompileError> {
     let mut fonts = Fonts::load()?;
     let pages = layout_document(doc, &fonts);
     let (width, height) = doc.settings.page_size.points();
@@ -732,6 +795,13 @@ pub fn render_pdf(doc: &CompiledDocument) -> Result<Vec<u8>, CompileError> {
             content.show(Str(&bytes));
         }
         content.end_text();
+        // Tachados: una raya fina a media altura de la x.
+        for item in page.items.iter().filter(|i| i.strike) {
+            let w = fonts.width(item.font, &item.text, item.size);
+            content
+                .rect(item.x, item.y + item.size * 0.25, w, item.size * 0.05)
+                .fill_nonzero();
+        }
         page_ids.push(alloc());
         page_fonts.push(used);
         contents.push((alloc(), content.finish().to_vec()));
@@ -782,7 +852,7 @@ pub fn render_pdf(doc: &CompiledDocument) -> Result<Vec<u8>, CompileError> {
     info.creator(TextStr("skakespeare"));
     info.finish();
 
-    Ok(pdf.finish())
+    Ok((pdf.finish(), fonts.missing.into_iter().collect()))
 }
 
 fn write_font(
@@ -867,7 +937,8 @@ mod tests {
 
     #[test]
     fn writes_a_pdf_with_title_page_and_page_breaks() {
-        let bytes = render_pdf(&sample_doc()).unwrap();
+        let (bytes, missing) = render_pdf(&sample_doc()).unwrap();
+        assert!(missing.is_empty());
         let text = String::from_utf8_lossy(&bytes);
         assert!(bytes.starts_with(b"%PDF-"));
         assert!(text.trim_end().ends_with("%%EOF"));
@@ -910,6 +981,52 @@ mod tests {
                 assert!(item.y > 0.0);
             }
         }
+    }
+
+    #[test]
+    fn missing_glyphs_are_reported_and_copy_as_question_marks() {
+        let mut doc = sample_doc();
+        doc.sections[1].body = "Máscaras 🎭 y ~~tachado~~.\n\n```\n\tsangría\n```".into();
+        let (bytes, missing) = render_pdf(&doc).unwrap();
+        assert_eq!(missing, ['🎭']);
+        // El glifo de sustitución se copia como «?» (U+003F), no como el emoji.
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(!text.contains("<D83C"), "ToUnicode no debe mapear al emoji");
+
+        let fonts = Fonts::load().unwrap();
+        let pages = layout_document(&doc, &fonts);
+        let items: Vec<&Placed> = pages.iter().flat_map(|p| &p.items).collect();
+        assert!(items.iter().any(|i| i.strike && i.text == "tachado"));
+        let code = items.iter().find(|i| i.text.ends_with("sangría")).unwrap();
+        assert!(
+            code.text.starts_with("\u{a0}\u{a0}\u{a0}\u{a0}"),
+            "{:?}",
+            code.text
+        );
+    }
+
+    #[test]
+    fn indented_first_word_never_crosses_the_margin_and_numbers_match_docx() {
+        let mut doc = sample_doc();
+        doc.sections[1].body = format!("Primero.\n\n{}", "m".repeat(78));
+        let fonts = Fonts::load().unwrap();
+        let pages = layout_document(&doc, &fonts);
+        let right_edge = 595.28 - 25.0 * 72.0 / 25.4 + 0.01;
+        for item in pages.iter().flat_map(|p| &p.items) {
+            let end = item.x + fonts.width(item.font, &item.text, item.size);
+            assert!(end <= right_edge, "«{}» se sale ({end})", item.text);
+        }
+        // Portada sin número; la siguiente es la 2, como en Word.
+        assert!(!pages[0].items.iter().any(|i| i.text == "1"));
+        assert!(pages[1].items.iter().any(|i| i.text == "2"));
+    }
+
+    #[test]
+    fn title_page_alone_does_not_leave_a_blank_page() {
+        let mut doc = sample_doc();
+        doc.sections.clear();
+        let fonts = Fonts::load().unwrap();
+        assert_eq!(layout_document(&doc, &fonts).len(), 1);
     }
 
     #[test]

@@ -17,7 +17,6 @@ use super::error::{AppError, AppResult};
 use super::ports::{ProjectIndex, ProjectStore};
 use crate::domain::binder::count_words;
 use crate::exporter::config::{CompileConfig, CompileScope, ExportFormat};
-use crate::exporter::error::CompileError;
 use crate::exporter::layout::apply_layouts;
 use crate::exporter::resolve::{resolve_plan, PlanEntry, ResolvedScope};
 use crate::exporter::{build_preview, render, CompilePreview};
@@ -40,6 +39,8 @@ pub struct CompileResult {
     pub bytes: u64,
     pub sections: usize,
     pub word_count: u32,
+    /// Avisos sobre el resultado (p. ej. caracteres que el PDF no puede mostrar).
+    pub warnings: Vec<String>,
 }
 
 /// Configuración inicial con el título del proyecto.
@@ -91,12 +92,10 @@ pub fn preview(input: &CompileInput) -> CompilePreview {
 /// falla, un archivo anterior con ese nombre queda intacto.
 pub fn export(input: &CompileInput, output: &Path) -> AppResult<CompileResult> {
     let format = input.config.format;
-    if !format.is_available() {
-        return Err(CompileError::FormatUnavailable(format).into());
-    }
     let target = validate_output_path(&input.project_root, output, format)?;
     let doc = apply_layouts(&input.config, &input.plan, &input.bodies);
-    let bytes = render(&doc, format)?;
+    let rendered = render(&doc, format)?;
+    let bytes = rendered.bytes;
     write_atomic(&target, &bytes).map_err(|e| AppError::io(&target, e))?;
     Ok(CompileResult {
         path: target.to_string_lossy().into_owned(),
@@ -104,6 +103,7 @@ pub fn export(input: &CompileInput, output: &Path) -> AppResult<CompileResult> {
         bytes: bytes.len() as u64,
         sections: doc.sections.len(),
         word_count: doc.sections.iter().map(|s| count_words(&s.body)).sum(),
+        warnings: rendered.warnings,
     })
 }
 
@@ -125,27 +125,44 @@ pub fn validate_output_path(
     let file_name = output
         .file_name()
         .ok_or_else(|| invalid("falta el nombre del archivo de salida".into()))?;
-    let extension = output
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_lowercase)
-        .unwrap_or_default();
-    if !format.accepted_extensions().contains(&extension.as_str()) {
-        return Err(invalid(format!(
-            "el archivo debe terminar en .{} para este formato",
-            format.extension()
-        )));
+    // Algunos diálogos (GTK) devuelven el nombre sin extensión: se añade,
+    // pero sin pisar un archivo que el diálogo no llegó a confirmar.
+    let mut file_name = file_name.to_os_string();
+    let appended = output.extension().is_none();
+    if appended {
+        file_name.push(format!(".{}", format.extension()));
+    } else {
+        let extension = output
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_lowercase)
+            .unwrap_or_default();
+        if !format.accepted_extensions().contains(&extension.as_str()) {
+            return Err(invalid(format!(
+                "el archivo debe terminar en .{} para este formato",
+                format.extension()
+            )));
+        }
     }
     let parent = output
         .parent()
         .ok_or_else(|| invalid("la ruta de salida no tiene carpeta".into()))?;
-    let parent = fs::canonicalize(parent)
+    let canonical_parent = fs::canonicalize(parent)
         .ok()
         .filter(|p| p.is_dir())
         .ok_or_else(|| AppError::DirectoryNotFound(parent.to_path_buf()))?;
-    let target = parent.join(file_name);
+    // Se escribe en la ruta tal como la eligió el usuario (en Windows,
+    // `canonicalize` añade el prefijo `\\?\`); las comprobaciones usan la canónica.
+    let target = parent.join(&file_name);
+    let canonical_target = canonical_parent.join(&file_name);
     if target.is_dir() {
         return Err(invalid(format!("{} es una carpeta", target.display())));
+    }
+    if appended && target.exists() {
+        return Err(invalid(format!(
+            "ya existe {}; elige otro nombre",
+            target.display()
+        )));
     }
 
     let root = fs::canonicalize(project_root).map_err(|e| AppError::io(project_root, e))?;
@@ -153,9 +170,9 @@ pub fn validate_output_path(
         Ok(meta) if meta.file_type().is_symlink() => {
             fs::canonicalize(&target).map_err(|e| AppError::io(&target, e))?
         }
-        _ => target.clone(),
+        _ => canonical_target,
     };
-    if parent.starts_with(&root) || real_target.starts_with(&root) {
+    if canonical_parent.starts_with(&root) || real_target.starts_with(&root) {
         return Err(invalid(
             "no se puede guardar dentro de la carpeta del proyecto: compilar no modifica los archivos del proyecto".into(),
         ));
@@ -292,6 +309,20 @@ mod tests {
 
         let outside = f.dir.path().join("libro.txt");
         assert!(validate_output_path(&f.root, &outside, ExportFormat::Markdown).is_err());
+
+        // Sin extensión: se añade, salvo que ya exista un archivo con ese nombre.
+        let bare = f.dir.path().join("libro");
+        assert_eq!(
+            validate_output_path(&f.root, &bare, ExportFormat::Pdf).unwrap(),
+            f.dir.path().join("libro.pdf")
+        );
+        fs::write(f.dir.path().join("libro.pdf"), b"x").unwrap();
+        assert!(validate_output_path(&f.root, &bare, ExportFormat::Pdf).is_err());
+        // Con extensión, sobrescribir lo decide el diálogo nativo.
+        assert!(
+            validate_output_path(&f.root, &f.dir.path().join("libro.pdf"), ExportFormat::Pdf)
+                .is_ok()
+        );
 
         let relative = Path::new("libro.md");
         assert!(validate_output_path(&f.root, relative, ExportFormat::Markdown).is_err());

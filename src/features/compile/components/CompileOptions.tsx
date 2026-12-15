@@ -1,10 +1,9 @@
 import { Copy, Trash2 } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import type {
   BinderSnapshot,
   CompileConfig,
-  ExportFormat,
   PageSize,
   SectionLayout,
   Separator,
@@ -28,7 +27,6 @@ export interface OptionsProps {
   config: CompileConfig;
   onChange(config: CompileConfig): void;
   binder: BinderSnapshot | null;
-  availableFormats: ExportFormat[] | null;
   selectedLayout: string;
   onSelectLayout(id: string): void;
 }
@@ -78,12 +76,11 @@ function Check({ label, checked, onChange, disabled }: { label: string; checked:
 
 // ---------------------------------------------------------------- Formato
 
-function FormatPicker({ config, onChange, availableFormats }: OptionsProps) {
+function FormatPicker({ config, onChange }: OptionsProps) {
   return (
     <Group title="Formato">
       <div role="radiogroup" aria-label="Formato de salida" className="grid grid-cols-4 gap-1 rounded-lg bg-surface-2 p-1">
         {FORMATS.map((format) => {
-          const available = !availableFormats || availableFormats.includes(format);
           const active = config.format === format;
           return (
             <button
@@ -91,10 +88,9 @@ function FormatPicker({ config, onChange, availableFormats }: OptionsProps) {
               type="button"
               role="radio"
               aria-checked={active}
-              disabled={!available}
-              title={available ? FORMAT_INFO[format].hint : "No disponible en esta compilación de skakespeare"}
+              title={FORMAT_INFO[format].hint}
               onClick={() => onChange({ ...config, format })}
-              className={`rounded-md px-2 py-1 text-xs font-medium disabled:opacity-40 ${
+              className={`rounded-md px-2 py-1 text-xs font-medium ${
                 active ? "bg-accent text-accent-ink" : "text-ink-muted hover:bg-surface-3 hover:text-ink"
               }`}
             >
@@ -374,20 +370,28 @@ const PAGE_SIZES: { value: PageSize; label: string }[] = [
   { value: "letter", label: "Carta (EE. UU.)" },
 ];
 
+/**
+ * Número con borrador local: mientras se escribe («1» camino de «14») no se
+ * fuerza el rango; solo se aplican valores válidos y al salir del campo se
+ * vuelve al último valor aplicado.
+ */
 function NumberField({ label, value, min, max, step, onChange }: { label: string; value: number; min: number; max: number; step: number; onChange(v: number): void }) {
+  const [draft, setDraft] = useState<string | null>(null);
   return (
     <Field label={label}>
       <input
         type="number"
         className={INPUT}
-        value={value}
+        value={draft ?? String(value)}
         min={min}
         max={max}
         step={step}
         onChange={(e) => {
-          const v = e.target.valueAsNumber;
-          if (Number.isFinite(v)) onChange(Math.min(max, Math.max(min, v)));
+          setDraft(e.target.value);
+          const v = Number(e.target.value.replace(",", "."));
+          if (e.target.value.trim() !== "" && Number.isFinite(v) && v >= min && v <= max) onChange(v);
         }}
+        onBlur={() => setDraft(null)}
       />
     </Field>
   );

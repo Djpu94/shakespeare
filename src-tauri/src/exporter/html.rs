@@ -52,9 +52,11 @@ pub fn render_html(doc: &CompiledDocument) -> String {
         out.push_str("</header>\n");
     }
 
+    let title_page =
+        settings.title_page && (!settings.title.is_empty() || !settings.author.is_empty());
     for (i, section) in doc.sections.iter().enumerate() {
-        let page =
-            (i > 0 && section.break_before == Break::Page) || (i == 0 && settings.title_page);
+        // La primera sección solo empieza página si hay portada delante.
+        let page = (i > 0 && section.break_before == Break::Page) || (i == 0 && title_page);
         render_section(&mut out, section, i > 0, page);
     }
     out.push_str("</main>\n</body>\n</html>\n");
@@ -178,6 +180,7 @@ body {{
   font-kerning: normal;
   font-variant-ligatures: common-ligatures;
   hyphens: auto;
+  overflow-wrap: break-word;
   text-rendering: optimizeLegibility;
 }}
 .manuscript {{
@@ -247,6 +250,17 @@ mod tests {
         assert!(html.contains("<em>una</em>"));
         assert!(html.contains("font-size: 12pt"));
         assert!(!html.contains("<script"));
+    }
+
+    #[test]
+    fn without_title_page_the_first_section_does_not_break_the_page() {
+        let mut doc = sample_doc();
+        doc.settings.title = String::new();
+        doc.settings.author = String::new();
+        let html = render_html(&doc);
+        assert!(!html.contains("<header class=\"title-page\">"));
+        assert!(html.contains("<section class=\"section\" data-layout=\"x\">\n<h1"));
+        assert!(html.contains("overflow-wrap: break-word"));
     }
 
     #[test]
