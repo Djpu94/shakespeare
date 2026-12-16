@@ -22,14 +22,14 @@ export function CollectionSelector() {
   const manual = collections.filter((c) => c.definition.type === "manual");
 
   return (
-    <div className="flex flex-col gap-1.5 border-b border-line px-3 pb-2">
+    <div className="flex flex-col gap-1.5 border-b border-line px-2.5 pb-2.5">
       <div className="flex items-center gap-1.5">
         <Layers aria-hidden className="size-3.5 shrink-0 text-ink-muted" />
         <select
           aria-label="Colección"
           value={activeId ?? ALL}
           onChange={(e) => void actions.setActiveCollection(e.target.value === ALL ? null : e.target.value)}
-          className="h-7 min-w-0 flex-1 rounded-md border border-line bg-surface-0 px-1.5 text-sm text-ink outline-none focus:border-accent/60"
+          className="field h-8 min-w-0 flex-1 rounded-lg bg-panel px-2 text-[13px]"
         >
           <option value={ALL}>Todo el binder</option>
           {collections.map((c) => (
@@ -77,7 +77,7 @@ export function CollectionSelector() {
         <button
           type="button"
           onClick={() => void actions.removeSelectionFromCollection(active.id)}
-          className="flex items-center gap-1.5 self-start rounded px-1.5 py-0.5 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
+          className="flex items-center gap-1.5 self-start rounded-lg px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
         >
           <ListMinus className="size-3.5" /> Quitar selección de «{active.name}»
         </button>
@@ -88,7 +88,7 @@ export function CollectionSelector() {
           aria-label="Añadir la selección a una colección"
           value=""
           onChange={(e) => e.target.value && void actions.addSelectionToCollection(e.target.value)}
-          className="h-6 rounded border border-line bg-surface-0 px-1 text-xs text-ink-muted outline-none"
+          className="field h-7 rounded-lg bg-panel px-2 text-xs text-ink-muted"
         >
           <option value="">Añadir selección a…</option>
           {manual.map((c) => (
@@ -122,7 +122,7 @@ export function ToolButton({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="grid size-7 shrink-0 place-items-center rounded-md text-ink-muted hover:bg-surface-2 hover:text-ink disabled:pointer-events-none disabled:opacity-40"
+      className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-muted hover:bg-surface-2 hover:text-ink disabled:pointer-events-none disabled:opacity-40"
     >
       {children}
     </button>

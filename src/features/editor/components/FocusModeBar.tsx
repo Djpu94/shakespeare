@@ -17,7 +17,7 @@ export function FocusModeBar() {
     <div
       role="toolbar"
       aria-label="Modo foco"
-      className="absolute top-2 right-4 flex items-center gap-2 rounded-lg bg-surface-1/90 px-2 py-1 text-xs text-ink-muted opacity-20 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100"
+      className="absolute top-3 right-5 flex items-center gap-2 rounded-full border border-line bg-surface-1/90 py-1 pr-1 pl-3.5 text-xs text-ink-muted shadow-[var(--shadow-pop)] backdrop-blur opacity-25 transition-opacity duration-300 hover:opacity-100 focus-within:opacity-100"
     >
       <label className="flex items-center gap-2">
         Ancho

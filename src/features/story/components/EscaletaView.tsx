@@ -22,6 +22,7 @@ import type {
   SequenceItem,
 } from "../../../types/backend";
 import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
+import { confirmInApp } from "../../shell/confirm";
 import { ProgressRing } from "../../shell/ProgressRing";
 import { formatNumber, percent } from "../../stats/statsModel";
 import { useStats } from "../../stats/statsStore";
@@ -98,7 +99,7 @@ export function EscaletaView() {
       <div className="flex min-h-0 flex-1">
         <aside
           aria-label="Resumen de la escaleta"
-          className="flex w-72 shrink-0 flex-col overflow-y-auto border-r border-line bg-surface-1"
+          className="flex w-[280px] shrink-0 flex-col overflow-y-auto border-r border-line bg-surface-1"
         >
           <TemplatePicker escaleta={escaleta} />
 
@@ -119,10 +120,10 @@ export function EscaletaView() {
             <section
               role="status"
               aria-label="Referencias huérfanas"
-              className="m-3 space-y-2 rounded-card border border-highlight/40 bg-highlight/10 p-3 text-xs"
+              className="m-3 space-y-2 rounded-xl border border-warn-line bg-warn-tint p-3 text-xs text-warn-ink"
             >
               <p className="flex items-start gap-2 text-ink">
-                <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-highlight" aria-hidden />
+                <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warn-ink" aria-hidden />
                 <span>
                   {orphans} {orphans === 1 ? "referencia apunta" : "referencias apuntan"} a escenas o fichas borradas o
                   en la papelera.
@@ -131,7 +132,7 @@ export function EscaletaView() {
               <button
                 type="button"
                 onClick={() => void story.getState().cleanEscaletaOrphans()}
-                className="flex items-center gap-1 rounded-md border border-highlight/40 px-2 py-1 font-medium text-highlight hover:bg-highlight/15"
+                className="flex items-center gap-1 rounded-md border border-warn/40 px-2 py-1 font-medium text-warn-ink hover:bg-highlight/15"
               >
                 <Eraser className="size-3.5" aria-hidden /> Limpiar huérfanas
               </button>
@@ -151,11 +152,11 @@ export function EscaletaView() {
                       <button
                         type="button"
                         onClick={() => goToBeat(beat.id)}
-                        className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] text-ink-soft hover:bg-surface-2/70 hover:text-ink"
                       >
                         <span
                           aria-hidden
-                          className={`size-1.5 shrink-0 rounded-full ${done ? "bg-accent" : "bg-surface-3"}`}
+                          className={`size-2 shrink-0 rounded-full ${done ? "bg-accent" : "bg-line-strong"}`}
                         />
                         <span className="w-4 shrink-0 text-right tabular-nums">{i + 1}</span>
                         <span className="min-w-0 flex-1 truncate">{beat.title || "Sin título"}</span>
@@ -197,13 +198,13 @@ function TemplatePicker({ escaleta }: { escaleta: EscaletaState }) {
   const id = useId();
   const hint = ESCALETA_TEMPLATES.find((t) => t.value === template)?.hint;
 
-  const apply = () => {
+  const apply = async () => {
     const hasContent = allBeats(escaleta).length > 0 || escaleta.acts.some((a) => a.sequences.length > 0);
     if (
       hasContent &&
-      !window.confirm(
+      !(await confirmInApp(
         `¿Sustituir la escaleta actual por la plantilla «${templateLabel(template)}»? Los beats actuales y sus vínculos se perderán (las escenas del binder no se tocan).`,
-      )
+      ))
     ) {
       return;
     }
@@ -220,7 +221,7 @@ function TemplatePicker({ escaleta }: { escaleta: EscaletaState }) {
           id={id}
           value={template}
           onChange={(e) => setTemplate(e.target.value as EscaletaTemplate)}
-          className="min-w-0 flex-1 rounded-md border border-line bg-surface-0 px-2 py-1.5 text-sm outline-none focus:border-accent/70"
+          className="field min-w-0 flex-1 bg-white text-[13px]"
         >
           {ESCALETA_TEMPLATES.map((t) => (
             <option key={t.value} value={t.value}>
@@ -230,8 +231,8 @@ function TemplatePicker({ escaleta }: { escaleta: EscaletaState }) {
         </select>
         <button
           type="button"
-          onClick={apply}
-          className="rounded-md border border-line px-2 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
+          onClick={() => void apply()}
+          className="btn btn-sm"
         >
           Aplicar
         </button>
@@ -271,8 +272,8 @@ function ItemActions({
       <IconAction
         label={`Eliminar ${name}`}
         danger
-        onClick={() => {
-          if (!confirmDelete || window.confirm(confirmDelete)) void story.getState().deleteEscaletaItem(kind, id);
+        onClick={async () => {
+          if (!confirmDelete || (await confirmInApp(confirmDelete))) void story.getState().deleteEscaletaItem(kind, id);
         }}
       >
         <Trash2 className="size-3.5" />
@@ -302,17 +303,17 @@ function ActCard({
   const ratio = metrics.beats > 0 ? metrics.developed / metrics.beats : 0;
 
   return (
-    <section aria-label={name} className="rounded-card border border-line bg-surface-1 shadow-lg shadow-black/20">
+    <section aria-label={name} className="rounded-2xl border border-line bg-surface-0 shadow-[var(--shadow-card)]">
       <header className="flex items-center gap-4 border-b border-line p-4">
         <ProgressRing ratio={ratio} label={`Progreso del ${name.toLowerCase()}`} size={52} />
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-baseline gap-1.5">
-            <span className="shrink-0 text-xs font-bold uppercase tracking-wider text-accent">{name}:</span>
+            <span className="section-label shrink-0 text-accent">{name}:</span>
             <InlineInput
               label={`Título del ${name.toLowerCase()}`}
               value={act.title}
               onChange={(title) => set({ title })}
-              className="text-base font-semibold"
+              className="serif-title text-lg"
             />
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
@@ -326,7 +327,7 @@ function ActCard({
                 value={act.targetSharePercent ?? ""}
                 placeholder={String(Math.round(metrics.share))}
                 onChange={(e) => set({ targetSharePercent: parseCount(e.target.value, 100) })}
-                className="w-12 rounded border border-line bg-surface-0 px-1 py-px text-right tabular-nums text-ink outline-none focus:border-accent/70"
+                className="field h-7 w-14 rounded-lg bg-white px-1.5 text-right text-xs tabular-nums"
               />
               %
             </span>
@@ -381,8 +382,8 @@ const FIT_TEXT = {
 const FIT_CLASS = {
   none: "bg-accent/60",
   under: "bg-highlight",
-  ok: "bg-emerald-400",
-  over: "bg-rose-400",
+  ok: "bg-ok",
+  over: "bg-danger",
 } as const;
 
 /** Palabras estimadas y escritas del acto frente a lo que le toca del objetivo. */
@@ -413,7 +414,7 @@ function ActWordsBar({ metrics, fit, name }: { metrics: ActMetrics; fit: keyof t
         aria-valuemax={targetWords ?? scale}
         aria-valuenow={estimatedWords}
         aria-valuetext={FIT_TEXT[fit] || `${formatNumber(estimatedWords)} palabras`}
-        className="relative h-1.5 overflow-hidden rounded-full bg-surface-3"
+        className="relative h-1.5 overflow-hidden rounded-full bg-surface-2"
       >
         <div className={`h-full rounded-full ${FIT_CLASS[fit]}`} style={{ width: percent(estimatedWords / scale) }} />
         {targetWords !== null && (
@@ -452,14 +453,14 @@ function SequenceBlock({
     }
   };
   return (
-    <section aria-label={`Secuencia ${sequence.title}`} className="space-y-3 border-l-2 border-accent/30 pl-4">
+    <section aria-label={`Secuencia ${sequence.title}`} className="space-y-3 border-l-2 border-line-strong pl-4">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <InlineInput
             label="Título de la secuencia"
             value={sequence.title}
             onChange={(title) => set({ title })}
-            className="text-sm font-semibold"
+            className="serif-title text-[15px]"
           />
           <InlineArea
             label="Descripción de la secuencia"
@@ -490,7 +491,7 @@ function SequenceBlock({
       <button
         type="button"
         onClick={() => void addBeat()}
-        className="flex w-full items-center justify-center gap-1 rounded-lg border border-dashed border-line py-2 text-xs text-ink-muted hover:border-accent/50 hover:bg-surface-2 hover:text-ink"
+        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line-strong py-2.5 text-xs font-medium text-ink-muted hover:border-accent hover:bg-surface-0 hover:text-accent-strong"
       >
         <Plus className="size-3.5" aria-hidden /> Añadir beat
       </button>
@@ -527,7 +528,7 @@ function BeatCard({ escaleta, beat, highlighted }: { escaleta: EscaletaState; be
             value={beat.tag}
             placeholder="Etiqueta"
             onChange={(e) => set({ tag: e.target.value })}
-            className="w-28 rounded bg-transparent px-1 text-[11px] text-ink-muted outline-none placeholder:text-ink-muted/50 hover:bg-surface-2 focus:bg-surface-2"
+            className="w-28 rounded-md bg-transparent px-1.5 text-[11px] text-ink-muted outline-none placeholder:text-ink-faint hover:bg-surface-1 focus:bg-white"
           />
           <span className="flex-1" />
           <div className="opacity-60 transition-opacity group-focus-within/beat:opacity-100 group-hover/beat:opacity-100">
@@ -538,7 +539,7 @@ function BeatCard({ escaleta, beat, highlighted }: { escaleta: EscaletaState; be
           label="Título del beat"
           value={beat.title}
           onChange={(title) => set({ title })}
-          className="text-sm font-semibold"
+          className="serif-title text-[15px]"
           data-beat-title
         />
         <InlineArea
@@ -551,21 +552,21 @@ function BeatCard({ escaleta, beat, highlighted }: { escaleta: EscaletaState; be
           <MiniField
             label="Objetivo"
             hint="Qué quiere el personaje"
-            tone="border-accent/60"
+            tone="border-l-[#B5603A]"
             value={beat.goal}
             onChange={(goal) => set({ goal })}
           />
           <MiniField
             label="Conflicto"
             hint="Qué se lo impide"
-            tone="border-highlight/70"
+            tone="border-l-[#3F6B8A]"
             value={beat.conflict}
             onChange={(conflict) => set({ conflict })}
           />
           <MiniField
             label="Desenlace"
             hint="Cómo termina (sí, no, sí pero…)"
-            tone="border-emerald-400/60"
+            tone="border-l-accent"
             value={beat.outcome}
             onChange={(outcome) => set({ outcome })}
           />
@@ -597,7 +598,7 @@ function BeatCard({ escaleta, beat, highlighted }: { escaleta: EscaletaState; be
               value={beat.storyTime}
               placeholder="Día 1, noche"
               onChange={(e) => set({ storyTime: e.target.value })}
-              className="w-full rounded-md border border-line bg-surface-1 px-2 py-1 text-xs outline-none focus:border-accent/70"
+              className="field h-8 bg-white px-2.5 text-xs"
             />
           </div>
           <div className="space-y-1">
@@ -612,7 +613,7 @@ function BeatCard({ escaleta, beat, highlighted }: { escaleta: EscaletaState; be
               value={beat.estimatedWords ?? ""}
               placeholder="—"
               onChange={(e) => set({ estimatedWords: parseCount(e.target.value, 1_000_000) })}
-              className="w-full rounded-md border border-line bg-surface-1 px-2 py-1 text-xs tabular-nums outline-none focus:border-accent/70"
+              className="field h-8 bg-white px-2.5 text-xs tabular-nums"
             />
           </div>
         </div>
@@ -643,7 +644,7 @@ function BeatCard({ escaleta, beat, highlighted }: { escaleta: EscaletaState; be
             value=""
             disabled={scenes.length === 0}
             onChange={(e) => e.target.value && void story.getState().linkBeatScene(beat.id, e.target.value, true)}
-            className="w-full rounded-md border border-dashed border-line bg-transparent px-2 py-1 text-xs text-ink-muted outline-none focus:border-accent/70"
+            className="h-8 w-full rounded-[10px] border border-dashed border-line-strong bg-transparent px-2.5 text-xs text-ink-muted outline-none focus:border-accent"
           >
             <option value="">+ Vincular escena existente…</option>
             {scenes.map((id) => (
@@ -657,7 +658,7 @@ function BeatCard({ escaleta, beat, highlighted }: { escaleta: EscaletaState; be
             disabled={busy}
             onClick={() => void story.getState().createSceneFromBeat(beat.id)}
             title="Crea una escena en el binder con el título, la sinopsis y el punto de vista del beat"
-            className="flex w-full items-center justify-center gap-1 rounded-md border border-accent/40 bg-accent/10 py-1 text-xs font-medium text-accent hover:bg-accent/20 disabled:opacity-50"
+            className="btn btn-sm w-full border-accent-line bg-accent-soft text-accent-strong hover:bg-[#d4e3d9]"
           >
             <FilePlus2 className="size-3.5" aria-hidden /> Crear escena desde el beat
           </button>
@@ -682,14 +683,14 @@ function SceneChip({ beatId, nodeId }: { beatId: string; nodeId: string }) {
     return (
       <li
         data-orphan={status}
-        className="flex items-center gap-1.5 rounded-md border border-dashed border-highlight/50 bg-highlight/5 px-1.5 py-0.5 text-xs"
+        className="flex items-center gap-1.5 rounded-md border border-dashed border-warn/50 bg-highlight/5 px-1.5 py-0.5 text-xs"
       >
-        <AlertTriangle className="size-3 shrink-0 text-highlight" aria-hidden />
+        <AlertTriangle className="size-3 shrink-0 text-warn-ink" aria-hidden />
         <span className={`min-w-0 flex-1 truncate ${status === "missing" ? "italic text-ink-muted" : "line-through"}`}>
           {title}
         </span>
         {status === "trashed" && (
-          <span className="shrink-0 text-[10px] uppercase tracking-wide text-highlight">
+          <span className="shrink-0 text-[10.5px] font-semibold tracking-wide text-warn-ink uppercase">
             {LINK_STATUS_LABEL.trashed}
           </span>
         )}
@@ -697,7 +698,7 @@ function SceneChip({ beatId, nodeId }: { beatId: string; nodeId: string }) {
           type="button"
           onClick={unlink}
           aria-label={`Quitar referencia huérfana: ${title}`}
-          className="shrink-0 rounded px-1 text-[11px] text-ink-muted hover:bg-surface-2 hover:text-ink"
+          className="shrink-0 rounded-md px-1.5 text-[11px] text-ink-muted hover:bg-surface-2 hover:text-ink"
         >
           Quitar
         </button>
@@ -725,7 +726,7 @@ function SceneChip({ beatId, nodeId }: { beatId: string; nodeId: string }) {
         aria-label={`Ver ${title} en el Plot Grid`}
         title="Ver en el Plot Grid"
         onClick={() => story.getState().revealPlotRow(nodeId)}
-        className="rounded p-1 text-ink-muted hover:text-accent"
+        className="rounded-md p-1.5 text-ink-muted hover:bg-surface-2 hover:text-accent"
       >
         <LayoutGrid className="size-3" aria-hidden />
       </button>
@@ -734,7 +735,7 @@ function SceneChip({ beatId, nodeId }: { beatId: string; nodeId: string }) {
         aria-label={`Desvincular ${title}`}
         title="Desvincular"
         onClick={unlink}
-        className="rounded p-1 text-ink-muted hover:text-ink"
+        className="rounded-md p-1.5 text-ink-muted hover:bg-surface-2 hover:text-ink"
       >
         <X className="size-3" aria-hidden />
       </button>
@@ -769,7 +770,7 @@ function RefSelect({
         aria-invalid={broken || undefined}
         onChange={(e) => onChange(e.target.value || null)}
         className={`w-full rounded-md border bg-surface-1 px-2 py-1 text-xs outline-none focus:border-accent/70 ${
-          broken ? "border-highlight/60 text-highlight" : "border-line"
+          broken ? "border-warn/60 text-warn-ink" : "border-line"
         }`}
       >
         <option value="">Sin fijar</option>
@@ -806,7 +807,7 @@ function Meter({ label, value, max }: { label: string; value: number; max: numbe
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(ratio * 100)}
-        className="h-1.5 overflow-hidden rounded-full bg-surface-3"
+        className="h-1.5 overflow-hidden rounded-full bg-surface-2"
       >
         <div className="progress-gradient h-full rounded-full" style={{ width: percent(ratio) }} />
       </div>
@@ -816,7 +817,7 @@ function Meter({ label, value, max }: { label: string; value: number; max: numbe
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md bg-surface-2 p-2">
+    <div className="rounded-[10px] bg-canvas px-2.5 py-2">
       <dt className="text-ink-muted">{label}</dt>
       <dd className="font-semibold tabular-nums">{value}</dd>
     </div>
@@ -842,7 +843,7 @@ function InlineInput({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-      className={`w-full min-w-0 rounded bg-transparent px-1 text-ink outline-none hover:bg-surface-2 focus:bg-surface-2 focus:ring-1 focus:ring-accent/50 ${className}`}
+      className={`w-full min-w-0 rounded-md bg-transparent px-1.5 text-ink outline-none hover:bg-surface-1 focus:bg-white focus:ring-2 focus:ring-accent-soft focus:outline-1 focus:outline-accent ${className}`}
       {...rest}
     />
   );
@@ -887,7 +888,7 @@ function MiniField({
 }) {
   const id = useId();
   return (
-    <div className={`rounded-md border-l-2 bg-surface-1 px-2 py-1.5 ${tone}`}>
+    <div className={`rounded-[10px] border border-l-[3px] border-line bg-white px-2.5 py-2 ${tone}`}>
       <label htmlFor={id} className="block text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
         {label}
       </label>
@@ -924,7 +925,7 @@ function IconAction({
       disabled={disabled}
       onClick={onClick}
       className={`rounded p-1 text-ink-muted hover:bg-surface-2 disabled:pointer-events-none disabled:opacity-30 ${
-        danger ? "hover:text-rose-300" : "hover:text-ink"
+        danger ? "hover:text-danger-ink" : "hover:text-ink"
       }`}
     >
       {children}

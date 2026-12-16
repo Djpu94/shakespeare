@@ -1,4 +1,4 @@
-import { Plus, UserRound } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect } from "react";
 
 import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
@@ -17,6 +17,7 @@ import {
   SideItem,
   SideList,
   TextField,
+  toneOf,
 } from "./storyFields";
 
 /** Personajes: lista (nodos del binder bajo «Personajes») y ficha del elegido. */
@@ -48,16 +49,12 @@ export function CharactersView() {
       <SideList
         title="Personajes"
         action={
-          <button
-            type="button"
-            onClick={() => void create()}
-            className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
-          >
+          <button type="button" onClick={() => void create()} className="btn btn-primary btn-sm">
             <Plus className="size-3.5" aria-hidden /> Nuevo personaje
           </button>
         }
       >
-        {ids.length === 0 && <p className="p-2 text-xs text-ink-muted">Aún no hay personajes.</p>}
+        {ids.length === 0 && <p className="px-2.5 py-2 text-xs text-ink-muted">Aún no hay personajes.</p>}
         {ids.map((id) => (
           <CharacterItem key={id} nodeId={id} selected={id === current} />
         ))}
@@ -79,9 +76,9 @@ function CharacterItem({ nodeId, selected }: { nodeId: string; selected: boolean
   const role = useStory((s) => characterOf(s, nodeId).role);
   return (
     <SideItem selected={selected} onSelect={() => story.getState().selectCharacter(nodeId)}>
-      <UserRound className="size-4 shrink-0 text-violet-300" aria-hidden />
+      <Avatar name={title} className="size-[30px] text-xs" />
       <span className="min-w-0 flex-1 truncate">{title}</span>
-      <span className="shrink-0 text-[11px] text-ink-muted">{labelOf(CHARACTER_ROLES, role)}</span>
+      <span className="shrink-0 text-xs font-normal text-ink-muted">{labelOf(CHARACTER_ROLES, role)}</span>
     </SideItem>
   );
 }
@@ -95,12 +92,19 @@ export function CharacterSheetForm({ nodeId }: { nodeId: string }) {
     story.getState().updateCharacter(nodeId, patch);
 
   return (
-    <article aria-label="Ficha de personaje" className="mx-auto max-w-3xl space-y-4 p-6">
-      <header className="flex items-center gap-3">
-        <Avatar name={name} />
+    <article aria-label="Ficha de personaje" className="mx-auto max-w-4xl space-y-3.5 px-7 py-6">
+      <header className="flex items-center gap-4">
+        <Avatar name={name} className="size-[76px] rounded-[18px] text-2xl" />
         <div className="min-w-0 flex-1">
           <NodeNameInput nodeId={nodeId} label="Nombre del personaje" />
-          <p className="px-1 text-xs text-ink-muted">{labelOf(CHARACTER_ROLES, sheet.role)}</p>
+          <div className="mt-1.5 flex gap-1.5 px-1.5">
+            <span className={`chip font-semibold ${toneOf(name)}`}>{labelOf(CHARACTER_ROLES, sheet.role)}</span>
+            {sheet.sceneIds.length > 0 && (
+              <span className="chip">
+                Aparece en {sheet.sceneIds.length} {sheet.sceneIds.length === 1 ? "escena" : "escenas"}
+              </span>
+            )}
+          </div>
         </div>
         <OpenDocumentButton nodeId={nodeId} />
       </header>

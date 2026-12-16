@@ -49,13 +49,13 @@ export function WorldView() {
           <button
             type="button"
             onClick={() => void create()}
-            className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
+            className="btn btn-primary btn-sm"
           >
             <Plus className="size-3.5" aria-hidden /> Nuevo elemento
           </button>
         }
       >
-        {ids.length === 0 && <p className="p-2 text-xs text-ink-muted">Aún no hay elementos del mundo.</p>}
+        {ids.length === 0 && <p className="px-2.5 py-2 text-xs text-ink-muted">Aún no hay elementos del mundo.</p>}
         {ids.map((id) => (
           <WorldItem key={id} nodeId={id} selected={id === current} />
         ))}
@@ -77,9 +77,11 @@ function WorldItem({ nodeId, selected }: { nodeId: string; selected: boolean }) 
   const category = useStory((s) => worldEntryOf(s, nodeId).category);
   return (
     <SideItem selected={selected} onSelect={() => story.getState().selectWorld(nodeId)}>
-      <Globe2 className="size-4 shrink-0 text-emerald-400" aria-hidden />
+      <span aria-hidden className="grid size-[30px] shrink-0 place-items-center rounded-full bg-info-soft text-info-ink">
+        <Globe2 className="size-3.5" />
+      </span>
       <span className="min-w-0 flex-1 truncate">{title}</span>
-      <span className="shrink-0 text-[11px] text-ink-muted">{labelOf(WORLD_CATEGORIES, category)}</span>
+      <span className="shrink-0 text-xs font-normal text-ink-muted">{labelOf(WORLD_CATEGORIES, category)}</span>
     </SideItem>
   );
 }
@@ -97,7 +99,7 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
   const incoming = incomingRelations(world, nodeId);
 
   return (
-    <article aria-label="Ficha de mundo" className="mx-auto max-w-3xl space-y-4 p-6">
+    <article aria-label="Ficha de mundo" className="mx-auto max-w-4xl space-y-3.5 px-7 py-6">
       <header className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
           <NodeNameInput nodeId={nodeId} label="Nombre del elemento" />
@@ -128,9 +130,9 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
         />
       </FormCard>
 
-      <section aria-label="Relaciones" className="space-y-2 rounded-card border border-line bg-surface-1 p-4">
+      <section aria-label="Relaciones" className="space-y-2.5 rounded-xl border border-line bg-surface-0 px-4 py-3.5">
         <h3 className="section-label">Relaciones</h3>
-        {entry.relations.length === 0 && <p className="text-xs italic text-ink-muted/70">Sin relaciones.</p>}
+        {entry.relations.length === 0 && <p className="text-xs text-ink-faint italic">Sin relaciones.</p>}
         <ul className="space-y-1">
           {entry.relations.map((relation, i) => (
             <li key={relation.targetId} className="flex items-center gap-2 text-sm">
@@ -143,7 +145,7 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
                     relations: entry.relations.map((r, k) => (k === i ? { ...r, label: e.target.value } : r)),
                   })
                 }
-                className="w-48 rounded-md border border-line bg-surface-0 px-2 py-1 text-xs outline-none focus:border-accent/70"
+                className="field h-8 w-48 bg-white px-2.5 text-xs"
               />
               <span className="min-w-0 flex-1 truncate">{titleOf(index, relation.targetId)}</span>
               <button
@@ -154,7 +156,7 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
                     relations: entry.relations.filter((_, k) => k !== i),
                   })
                 }
-                className="rounded p-1 text-ink-muted hover:bg-surface-2 hover:text-ink"
+                className="rounded-md p-1.5 text-ink-muted hover:bg-surface-2 hover:text-danger-ink"
               >
                 <Trash2 className="size-3.5" aria-hidden />
               </button>
@@ -171,7 +173,7 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
               relations: [...entry.relations, { targetId: e.target.value, label: "" }],
             })
           }
-          className="w-full rounded-md border border-line bg-surface-0 px-2 py-1.5 text-xs outline-none focus:border-accent/70"
+          className="field h-8 bg-white text-xs"
         >
           <option value="">Añadir relación con…</option>
           {targets.map((id) => (

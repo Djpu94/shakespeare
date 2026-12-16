@@ -130,10 +130,10 @@ export function Outliner({ pane, items }: { pane: PaneId; items: string[] }) {
   const target = container?.targetWords ?? null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col text-sm">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3 text-xs text-ink-muted">
+    <div className="flex h-full min-h-0 flex-col bg-card text-[13.5px]">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line bg-canvas px-4 text-xs text-ink-muted">
         {sort ? (
-          <button type="button" className="rounded px-1.5 py-0.5 hover:bg-surface-2" onClick={() => setSort(null)}>
+          <button type="button" className="chip h-6 bg-accent-soft text-accent-strong hover:bg-accent-soft/70" onClick={() => setSort(null)}>
             Ordenado por {sort.key === "title" ? "título" : COLUMNS.find((c) => c.id === sort.key)?.title.toLowerCase()} ·
             volver al orden del binder
           </button>
@@ -151,8 +151,8 @@ export function Outliner({ pane, items }: { pane: PaneId; items: string[] }) {
         onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
         className="min-h-0 flex-1 overflow-auto"
       >
-        <div role="rowgroup" className="sticky top-0 z-10 min-w-max bg-surface-1">
-          <div role="row" aria-rowindex={1} style={template} className="grid border-b border-line text-xs text-ink-muted">
+        <div role="rowgroup" className="sticky top-0 z-10 min-w-max bg-panel">
+          <div role="row" aria-rowindex={1} style={template} className="grid border-b border-line text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">
             <HeaderCell sortKey="title" title="Título" sort={sort} onSort={toggleSort} />
             {visible.map((c) => (
               <HeaderCell key={c.id} sortKey={c.id} title={c.title} align={c.align} sort={sort} onSort={toggleSort} />
@@ -178,8 +178,12 @@ export function Outliner({ pane, items }: { pane: PaneId; items: string[] }) {
                   }
                 }}
                 style={{ ...template, top: at * ROW_HEIGHT, height: ROW_HEIGHT }}
-                className={`group absolute inset-x-0 grid items-center border-b border-line/50 ${
-                  selected === row.id ? "bg-accent/10" : row.hasChildren && !sort ? "bg-surface-1/60" : "hover:bg-surface-1"
+                className={`group absolute inset-x-0 grid items-center border-b border-line-soft ${
+                  selected === row.id
+                    ? "bg-accent-soft shadow-[inset_3px_0_0_var(--color-accent)]"
+                    : row.hasChildren && !sort
+                      ? "bg-panel font-medium hover:bg-surface-1"
+                      : "hover:bg-panel"
                 }`}
               >
                 <TitleCell
@@ -200,7 +204,7 @@ export function Outliner({ pane, items }: { pane: PaneId; items: string[] }) {
         </div>
         {rows.length === 0 && <p className="p-6 text-center text-ink-muted">No hay nada que mostrar.</p>}
       </div>
-      <footer className="flex h-8 shrink-0 items-center gap-2 border-t border-line px-3 text-xs text-ink-muted">
+      <footer className="flex h-8 shrink-0 items-center gap-2 border-t border-line bg-surface-1 px-4 text-xs text-ink-muted tabular-nums">
         <span>
           {rows.length} {rows.length === 1 ? "fila" : "filas"}
         </span>
@@ -455,10 +459,10 @@ function KeywordsCell({
 function ColumnPicker({ columns, onChange }: { columns: ColumnId[]; onChange(columns: ColumnId[]): void }) {
   return (
     <details className="relative">
-      <summary className="flex cursor-pointer list-none items-center gap-1 rounded px-1.5 py-0.5 hover:bg-surface-2 hover:text-ink">
+      <summary className="btn btn-sm cursor-pointer list-none">
         <Columns3 className="size-3.5" aria-hidden /> Columnas
       </summary>
-      <fieldset className="absolute right-0 z-20 mt-1 w-44 rounded-md border border-line bg-surface-1 p-2 shadow-lg">
+      <fieldset className="popover absolute right-0 z-20 mt-1.5 w-48 p-2">
         <legend className="sr-only">Columnas visibles</legend>
         {COLUMNS.map((c) => (
           <label key={c.id} className="flex items-center gap-2 rounded px-1 py-0.5 text-ink hover:bg-surface-2">

@@ -41,7 +41,7 @@ export function NameInput({ initialValue, placeholder, ariaLabel, onCommit, onCa
       }}
       onBlur={() => finish(true)}
       onClick={(e) => e.stopPropagation()}
-      className={`min-w-0 flex-1 rounded border border-accent/60 bg-surface-0 px-1.5 py-0.5 text-sm text-ink outline-none ${className}`}
+      className={`min-w-0 flex-1 rounded-md border border-accent bg-white px-1.5 py-0.5 text-[13px] text-ink shadow-[0_0_0_3px_var(--color-accent-soft)] outline-none ${className}`}
     />
   );
 }

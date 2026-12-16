@@ -19,20 +19,20 @@ import type { BinderNodeKind, BinderNodeMeta, BinderRole } from "../../../types/
 
 const ROLE_ICONS: Record<BinderRole, { icon: LucideIcon; className: string }> = {
   manuscript: { icon: BookOpen, className: "text-accent" },
-  characters: { icon: Users, className: "text-violet-400" },
-  world: { icon: Earth, className: "text-emerald-400" },
-  research: { icon: FlaskConical, className: "text-highlight" },
-  templates: { icon: LayoutTemplate, className: "text-slate-400" },
-  trash: { icon: Trash2, className: "text-slate-500" },
+  characters: { icon: Users, className: "text-plum" },
+  world: { icon: Earth, className: "text-info" },
+  research: { icon: FlaskConical, className: "text-warn" },
+  templates: { icon: LayoutTemplate, className: "text-ink-muted" },
+  trash: { icon: Trash2, className: "text-ink-muted" },
 };
 
 const KIND_ICONS: Record<BinderNodeKind, { icon: LucideIcon; className: string }> = {
-  folder: { icon: Folder, className: "text-amber-300" },
-  chapter: { icon: BookMarked, className: "text-sky-300" },
-  scene: { icon: FileText, className: "text-indigo-300" },
-  character: { icon: User, className: "text-violet-300" },
-  location: { icon: MapPin, className: "text-rose-400" },
-  note: { icon: StickyNote, className: "text-slate-300" },
+  folder: { icon: Folder, className: "text-warn" },
+  chapter: { icon: BookMarked, className: "text-ink-muted" },
+  scene: { icon: FileText, className: "text-ink-faint" },
+  character: { icon: User, className: "text-plum" },
+  location: { icon: MapPin, className: "text-danger" },
+  note: { icon: StickyNote, className: "text-ink-faint" },
 };
 
 export function NodeIcon({ node, expanded = false }: { node: BinderNodeMeta; expanded?: boolean }) {

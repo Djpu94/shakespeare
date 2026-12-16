@@ -65,7 +65,7 @@ export function ScriveningsEditor({ pane, nodeIds, showToolbar = true }: Scriven
   }
   if (load.status === "error") {
     return (
-      <p role="alert" className="p-8 text-sm text-red-300">
+      <p role="alert" className="p-8 text-sm text-danger-ink">
         No se pudieron abrir los documentos: {load.error.message}
       </p>
     );
@@ -278,12 +278,12 @@ function LoadedScrivenings({
     <div className="flex h-full min-h-0 flex-col">
       {showToolbar && <EditorToolbar editor={editor} />}
       {splitError && (
-        <p role="alert" className="shrink-0 border-b border-line px-3 py-1 text-xs text-rose-300">
+        <p role="alert" className="shrink-0 border-b border-line px-3 py-1 text-xs text-danger-ink">
           No se pudo dividir la escena: {splitError}
         </p>
       )}
       <div {...{ [SCROLL_CONTAINER_ATTR]: "" }} className="editor-scroll min-h-0 flex-1 overflow-y-auto">
-        <div className="editor-column mx-auto w-full px-10 py-8">
+        <div className="editor-column mx-auto w-full px-12 py-10">
           <EditorContent editor={editor} />
           <SelectionBubble editor={editor} />
         </div>

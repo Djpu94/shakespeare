@@ -16,7 +16,7 @@ export function StoryWorkspace() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       {error && (
-        <p role="alert" className="shrink-0 border-b border-rose-500/30 bg-rose-500/10 px-4 py-1.5 text-xs text-rose-200">
+        <p role="alert" className="shrink-0 border-b border-danger-line bg-danger-soft px-4 py-1.5 text-xs text-danger-ink">
           {error.message}
         </p>
       )}

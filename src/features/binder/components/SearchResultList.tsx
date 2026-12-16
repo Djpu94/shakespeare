@@ -21,7 +21,7 @@ export function SearchResultList() {
   }
 
   return (
-    <ul aria-label="Resultados de búsqueda" className="flex flex-col gap-0.5 px-1.5 py-1">
+    <ul aria-label="Resultados de búsqueda" className="flex flex-col gap-0.5 py-1">
       {hits.map((hit) => {
         const node = nodes[hit.nodeId];
         if (!node) return null;
@@ -31,9 +31,9 @@ export function SearchResultList() {
             <button
               type="button"
               onClick={() => store.getState().reveal(hit.nodeId)}
-              className={`flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left ${selected ? "bg-surface-3" : "hover:bg-surface-2"}`}
+              className={`flex w-full flex-col gap-0.5 rounded-lg px-2.5 py-2 text-left ${selected ? "bg-surface-0 shadow-[inset_3px_0_0_var(--color-accent)]" : "hover:bg-surface-2/70"}`}
             >
-              <span className="flex items-center gap-1.5 text-sm text-ink">
+              <span className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
                 <NodeIcon node={node} />
                 <span className="truncate">{hit.title}</span>
                 {hit.inTrash && <span className="ml-auto text-xs text-ink-muted">en la papelera</span>}
@@ -61,7 +61,7 @@ export function Highlighted({ text }: { text: string }) {
         const [match = "", rest = ""] = part.split(SNIPPET_END);
         return (
           <Fragment key={i}>
-            <mark className="rounded-sm bg-accent/30 px-0.5 text-ink">{match}</mark>
+            <mark className="rounded-[3px] bg-mark px-0.5 text-inherit">{match}</mark>
             {rest}
           </Fragment>
         );

@@ -17,6 +17,13 @@ import { useStats, useStatsStoreApi } from "./features/stats/statsStore";
 import { useActivityTracking } from "./features/stats/useActivityTracking";
 import { StatusBar } from "./features/shell/StatusBar";
 import { TopBar } from "./features/shell/TopBar";
+import { CommandPalette } from "./features/shell/CommandPalette";
+import { ConfirmDialog } from "./features/shell/confirm";
+import { useShell } from "./features/shell/shellStore";
+import { useGlobalShortcuts } from "./features/shell/shortcuts";
+import { ShortcutsDialog } from "./features/shell/ShortcutsDialog";
+import { Toasts } from "./features/shell/Toasts";
+import { CreateSnapshotDialog } from "./features/snapshots/components/CreateSnapshotDialog";
 import { StoryWorkspace } from "./features/story/components/StoryWorkspace";
 import { createStoryStore, StoryStoreContext, tauriStoryApi } from "./features/story/storyStore";
 import { tauriSnapshotApi } from "./features/snapshots/snapshotApi";
@@ -31,8 +38,8 @@ export function App() {
   const inspectorOpen = useEditorUi((s) => s.inspectorOpen);
   const stats = useStatsStoreApi();
   const statsOpen = useStats((s) => s.panelOpen);
-  const [binderOpen, setBinderOpen] = useState(true);
-  const [compileOpen, setCompileOpen] = useState(false);
+  const binderOpen = useShell((s) => s.binderOpen);
+  const dialog = useShell((s) => s.dialog);
 
   // Instantáneas ↔ editor: antes de leer el documento se guarda lo pendiente;
   // tras restaurar se descarta lo pendiente y el editor se recarga desde disco.
@@ -83,25 +90,27 @@ export function App() {
     [project, binder, editor, snapshots],
   );
 
-  if (!project) return <ProjectGate />;
+  // Al cambiar de proyecto se cierran las ventanas emergentes.
+  useEffect(() => useShell.getState().close(), [project]);
+
+  if (!project)
+    return (
+      <>
+        <ProjectGate />
+        <ConfirmDialog />
+      </>
+    );
 
   // En modo foco la interfaz se oculta pero no se desmonta: el editor conserva
   // cursor e historial, y el binder su estado.
   return (
     <StoryStoreContext.Provider value={story}>
     <SnapshotStoreContext.Provider value={snapshots}>
-      <div className="flex h-full flex-col">
-        {!focusMode && (
-          <TopBar
-            title={project.meta.title}
-            path={project.path}
-            binderOpen={binderOpen}
-            onToggleBinder={() => setBinderOpen((open) => !open)}
-            onCompile={() => setCompileOpen(true)}
-          />
-        )}
+      <ProjectShortcuts />
+      <div className="flex h-full flex-col" data-focus-mode={focusMode || undefined}>
+        {!focusMode && <TopBar title={project.meta.title} path={project.path} />}
         <div className="flex min-h-0 flex-1">
-          <aside hidden={focusMode || !binderOpen} aria-label="Binder" className="w-72 shrink-0 border-r border-line bg-surface-1">
+          <aside hidden={focusMode || !binderOpen} aria-label="Binder" className="w-[280px] shrink-0 border-r border-line bg-surface-1">
             <BinderTree key={project.path} />
           </aside>
           {/* El editor no se desmonta al cambiar de sección: conserva cursor e historial. */}
@@ -119,8 +128,21 @@ export function App() {
         <StatusBar />
       </div>
       <SnapshotDiffDialog />
-      {compileOpen && <CompileDialog key={project.path} projectId={project.meta.id} onClose={() => setCompileOpen(false)} />}
+      {dialog === "compile" && (
+        <CompileDialog key={project.path} projectId={project.meta.id} onClose={() => useShell.getState().close()} />
+      )}
+      {dialog === "palette" && <CommandPalette />}
+      {dialog === "shortcuts" && <ShortcutsDialog />}
+      {dialog === "snapshot" && <CreateSnapshotDialog />}
+      <ConfirmDialog />
+      <Toasts />
     </SnapshotStoreContext.Provider>
     </StoryStoreContext.Provider>
   );
+}
+
+/** Atajos globales: necesitan los stores del proyecto (contexto), por eso van dentro. */
+function ProjectShortcuts() {
+  useGlobalShortcuts();
+  return null;
 }

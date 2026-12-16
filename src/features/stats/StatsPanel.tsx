@@ -58,18 +58,20 @@ export function StatsPanel() {
   return (
     <aside
       aria-label="Objetivos y estadísticas"
-      className="flex h-full w-80 shrink-0 flex-col border-l border-line bg-surface-1"
+      className="flex h-full w-[340px] shrink-0 flex-col border-l border-line bg-panel"
     >
-      <header className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3 text-sm">
-        <Target className="size-4 text-accent" aria-hidden />
-        <span className="flex-1 font-medium">Objetivos y estadísticas</span>
+      <header className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-line px-4">
+        <span aria-hidden className="grid size-8 place-items-center rounded-[9px] bg-accent-soft text-accent-strong">
+          <Target className="size-4" />
+        </span>
+        <span className="flex-1 font-serif text-[17px] font-semibold">Objetivos y estadísticas</span>
         <IconButton label="Cerrar objetivos" onClick={() => store.getState().setPanelOpen(false)}>
           <PanelRightClose className="size-4" />
         </IconButton>
       </header>
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3 text-sm">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-sm">
         {error && (
-          <p role="alert" className="text-xs text-rose-300">
+          <p role="alert" className="text-xs text-danger-ink">
             {error.message}
           </p>
         )}
@@ -111,9 +113,9 @@ export function StatsPanel() {
                 aria-pressed={activePreset?.id === preset.id}
                 title={describeGoal(preset.goal)}
                 onClick={() => setTarget(preset.goal)}
-                className={`rounded border px-1.5 py-0.5 ${
+                className={`chip h-6 border ${
                   activePreset?.id === preset.id
-                    ? "border-accent bg-accent/15 text-ink"
+                    ? "border-accent-line bg-accent-soft text-accent-strong"
                     : "border-line text-ink-muted hover:text-ink"
                 }`}
               >
@@ -149,7 +151,7 @@ export function StatsPanel() {
 
         <Section title="Racha">
           <div className="flex items-center gap-3">
-            <Flame className={`size-6 ${streak.current > 0 ? "text-amber-400" : "text-ink-muted/40"}`} aria-hidden />
+            <Flame className={`size-6 ${streak.current > 0 ? "text-warn-ink" : "text-ink-muted/40"}`} aria-hidden />
             <p>
               <span className="text-lg font-semibold tabular-nums">{streak.current}</span>{" "}
               {streak.current === 1 ? "día seguido" : "días seguidos"}
@@ -164,7 +166,7 @@ export function StatsPanel() {
             <select
               value={targets.restDaysPerWeek}
               onChange={(e) => setTarget({ restDaysPerWeek: Number(e.target.value) })}
-              className="rounded border border-line bg-surface-0 px-1 py-0.5"
+              className="field h-7 w-16 min-h-0 bg-white px-2"
             >
               {Array.from({ length: MAX_REST_DAYS + 1 }, (_, n) => (
                 <option key={n} value={n}>
@@ -217,7 +219,7 @@ export function StatsPanel() {
                       {bucket.documents} · {formatNumber(bucket.words)} pal.
                     </span>
                   </div>
-                  <div className="mt-1 h-1 overflow-hidden rounded-full bg-surface-3">
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2">
                     <div
                       className="h-full rounded-full"
                       style={{
@@ -262,8 +264,8 @@ export function StatsPanel() {
                   .map((d) => (
                     <tr key={d.date} className="border-t border-line/50 tabular-nums">
                       <td className="py-1">{formatDay(d.date, today)}</td>
-                      <td className="py-1 text-right text-emerald-300">{formatNumber(d.wordsAdded)}</td>
-                      <td className="py-1 text-right text-rose-300">{formatNumber(d.wordsDeleted)}</td>
+                      <td className="py-1 text-right text-accent-strong">{formatNumber(d.wordsAdded)}</td>
+                      <td className="py-1 text-right text-danger-ink">{formatNumber(d.wordsDeleted)}</td>
                       <td className="py-1 text-right text-ink-muted">{formatNumber(d.wordsImported)}</td>
                       <td className="py-1 text-right">{d.sessions}</td>
                       <td className="py-1 text-right">{activeMinutes(d)}</td>
@@ -307,8 +309,8 @@ function describeGoal({ dailyWords, dailyMinutes }: DailyGoal): string {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section aria-label={title}>
-      <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-ink-muted">{title}</h3>
+    <section aria-label={title} className="card p-3.5">
+      <h3 className="section-label mb-2.5">{title}</h3>
       {children}
     </section>
   );
@@ -346,9 +348,9 @@ function Goal({
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-line bg-surface-0 px-2 py-1.5">
+    <div className="rounded-[10px] bg-panel px-2.5 py-2">
       <dt className="text-[11px] text-ink-muted">{label}</dt>
-      <dd className="text-base font-semibold tabular-nums">{value}</dd>
+      <dd className="font-serif text-xl font-semibold tabular-nums">{value}</dd>
     </div>
   );
 }
@@ -374,7 +376,7 @@ function DayChart({ recent, goal }: { recent: ReturnType<typeof recentDays>; goa
           <span
             key={r.date}
             title={`${r.date}: ${formatNumber(v)} palabras · ${minutes} min`}
-            className={`flex-1 rounded-t ${met ? "bg-accent" : "bg-surface-3"}`}
+            className={`flex-1 rounded-t-[4px] ${met ? "bg-accent" : "bg-surface-3"}`}
             style={{ height: `${Math.max(2, (v / max) * 100)}%` }}
           />
         );

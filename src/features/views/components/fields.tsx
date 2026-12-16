@@ -60,7 +60,7 @@ export function InlineSynopsis({
         }
       }}
       onDragStart={(event) => event.preventDefault()}
-      className={`block w-full resize-none bg-transparent outline-none placeholder:italic placeholder:text-ink-muted/50 focus:rounded focus:bg-surface-2 focus:ring-1 focus:ring-accent/60 ${className}`}
+      className={`block w-full resize-none rounded-md bg-transparent outline-none placeholder:text-ink-faint placeholder:italic focus:bg-white focus:ring-2 focus:ring-accent-soft focus:outline-1 focus:outline-accent ${className}`}
     />
   );
 }
@@ -116,7 +116,7 @@ export function TargetInput({
           event.currentTarget.blur();
         }
       }}
-      className={`w-full rounded bg-transparent px-1 text-right tabular-nums outline-none placeholder:text-ink-muted/50 hover:bg-surface-2 focus:bg-surface-2 focus:ring-1 focus:ring-accent/60 ${className}`}
+      className={`w-full rounded-md bg-transparent px-1.5 text-right tabular-nums outline-none placeholder:text-ink-faint hover:bg-surface-2/70 focus:bg-white focus:ring-2 focus:ring-accent-soft focus:outline-1 focus:outline-accent ${className}`}
     />
   );
 }
@@ -124,10 +124,10 @@ export function TargetInput({
 /** Punto de color + nombre (etiqueta, estado o palabra clave). */
 export function TaxonomyChip({ item, onRemove }: { item: TaxonomyItem; onRemove?: () => void }) {
   return (
-    <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-line bg-surface-2 px-1.5 py-px text-[11px] leading-4 text-ink">
+    <span className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full bg-surface-1 px-2.5 text-xs leading-4 font-medium text-[#3b342c]">
       <span
         aria-hidden
-        className="size-1.5 shrink-0 rounded-full"
+        className="size-2 shrink-0 rounded-full"
         style={{ background: item.color ?? "var(--color-ink-muted)" }}
       />
       <span className="truncate">{item.name}</span>
@@ -136,7 +136,7 @@ export function TaxonomyChip({ item, onRemove }: { item: TaxonomyItem; onRemove?
           type="button"
           aria-label={`Quitar ${item.name}`}
           onClick={onRemove}
-          className="-mr-0.5 rounded-full px-0.5 text-ink-muted hover:text-ink"
+          className="-mr-1 rounded-full px-1 text-ink-muted hover:text-danger-ink"
         >
           ×
         </button>
@@ -147,7 +147,7 @@ export function TaxonomyChip({ item, onRemove }: { item: TaxonomyItem; onRemove?
 
 /** Barra de progreso frente a un objetivo. Pasado el 100 % se pinta completa en verde. */
 export function ProgressBar({ ratio, label, className = "" }: { ratio: number | null; label?: string; className?: string }) {
-  if (ratio === null) return <span className={`text-xs text-ink-muted/60 ${className}`}>—</span>;
+  if (ratio === null) return <span className={`text-xs text-ink-faint ${className}`}>—</span>;
   const done = ratio >= 1;
   return (
     <span className={`flex items-center gap-2 ${className}`}>
@@ -157,10 +157,10 @@ export function ProgressBar({ ratio, label, className = "" }: { ratio: number | 
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.min(100, Math.round(ratio * 100))}
-        className="h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-surface-3"
+        className="h-1.5 min-w-8 flex-1 overflow-hidden rounded-full bg-surface-2"
       >
         <span
-          className={`block h-full rounded-full ${done ? "bg-emerald-400" : "progress-gradient"}`}
+          className={`block h-full rounded-full ${done ? "bg-ok" : "progress-gradient"}`}
           style={{ width: `${Math.min(100, ratio * 100)}%` }}
         />
       </span>

@@ -3,13 +3,14 @@ import { useEffect, useId, useState } from "react";
 
 import type { PlotLine, PlotLineInput } from "../../../types/backend";
 import { useBinder } from "../../binder/binderStore";
+import { confirmInApp } from "../../shell/confirm";
 import { TargetInput } from "../../views/components/fields";
 import { cellKey, emptyCell, indexCells, isActive, plotGridAlerts } from "../plotGridModel";
 import { manuscriptScenes, PLOT_CATEGORIES, plotInput, titleOf } from "../storyModel";
 import { plotCellsOf, useStory, useStoryStoreApi } from "../storyStore";
 import { SelectField, TextField } from "./storyFields";
 
-const DEFAULT_COLORS = ["#22b8d6", "#f2a93b", "#a78bfa", "#f472b6", "#4ade80", "#60a5fa"];
+const DEFAULT_COLORS = ["#B5603A", "#3F6B8A", "#6B5A9A", "#C98A2B", "#3F6B58", "#B34A6A"];
 
 /** Datos de una trama nueva (la primera es la principal). */
 export function newPlotLineInput(existing: number): PlotLineInput {
@@ -59,10 +60,10 @@ export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boo
   };
 
   return (
-    <article aria-label="Trama" className="space-y-4 p-4">
+    <article aria-label="Trama" className="space-y-4 px-4 pt-1 pb-4">
       <header className="flex items-end gap-2">
         <div className="min-w-0 flex-1 space-y-1">
-          <label htmlFor={titleId} className="block text-xs font-medium text-ink-muted">
+          <label htmlFor={titleId} className="section-label block">
             Nombre
           </label>
           <input
@@ -71,7 +72,7 @@ export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boo
             onChange={(e) => setDraft({ ...draft, title: e.target.value })}
             onBlur={() => (draft.title.trim() ? commit() : setDraft({ ...draft, title: line.title }))}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-            className="w-full rounded-md bg-transparent px-1 text-xl font-semibold outline-none hover:bg-surface-2 focus:bg-surface-2 focus:ring-1 focus:ring-accent/60"
+            className="w-full rounded-lg bg-transparent px-1.5 font-serif text-xl font-semibold outline-none hover:bg-surface-1 focus:bg-white focus:ring-2 focus:ring-accent-soft focus:outline-1 focus:outline-accent"
           />
         </div>
         <label htmlFor={colorId} className="sr-only">
@@ -83,14 +84,14 @@ export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boo
           value={draft.color ?? "#888888"}
           onChange={(e) => setDraft({ ...draft, color: e.target.value })}
           onBlur={() => commit()}
-          className="h-8 w-10 cursor-pointer rounded border border-line bg-transparent"
+          className="h-9 w-10 cursor-pointer rounded-lg border border-line bg-surface-0 p-1"
         />
         <button
           type="button"
           aria-label="Subir trama"
           disabled={first}
           onClick={() => void story.getState().movePlotLine(line.id, -1)}
-          className="rounded p-1.5 text-ink-muted hover:bg-surface-2 hover:text-ink disabled:opacity-30"
+          className="rounded-lg p-2 text-ink-muted hover:bg-surface-2 hover:text-ink disabled:opacity-30"
         >
           <ArrowUp className="size-4" aria-hidden />
         </button>
@@ -99,19 +100,19 @@ export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boo
           aria-label="Bajar trama"
           disabled={last}
           onClick={() => void story.getState().movePlotLine(line.id, 1)}
-          className="rounded p-1.5 text-ink-muted hover:bg-surface-2 hover:text-ink disabled:opacity-30"
+          className="rounded-lg p-2 text-ink-muted hover:bg-surface-2 hover:text-ink disabled:opacity-30"
         >
           <ArrowDown className="size-4" aria-hidden />
         </button>
         <button
           type="button"
           aria-label="Eliminar trama"
-          onClick={() => {
-            if (window.confirm(`¿Eliminar la trama «${line.title}»? Se quitará de escenas y fichas.`)) {
+          onClick={async () => {
+            if (await confirmInApp(`¿Eliminar la trama «${line.title}»? Se quitará de escenas y fichas.`)) {
               void story.getState().deletePlotLine(line.id);
             }
           }}
-          className="rounded p-1.5 text-ink-muted hover:bg-surface-2 hover:text-rose-300"
+          className="rounded-lg p-2 text-ink-muted hover:bg-danger-soft hover:text-danger-ink"
         >
           <Trash2 className="size-4" aria-hidden />
         </button>
@@ -125,14 +126,14 @@ export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boo
           onChange={(category) => commit({ ...draft, category })}
         />
         <div className="space-y-1">
-          <label htmlFor={resolutionId} className="block text-xs font-medium text-ink-muted">
+          <label htmlFor={resolutionId} className="section-label block">
             Escena de resolución
           </label>
           <select
             id={resolutionId}
             value={draft.resolutionNodeId ?? ""}
             onChange={(e) => commit({ ...draft, resolutionNodeId: e.target.value || null })}
-            className="w-full rounded-md border border-line bg-surface-0 px-2 py-1.5 text-sm outline-none focus:border-accent/70"
+            className="field bg-white text-[13px]"
           >
             <option value="">Sin fijar</option>
             {scenes.map((id) => (
@@ -143,8 +144,8 @@ export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boo
           </select>
         </div>
         <div className="space-y-1">
-          <span className="block text-xs font-medium text-ink-muted">Hueco máximo (escenas)</span>
-          <div className="rounded-md border border-line bg-surface-0 px-1 py-1">
+          <span className="section-label block">Hueco máximo (escenas)</span>
+          <div className="field flex items-center bg-white px-1.5">
             <TargetInput
               label="Hueco máximo entre apariciones"
               value={draft.maxGapScenes}
@@ -173,11 +174,11 @@ export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boo
       </div>
 
       <section aria-label="Apariciones" className="space-y-2">
-        <h3 className="text-xs font-medium text-ink-muted">
+        <h3 className="section-label">
           Aparece en {linked.size} de {scenes.length} escenas
         </h3>
         {scenes.length === 0 ? (
-          <p className="text-xs italic text-ink-muted/70">El manuscrito aún no tiene escenas.</p>
+          <p className="text-xs text-ink-faint italic">El manuscrito aún no tiene escenas.</p>
         ) : (
           <ol className="flex flex-wrap gap-1">
             {scenes.map((id, i) => {
@@ -191,9 +192,9 @@ export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boo
                     aria-label={`${titleOf(index, id)}${isResolution ? " (resolución)" : ""}`}
                     title={titleOf(index, id)}
                     onClick={() => toggle(id, on)}
-                    className={`flex h-7 min-w-7 items-center justify-center rounded border px-1 text-[11px] tabular-nums ${
-                      on ? "font-semibold text-surface-0" : "border-line text-ink-muted hover:bg-surface-2"
-                    } ${isResolution ? "ring-2 ring-accent/70" : ""}`}
+                    className={`flex h-7 min-w-7 items-center justify-center rounded-md border px-1 text-[11px] tabular-nums ${
+                      on ? "font-semibold text-white" : "border-line bg-surface-0 text-ink-muted hover:bg-surface-1"
+                    } ${isResolution ? "ring-2 ring-accent ring-offset-1 ring-offset-panel" : ""}`}
                     style={
                       on ? { background: line.color ?? "var(--color-accent)", borderColor: "transparent" } : undefined
                     }
@@ -208,7 +209,7 @@ export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boo
         {alerts.length > 0 && (
           <ul aria-label="Avisos" className="space-y-1">
             {alerts.map((alert) => (
-              <li key={alert.id} className="flex items-start gap-1.5 text-xs text-highlight">
+              <li key={alert.id} className="flex items-start gap-2 rounded-[10px] border border-warn-line bg-warn-tint px-3 py-2 text-xs text-warn-ink">
                 <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {alert.message}
               </li>
             ))}

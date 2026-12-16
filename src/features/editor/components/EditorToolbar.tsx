@@ -50,7 +50,7 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
     <div
       role="toolbar"
       aria-label="Formato"
-      className="flex shrink-0 flex-wrap items-center justify-center gap-0.5 border-b border-line bg-surface-1/40 px-2 py-1"
+      className="flex shrink-0 flex-wrap items-center justify-center gap-0.5 border-b border-line-soft bg-surface-0 px-3 py-1.5"
     >
       <IconButton keepFocus label="Párrafo" pressed={state.paragraph} onClick={() => chain().setParagraph().run()}>
         <Pilcrow className="size-4" />
@@ -125,5 +125,5 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
 }
 
 function Separator() {
-  return <span aria-hidden className="mx-1 h-4 w-px bg-line" />;
+  return <span aria-hidden className="mx-1.5 h-5 w-px bg-line" />;
 }

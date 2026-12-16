@@ -41,6 +41,7 @@ export function BinderRow(props: BinderRowProps) {
   const { node, depth, hasChildren, expanded, selected, focused, renaming, dropIndicator } = props;
   const ref = useRef<HTMLDivElement>(null);
   const isRoot = node.role !== null;
+  const container = !isRoot && hasChildren;
 
   useEffect(() => {
     if (focused) ref.current?.scrollIntoView?.({ block: "nearest" });
@@ -63,11 +64,13 @@ export function BinderRow(props: BinderRowProps) {
       onDrop={props.onDrop}
       onDragEnd={props.onDragEnd}
       className={[
-        "group relative flex h-7 cursor-default items-center gap-1.5 rounded-md pr-2 text-sm transition-colors",
-        isRoot && depth === 0 ? "mt-3 first:mt-0" : "",
-        selected ? "bg-surface-3 text-ink" : "text-ink/90 hover:bg-surface-2",
-        focused && !selected ? "ring-1 ring-inset ring-line" : "",
-        dropIndicator === "inside" ? "ring-1 ring-inset ring-accent bg-accent/10" : "",
+        "group relative flex h-[30px] cursor-default items-center gap-2 rounded-lg pr-2.5 text-[13px] transition-colors",
+        isRoot && depth === 0 ? "mt-2.5 first:mt-0" : "",
+        selected
+          ? "bg-surface-0 font-medium text-ink shadow-[inset_3px_0_0_var(--color-accent)]"
+          : "text-[#3b342c] hover:bg-surface-2/70",
+        focused && !selected ? "ring-1 ring-inset ring-line-strong" : "",
+        dropIndicator === "inside" ? "bg-accent-soft ring-1 ring-inset ring-accent" : "",
         props.dimmed ? "opacity-50" : "",
       ].join(" ")}
       style={{ paddingLeft: 6 + depth * INDENT_PX }}
@@ -75,7 +78,7 @@ export function BinderRow(props: BinderRowProps) {
       {props.label?.color && (
         <span
           aria-hidden
-          className="absolute inset-y-1 left-0 w-0.5 rounded-full"
+          className={`absolute inset-y-[7px] w-[3px] rounded-full ${selected ? "left-[5px]" : "left-0"}`}
           style={{ backgroundColor: props.label.color }}
         />
       )}
@@ -107,9 +110,9 @@ export function BinderRow(props: BinderRowProps) {
       ) : (
         <span className="flex min-w-0 flex-1 items-baseline gap-2">
           <span
-            className={`truncate ${isRoot ? "text-[11px] font-semibold uppercase tracking-wider text-ink-muted group-hover:text-ink" : ""} ${
+            className={`truncate ${isRoot ? "text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase group-hover:text-ink" : ""} ${
               isRoot && selected ? "text-ink" : ""
-            }`}
+            } ${container ? "font-semibold" : ""}`}
           >
             {node.title}
           </span>
@@ -118,18 +121,22 @@ export function BinderRow(props: BinderRowProps) {
       )}
 
       {!renaming && (
-        <span className="flex shrink-0 items-center gap-1.5 text-xs text-ink-muted tabular-nums">
-          {props.status && (
-            <span className="flex items-center gap-1" title={`Estado: ${props.status.name}`}>
-              <span
-                aria-hidden
-                className="size-1.5 rounded-full"
-                style={{ backgroundColor: props.status.color ?? "currentColor" }}
-              />
-              <span className="hidden group-hover:inline">{props.status.name}</span>
+        <span className="flex shrink-0 items-center gap-2 text-xs text-ink-muted tabular-nums">
+          {props.wordCount > 0 && (
+            <span title="Palabras" className="hidden group-hover:inline">
+              {props.wordCount.toLocaleString("es")}
             </span>
           )}
-          {props.wordCount > 0 && <span title="Palabras">{props.wordCount.toLocaleString("es")}</span>}
+          {props.status && (
+            <span className="flex items-center gap-1.5" title={`Estado: ${props.status.name}`}>
+              <span className="hidden group-hover:inline">{props.status.name}</span>
+              <span
+                aria-hidden
+                className="size-2 rounded-full"
+                style={{ backgroundColor: props.status.color ?? "currentColor" }}
+              />
+            </span>
+          )}
         </span>
       )}
     </div>

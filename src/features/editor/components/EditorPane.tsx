@@ -52,12 +52,16 @@ export function EditorPane({ pane }: { pane: PaneId }) {
       data-active={isActive || undefined}
       onPointerDownCapture={() => actions.setActivePane(pane)}
       onFocusCapture={() => actions.setActivePane(pane)}
-      className="flex h-full min-h-0 min-w-0 flex-col bg-surface-0"
+      className="@container flex h-full min-h-0 min-w-0 flex-col bg-surface-0"
     >
       {!focusMode && (
         <header
-          className={`flex h-10 shrink-0 items-center gap-2 border-b px-3 text-sm ${
-            isSplit && isActive ? "border-accent/60 bg-surface-1" : "border-line bg-surface-1/60"
+          className={`flex h-[42px] shrink-0 items-center gap-2 border-b px-3.5 text-[13px] ${
+            isSplit && isActive
+              ? "border-line bg-surface-0 shadow-[inset_0_-2px_0_var(--color-accent)]"
+              : isSplit
+                ? "border-line bg-panel"
+                : "border-line-soft bg-surface-0"
           }`}
         >
           {group && (scrivenings || board) ? (
@@ -65,7 +69,7 @@ export function EditorPane({ pane }: { pane: PaneId }) {
           ) : node ? (
             <>
               <NodeIcon node={node} />
-              <span className="truncate font-medium">{node.title}</span>
+              <span className="truncate font-semibold">{node.title}</span>
               {nodeId && <SaveIndicator nodeId={nodeId} />}
             </>
           ) : (
@@ -75,14 +79,14 @@ export function EditorPane({ pane }: { pane: PaneId }) {
           {group?.mode === "single" && <GroupNavigator pane={pane} group={group} current={nodeId} />}
           {group && !board && <ViewModeToggle pane={pane} mode={group.mode} />}
           {!isSplit && (
-            <>
+            <span className="hidden shrink-0 @xl:flex">
               <IconButton label="Dividir en vertical" onClick={() => actions.openSplit("vertical")}>
                 <Columns2 className="size-4" />
               </IconButton>
               <IconButton label="Dividir en horizontal" onClick={() => actions.openSplit("horizontal")}>
                 <Rows2 className="size-4" />
               </IconButton>
-            </>
+            </span>
           )}
           {isSplit && pane === "primary" && <OrientationToggle />}
           {((node && !board) || scrivenings) && (
@@ -126,9 +130,9 @@ export function EditorPane({ pane }: { pane: PaneId }) {
   );
 }
 
-const MODES: { mode: ViewMode; label: string; icon: typeof FileText }[] = [
-  { mode: "single", label: "Documento único", icon: FileText },
-  { mode: "scrivenings", label: "Scrivenings: todos como un texto continuo", icon: Layers },
+const MODES: { mode: ViewMode; label: string; short: string; icon: typeof FileText }[] = [
+  { mode: "single", label: "Documento único", short: "Documento único", icon: FileText },
+  { mode: "scrivenings", label: "Scrivenings: todos como un texto continuo", short: "Scrivenings", icon: Layers },
 ];
 
 /**
@@ -138,16 +142,22 @@ const MODES: { mode: ViewMode; label: string; icon: typeof FileText }[] = [
 function ViewModeToggle({ pane, mode }: { pane: PaneId; mode: ViewMode }) {
   const ui = useEditorStoreApi();
   return (
-    <div role="group" aria-label="Modo de vista" className="flex shrink-0 gap-0.5 rounded-lg border border-line bg-surface-0/60 p-0.5">
-      {MODES.map(({ mode: value, label, icon: Icon }) => (
-        <IconButton
+    <div role="group" aria-label="Modo de vista" className="seg seg-sm shrink-0">
+      {MODES.map(({ mode: value, label, short, icon: Icon }) => (
+        <button
           key={value}
-          label={label}
-          pressed={mode === value}
+          type="button"
+          title={label}
+          aria-label={label}
+          aria-pressed={mode === value}
           onClick={() => ui.getState().setViewMode(pane, value)}
+          className="seg-tab"
         >
-          <Icon className="size-4" />
-        </IconButton>
+          <Icon className="size-3.5" aria-hidden />
+          <span aria-hidden className="hidden 2xl:inline">
+            {short}
+          </span>
+        </button>
       ))}
     </div>
   );
@@ -196,11 +206,11 @@ function GroupTitle({ group }: { group: DocumentGroup }) {
   return (
     <>
       <Icon className="size-4 shrink-0 text-accent" aria-hidden />
-      <span className="truncate font-medium">{source?.title ?? "Selección"}</span>
+      <span className="truncate font-serif text-[15px] font-semibold">{source?.title ?? "Selección"}</span>
       <span
         role="status"
         title={SAVE_LABELS[worst]}
-        className={`flex shrink-0 items-center gap-1 text-xs ${worst === "error" ? "text-rose-300" : "text-ink-muted"}`}
+        className={`flex shrink-0 items-center gap-1 text-xs ${worst === "error" ? "text-danger-ink" : "text-ink-muted"}`}
       >
         <SaveIcon status={worst} />
         <span>{SAVE_LABELS[worst]}</span>
@@ -222,15 +232,13 @@ function SaveIcon({ status }: { status: SaveState["status"] }) {
     saved: <Check className="size-3.5" />,
     dirty: <PenLine className="size-3.5" />,
     saving: <LoaderCircle className="size-3.5 animate-spin" />,
-    error: <CircleAlert className="size-3.5 text-rose-400" />,
+    error: <CircleAlert className="size-3.5 text-danger-ink" />,
   }[status];
 }
 
 function EmptyGroup() {
   return (
-    <p className="grid h-full place-items-center px-6 text-center text-sm text-ink-muted">
-      Esta carpeta todavía no tiene documentos con texto.
-    </p>
+    <EmptyState title="Carpeta sin texto" body="Esta carpeta todavía no tiene documentos con texto. Crea una escena dentro desde el binder." />
   );
 }
 
@@ -265,7 +273,7 @@ function SaveIndicator({ nodeId }: { nodeId: string }) {
     <span
       role="status"
       title={save.error?.message ?? SAVE_LABELS[save.status]}
-      className={`flex shrink-0 items-center gap-1 text-xs ${save.status === "error" ? "text-rose-300" : "text-ink-muted"}`}
+      className={`flex shrink-0 items-center gap-1 text-xs ${save.status === "error" ? "text-danger-ink" : "text-ink-muted"}`}
     >
       <SaveIcon status={save.status} />
       <span>{SAVE_LABELS[save.status]}</span>
@@ -280,11 +288,30 @@ function SaveIndicator({ nodeId }: { nodeId: string }) {
 }
 
 function EmptyPane({ isSplit }: { isSplit: boolean }) {
+  return isSplit ? (
+    <EmptyState
+      title="Panel de referencia"
+      body="Selecciona en el binder la escena, nota o ficha que quieras ver en este panel."
+    />
+  ) : (
+    <EmptyState
+      title="Elige qué escribir"
+      body="Selecciona un documento del binder para empezar a escribir, o crea uno nuevo con el botón +."
+    />
+  );
+}
+
+/** Estado vacío del tablero (p15): icono en una baldosa, título serif y texto. */
+function EmptyState({ title, body }: { title: string; body: string }) {
   return (
-    <p className="grid h-full place-items-center px-6 text-center text-sm text-ink-muted">
-      {isSplit
-        ? "Selecciona en el binder la escena, nota o ficha que quieras ver en este panel."
-        : "Selecciona un documento del binder para empezar a escribir."}
-    </p>
+    <div className="grid h-full place-items-center px-6">
+      <div className="flex max-w-sm flex-col items-center gap-3 text-center">
+        <span className="grid size-[72px] place-items-center rounded-[22px] bg-surface-1 text-ink-muted">
+          <PenLine className="size-7" aria-hidden strokeWidth={1.6} />
+        </span>
+        <h2 className="serif-title text-xl">{title}</h2>
+        <p className="text-[13.5px] leading-relaxed text-ink-muted">{body}</p>
+      </div>
+    </div>
   );
 }

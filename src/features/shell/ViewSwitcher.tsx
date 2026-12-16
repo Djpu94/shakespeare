@@ -18,7 +18,7 @@ import { useStory, useStoryStoreApi, type StorySection } from "../story/storySto
 /** Vista principal de la ventana. Las tres primeras son modos del panel activo. */
 export type MainView = "editor" | "corkboard" | "outliner" | Exclude<StorySection, "writing">;
 
-interface ViewItem {
+export interface ViewItem {
   id: MainView;
   label: string;
   icon: LucideIcon;
@@ -47,18 +47,20 @@ export function useMainView(): MainView {
   return mode === "corkboard" || mode === "outliner" ? mode : "editor";
 }
 
+/** Todas las vistas, en el orden de los atajos Ctrl/⌘ + 1…8. */
+export const ALL_VIEWS: readonly ViewItem[] = [...STRUCTURE, ...BIBLE];
+
 /**
- * Selector de vistas de la cabecera (control segmentado). Corkboard y Outliner
- * se aplican al panel activo; si no tiene un grupo abierto, se abre la carpeta
- * del documento actual (o el manuscrito).
+ * Cambia la vista principal. Corkboard y Outliner se aplican al panel activo;
+ * si no tiene un grupo abierto, se abre la carpeta del documento actual (o el
+ * manuscrito).
  */
-export function ViewSwitcher() {
+export function useShowView(): (view: MainView) => void {
   const story = useStoryStoreApi();
   const editor = useEditorStoreApi();
   const binder = useBinderStoreApi();
-  const active = useMainView();
 
-  const show = (view: MainView) => {
+  return (view: MainView) => {
     if (view !== "editor" && view !== "corkboard" && view !== "outliner") {
       story.getState().setSection(view);
       return;
@@ -85,49 +87,55 @@ export function ViewSwitcher() {
     }
     editor.getState().setViewMode(editor.getState().activePane, view);
   };
+}
+
+/** Selector de vistas de la cabecera: una pista segmentada con las dos familias separadas. */
+export function ViewSwitcher({ compact = false }: { compact?: boolean }) {
+  const active = useMainView();
+  const show = useShowView();
 
   return (
-    <nav aria-label="Vistas" className="flex items-center gap-2">
-      <Segment items={STRUCTURE} active={active} onSelect={show} />
-      <Segment items={BIBLE} active={active} onSelect={show} />
+    <nav aria-label="Vistas" className="seg">
+      <Tabs items={STRUCTURE} active={active} onSelect={show} compact={compact} />
+      <span aria-hidden className="mx-1 h-4 w-px bg-line-strong" />
+      <Tabs items={BIBLE} active={active} onSelect={show} compact={compact} />
     </nav>
   );
 }
 
-function Segment({
+function Tabs({
   items,
   active,
   onSelect,
+  compact,
 }: {
-  items: ViewItem[];
+  items: readonly ViewItem[];
   active: MainView;
   onSelect(view: MainView): void;
+  compact: boolean;
 }) {
   return (
-    <div className="flex items-center gap-0.5 rounded-lg border border-line bg-surface-0/60 p-0.5">
+    <>
       {items.map(({ id, label, icon: Icon, hint }) => {
         const current = active === id;
+        const n = ALL_VIEWS.findIndex((v) => v.id === id) + 1;
         return (
           <button
             key={id}
             type="button"
-            title={hint}
+            title={`${hint} (Ctrl+${n})`}
             aria-label={label}
             aria-current={current ? "page" : undefined}
             onClick={() => onSelect(id)}
-            className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-              current
-                ? "bg-surface-3 text-ink shadow-sm ring-1 ring-inset ring-white/5"
-                : "text-ink-muted hover:bg-surface-2 hover:text-ink"
-            }`}
+            className={`seg-tab ${compact ? "px-2.5" : "px-3"}`}
           >
-            <Icon className={`size-3.5 ${current ? "text-accent" : ""}`} aria-hidden />
-            <span aria-hidden className="hidden lg:inline">
+            <Icon className={`size-[15px] ${current ? "text-accent" : ""}`} aria-hidden />
+            <span aria-hidden className={compact ? "hidden" : "hidden xl:inline"}>
               {label}
             </span>
           </button>
         );
       })}
-    </div>
+    </>
   );
 }

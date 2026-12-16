@@ -10,17 +10,17 @@ export function SaveStatus({ compact = false }: { compact?: boolean }) {
 
   const ago = formatAgo(save.savedAt, now);
   const { dot, text } = {
-    saved: { dot: "bg-emerald-400", text: ago ? `Guardado ${ago}` : "Guardado" },
+    saved: { dot: "bg-ok", text: ago ? `Guardado ${ago}` : "Guardado" },
     dirty: { dot: "bg-highlight", text: "Cambios sin guardar" },
     saving: { dot: "bg-accent animate-pulse", text: "Guardando…" },
-    error: { dot: "bg-rose-400", text: "Error al guardar" },
+    error: { dot: "bg-danger", text: "Error al guardar" },
   }[save.status];
 
   return (
     <span
       role="status"
       title={save.error?.message ?? text}
-      className={`flex shrink-0 items-center gap-1.5 text-xs ${save.status === "error" ? "text-rose-300" : "text-ink-muted"}`}
+      className={`flex shrink-0 items-center gap-1.5 text-xs ${save.status === "error" ? "text-danger-ink" : "text-ink-muted"}`}
     >
       <span aria-hidden className={`size-1.5 rounded-full ${dot}`} />
       {compact ? text.replace("Guardado ", "Guardado local ") : text}

@@ -29,17 +29,17 @@ export function BinderSearchBar() {
   const hasQuery = filter.trim() !== "";
 
   return (
-    <div className="flex flex-col gap-1.5 px-3 pb-2">
-      <div className="flex items-center gap-1.5 rounded-md border border-line bg-surface-0 px-2 focus-within:border-accent/60">
-        <Search aria-hidden className="size-3.5 shrink-0 text-ink-muted" />
+    <div className="flex flex-col gap-2 px-2.5 pt-2 pb-2">
+      <div className="field flex h-9 items-center gap-2 bg-panel px-2.5">
+        <Search aria-hidden className="size-[15px] shrink-0 text-ink-muted" />
         <input
           type="search"
           value={filter}
           onChange={(e) => actions.setFilter(e.target.value)}
           onKeyDown={(e) => e.key === "Escape" && actions.setFilter("")}
-          placeholder={searchMode === "title" ? "Filtrar por título…" : "Buscar en el texto…"}
+          placeholder={searchMode === "title" ? "Filtrar el proyecto" : "Buscar en el texto…"}
           aria-label="Buscar en el binder"
-          className="h-7 min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden"
+          className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden"
         />
         {hasQuery && (
           <>
@@ -66,7 +66,7 @@ export function BinderSearchBar() {
         />
       )}
 
-      <div role="radiogroup" aria-label="Modo de búsqueda" className="flex gap-1 text-xs">
+      <div role="radiogroup" aria-label="Modo de búsqueda" className="seg seg-sm">
         {MODES.map(({ mode, label, hint }) => (
           <button
             key={mode}
@@ -75,7 +75,8 @@ export function BinderSearchBar() {
             aria-checked={searchMode === mode}
             title={hint}
             onClick={() => actions.setSearchMode(mode)}
-            className={`rounded px-2 py-0.5 ${searchMode === mode ? "bg-surface-3 text-ink" : "text-ink-muted hover:text-ink"}`}
+            data-on={searchMode === mode || undefined}
+            className="seg-tab flex-1"
           >
             {label}
           </button>
@@ -92,7 +93,7 @@ function IconButton({ label, onClick, children }: { label: string; onClick(): vo
       title={label}
       aria-label={label}
       onClick={onClick}
-      className="grid size-5 place-items-center rounded text-ink-muted hover:bg-surface-2 hover:text-ink"
+      className="grid size-6 place-items-center rounded-md text-ink-muted hover:bg-surface-2 hover:text-ink"
     >
       {children}
     </button>

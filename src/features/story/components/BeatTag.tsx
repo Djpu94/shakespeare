@@ -2,9 +2,9 @@ import { beatTone, type BeatTone } from "../escaletaModel";
 
 const TONE_CLASS: Record<BeatTone, string> = {
   setup: "border-accent/40 bg-accent/10 text-accent",
-  escalation: "border-highlight/40 bg-highlight/10 text-highlight",
-  twist: "border-violet-400/40 bg-violet-400/10 text-violet-300",
-  payoff: "border-emerald-400/40 bg-emerald-400/10 text-emerald-300",
+  escalation: "border-warn/40 bg-highlight/10 text-warn-ink",
+  twist: "border-plum/40 bg-plum-soft text-plum-ink",
+  payoff: "border-accent-line bg-accent-soft text-accent-strong",
   neutral: "border-line bg-surface-2 text-ink-muted",
 };
 

@@ -71,15 +71,15 @@ export function PlotCellEditor({
           onSave(draft);
         }
       }}
-      className="absolute z-40 w-[21rem] space-y-3 rounded-card border border-line bg-surface-1 p-3 shadow-2xl shadow-black/50"
+      className="popover absolute z-40 w-[22rem] space-y-3.5 p-4"
     >
-      <header className="flex items-center gap-2 text-xs">
+      <header className="flex items-center gap-2 text-[13px]">
         <span
           aria-hidden
-          className="h-4 w-1 shrink-0 rounded-full"
+          className="size-2.5 shrink-0 rounded-[3px]"
           style={{ background: line.color ?? "var(--color-accent)" }}
         />
-        <span className="truncate font-semibold">{line.title}</span>
+        <span className="truncate font-serif text-[15px] font-semibold">{line.title}</span>
         <span className="text-ink-muted">·</span>
         <span className="truncate text-ink-muted">{sceneTitle}</span>
       </header>
@@ -95,10 +95,10 @@ export function PlotCellEditor({
                 type="button"
                 aria-pressed={on}
                 onClick={() => setDraft((d) => ({ ...d, role: role.value }))}
-                className={`rounded-full border px-2 py-0.5 text-[11px] transition-colors ${
+                className={`h-7 rounded-full border px-2.5 text-xs transition-colors ${
                   on
-                    ? `${role.pill} font-semibold ring-1 ring-inset ring-current`
-                    : "border-line text-ink-muted hover:text-ink"
+                    ? `${role.pill} font-semibold ring-1 ring-current ring-inset`
+                    : "border-line font-medium text-ink-soft hover:bg-surface-1"
                 }`}
               >
                 {role.label}
@@ -113,7 +113,7 @@ export function PlotCellEditor({
           <label htmlFor={summaryId} className="section-label">
             Resumen
           </label>
-          <span className="text-[10px] tabular-nums text-ink-muted">
+          <span className="text-[11px] text-ink-muted tabular-nums">
             {draft.summary.length}/{MAX_CELL_SUMMARY}
           </span>
         </div>
@@ -125,7 +125,7 @@ export function PlotCellEditor({
           value={draft.summary}
           placeholder="Qué avanza esta trama aquí, en una o dos líneas"
           onChange={(e) => setDraft((d) => ({ ...d, summary: e.target.value }))}
-          className="block w-full resize-none rounded-md border border-line bg-surface-0 px-2 py-1.5 text-xs leading-relaxed outline-none placeholder:text-ink-muted/50 focus:border-accent/70"
+          className="field resize-none bg-white py-2 text-[13px] leading-relaxed"
         />
       </div>
 
@@ -141,11 +141,11 @@ export function PlotCellEditor({
                 aria-label={`Intensidad ${n}`}
                 aria-pressed={draft.intensity === n}
                 onClick={() => setDraft((d) => ({ ...d, intensity: n }))}
-                className="grid h-7 w-8 place-items-end justify-center rounded-md pb-1 hover:bg-surface-2"
+                className="grid h-8 w-9 place-items-end justify-center rounded-lg pb-1 hover:bg-surface-1"
               >
                 <span
                   aria-hidden
-                  className={`block w-2.5 rounded-sm ${on ? "" : "bg-surface-3"}`}
+                  className={`block w-3 rounded-[3px] ${on ? "" : "bg-surface-2"}`}
                   style={{ height: 4 + n * 3, background: on ? (line.color ?? "var(--color-accent)") : undefined }}
                 />
               </button>
@@ -169,14 +169,14 @@ export function PlotCellEditor({
                   type="button"
                   aria-pressed={on}
                   onClick={() => toggleCharacter(id)}
-                  className={`flex items-center gap-1 rounded-full border py-0.5 pl-0.5 pr-2 text-[11px] ${
-                    on ? "border-accent/60 bg-accent/10 text-ink" : "border-line text-ink-muted hover:text-ink"
+                  className={`flex h-7 items-center gap-1.5 rounded-full border pr-2.5 pl-1 text-xs ${
+                    on ? "border-accent-line bg-accent-soft font-medium text-accent-strong" : "border-line text-ink-soft hover:bg-surface-1"
                   }`}
                 >
                   <span
                     aria-hidden
-                    className={`grid size-4 place-items-center rounded-full text-[8px] font-bold ${
-                      on ? "bg-accent text-accent-ink" : "bg-surface-3"
+                    className={`grid size-5 place-items-center rounded-full text-[9px] font-bold ${
+                      on ? "bg-accent text-white" : "bg-surface-2"
                     }`}
                   >
                     {initialsOf(title)}
@@ -189,12 +189,12 @@ export function PlotCellEditor({
         )}
       </fieldset>
 
-      <footer className="flex items-center gap-1.5 border-t border-line pt-2.5">
+      <footer className="flex items-center gap-2 border-t border-line-soft pt-3">
         {exists && (
           <button
             type="button"
             onClick={onClear}
-            className="rounded-md px-2 py-1 text-xs text-ink-muted hover:bg-rose-500/10 hover:text-rose-300"
+            className="btn btn-ghost btn-sm hover:bg-danger-soft! hover:text-danger-ink!"
           >
             Vaciar celda
           </button>
@@ -203,7 +203,7 @@ export function PlotCellEditor({
         <button
           type="button"
           onClick={onClose}
-          className="rounded-md px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
+          className="btn btn-sm"
         >
           Cancelar
         </button>
@@ -211,7 +211,7 @@ export function PlotCellEditor({
           type="button"
           onClick={() => onSave(draft)}
           title="Ctrl+Intro"
-          className="rounded-md bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink hover:bg-accent/90"
+          className="btn btn-primary btn-sm"
         >
           Guardar
         </button>

@@ -13,6 +13,8 @@ import { createExtensions } from "../tiptap/extensions";
 import { SCROLL_CONTAINER_ATTR } from "../tiptap/typewriterScroll";
 import { EditorToolbar } from "./EditorToolbar";
 import { SelectionBubble } from "./SelectionBubble";
+import { Breadcrumb } from "./Breadcrumb";
+import { DocumentTitle } from "./DocumentTitle";
 import { SynopsisField } from "./SynopsisField";
 
 type LoadState =
@@ -52,11 +54,11 @@ export function RichEditor({ nodeId, showToolbar = true }: RichEditorProps) {
   }, [api, registry, nodeId]);
 
   if (load.status === "loading") {
-    return <p className="p-8 text-sm text-ink-muted">Abriendo…</p>;
+    return <p className="editor-column mx-auto px-12 py-10 text-sm text-ink-muted">Abriendo…</p>;
   }
   if (load.status === "error") {
     return (
-      <p role="alert" className="p-8 text-sm text-red-300">
+      <p role="alert" className="p-8 text-sm text-danger-ink">
         No se pudo abrir el documento: {load.error.message}
       </p>
     );
@@ -138,8 +140,10 @@ function LoadedEditor({ document, showToolbar }: { document: DocumentContent; sh
     <div className="flex h-full min-h-0 flex-col">
       {showToolbar && <EditorToolbar editor={editor} />}
       <div {...{ [SCROLL_CONTAINER_ATTR]: "" }} className="editor-scroll min-h-0 flex-1 overflow-y-auto">
-        <div className="editor-column mx-auto w-full px-10 py-8">
+        <div className="editor-column mx-auto w-full px-12 pt-8 pb-16">
+          <Breadcrumb nodeId={nodeId} />
           <SynopsisField nodeId={nodeId} />
+          <DocumentTitle nodeId={nodeId} />
           <EditorContent editor={editor} />
           <SelectionBubble editor={editor} />
         </div>

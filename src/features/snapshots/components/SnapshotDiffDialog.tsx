@@ -33,7 +33,7 @@ function DiffDialog() {
   const snapshot = diff.status === "ready" ? diff.result.snapshot : undefined;
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-6" onMouseDown={close}>
+    <div className="overlay fixed inset-0 z-50 grid place-items-center p-6" onMouseDown={close}>
       <div
         ref={dialog}
         role="dialog"
@@ -47,17 +47,17 @@ function DiffDialog() {
             close();
           }
         }}
-        className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-line bg-surface-1 shadow-2xl outline-none"
+        className="dlg flex max-h-full w-full max-w-5xl flex-col overflow-hidden outline-none"
       >
-        <header className="flex items-center gap-3 border-b border-line px-4 py-3">
-          <h2 id={titleId} className="min-w-0 flex-1 truncate font-medium">
+        <header className="flex items-center gap-3 border-b border-line px-6 py-4">
+          <h2 id={titleId} className="min-w-0 flex-1 truncate font-serif text-[22px] font-semibold">
             {snapshot ? `«${snapshotTitle(snapshot)}» frente al borrador actual` : "Comparar con el borrador actual"}
           </h2>
           <button
             type="button"
             aria-label="Cerrar comparación"
             onClick={close}
-            className="grid size-7 place-items-center rounded-md text-ink-muted hover:bg-surface-2 hover:text-ink"
+            className="btn btn-icon btn-ghost"
           >
             <X className="size-4" />
           </button>
@@ -65,20 +65,20 @@ function DiffDialog() {
 
         {diff.status === "loading" && <p className="p-6 text-sm text-ink-muted">Comparando…</p>}
         {diff.status === "error" && (
-          <p role="alert" className="p-6 text-sm text-rose-300">
+          <p role="alert" className="p-6 text-sm text-danger-ink">
             No se pudo comparar: {diff.error.message}
           </p>
         )}
         {diff.status === "ready" && <DiffBody result={diff.result} />}
 
-        <footer className="flex items-center gap-2 border-t border-line px-4 py-3">
+        <footer className="flex items-center gap-2 border-t border-line bg-panel px-6 py-3.5">
           <span className="flex-1 text-xs text-ink-muted">
             Restaurar guarda antes el borrador actual en una instantánea de seguridad.
           </span>
           <button
             type="button"
             onClick={close}
-            className="rounded-md px-3 py-1.5 text-sm text-ink-muted hover:bg-surface-2 hover:text-ink"
+            className="btn"
           >
             Cerrar
           </button>
@@ -86,7 +86,7 @@ function DiffDialog() {
             type="button"
             disabled={!snapshot || busy || (diff.status === "ready" && isIdentical(diff.result))}
             onClick={() => snapshot && void store.getState().restore(snapshot.id)}
-            className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-accent-ink hover:bg-accent/90 disabled:opacity-50"
+            className="btn btn-primary disabled:opacity-50"
           >
             <ArchiveRestore className="size-4" />
             Restaurar esta versión
@@ -113,11 +113,11 @@ function DiffBody({ result }: { result: SnapshotDiffResult }) {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-4 py-2 text-xs">
-        <span className="text-emerald-300">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line bg-panel px-6 py-2.5 text-xs">
+        <span className="text-accent-strong">
           +{result.addedLines} {result.addedLines === 1 ? "línea añadida" : "líneas añadidas"}
         </span>
-        <span className="text-rose-300">
+        <span className="text-danger-ink">
           −{result.removedLines} {result.removedLines === 1 ? "línea eliminada" : "líneas eliminadas"}
         </span>
         <span className="text-ink-muted">
@@ -138,7 +138,7 @@ function DiffBody({ result }: { result: SnapshotDiffResult }) {
         <div
           role="table"
           aria-label="Diferencias por línea"
-          className="min-h-0 flex-1 overflow-auto py-2 font-serif text-[0.95rem] leading-relaxed select-text"
+          className="min-h-0 flex-1 overflow-auto bg-card py-3 font-serif text-[16px] leading-relaxed text-ink-prose select-text"
         >
           {rows.map((row) =>
             row.type === "fold" ? (
@@ -163,8 +163,8 @@ function DiffBody({ result }: { result: SnapshotDiffResult }) {
 
 const ROW_STYLES: Record<DiffLine["kind"], { row: string; sign: string; mark: string; label: string }> = {
   unchanged: { row: "", sign: " ", mark: "", label: "sin cambios" },
-  added: { row: "bg-emerald-500/10 text-emerald-50", sign: "+", mark: "bg-emerald-400/30 rounded-sm", label: "añadida" },
-  removed: { row: "bg-rose-500/10 text-rose-50", sign: "−", mark: "bg-rose-400/30 rounded-sm", label: "eliminada" },
+  added: { row: "bg-accent-soft text-accent-strong", sign: "+", mark: "bg-accent/20 rounded-sm", label: "añadida" },
+  removed: { row: "bg-danger-soft text-danger-ink", sign: "−", mark: "bg-danger/20 rounded-sm", label: "eliminada" },
 };
 
 function DiffRowView({ line }: { line: DiffLine }) {

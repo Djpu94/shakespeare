@@ -27,13 +27,13 @@ export function ProgressRing({
       style={{ width: size, height: size }}
     >
       <svg width={size} height={size} className="-rotate-90" aria-hidden>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--color-surface-3)" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--color-surface-2)" strokeWidth={stroke} />
         <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
           fill="none"
-          stroke={done ? "var(--color-highlight)" : "var(--color-accent)"}
+          stroke={done ? "var(--color-ok)" : "var(--color-accent)"}
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={length}
@@ -41,7 +41,7 @@ export function ProgressRing({
           className="transition-[stroke-dashoffset] duration-500"
         />
       </svg>
-      <span className="absolute inset-0 grid place-items-center text-[11px] font-semibold tabular-nums">
+      <span className="absolute inset-0 grid place-items-center text-[11px] font-bold tabular-nums">
         {children ?? `${Math.round(value * 100)}%`}
       </span>
     </div>

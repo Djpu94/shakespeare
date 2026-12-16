@@ -8,10 +8,28 @@ export interface IconButtonProps {
   pressed?: boolean;
   /** No quitar el foco al editor al pulsar (botones de formato). */
   keepFocus?: boolean;
+  /** `dark`: sobre la barra flotante oscura de la selección. */
+  tone?: "light" | "dark";
   children: ReactNode;
 }
 
-export function IconButton({ label, onClick, disabled = false, pressed, keepFocus = false, children }: IconButtonProps) {
+export function IconButton({
+  label,
+  onClick,
+  disabled = false,
+  pressed,
+  keepFocus = false,
+  tone = "light",
+  children,
+}: IconButtonProps) {
+  const colors =
+    tone === "dark"
+      ? pressed
+        ? "bg-white/15 text-white"
+        : "text-canvas/85 hover:bg-white/10 hover:text-white"
+      : pressed
+        ? "bg-accent-soft text-accent-strong"
+        : "text-ink-muted hover:bg-surface-2 hover:text-ink";
   return (
     <button
       type="button"
@@ -21,9 +39,7 @@ export function IconButton({ label, onClick, disabled = false, pressed, keepFocu
       disabled={disabled}
       onMouseDown={keepFocus ? (event) => event.preventDefault() : undefined}
       onClick={onClick}
-      className={`grid size-7 shrink-0 place-items-center rounded-md transition-colors hover:bg-surface-2 disabled:pointer-events-none disabled:opacity-40 ${
-        pressed ? "bg-accent/15 text-accent" : "text-ink-muted hover:text-ink"
-      }`}
+      className={`grid size-8 shrink-0 place-items-center rounded-lg transition-colors disabled:pointer-events-none disabled:opacity-35 ${colors}`}
     >
       {children}
     </button>

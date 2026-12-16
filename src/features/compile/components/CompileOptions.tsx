@@ -20,8 +20,7 @@ import {
   updateLayout,
 } from "../compileModel";
 
-const INPUT =
-  "w-full min-w-0 rounded-md border border-line bg-surface-2 px-2 py-1 text-sm text-ink outline-none focus:border-accent/60 disabled:opacity-50";
+const INPUT = "field h-9 bg-white text-[13px] font-normal text-ink disabled:opacity-50";
 
 export interface OptionsProps {
   config: CompileConfig;
@@ -34,7 +33,7 @@ export interface OptionsProps {
 /** Panel izquierdo del diálogo: todo lo que se puede configurar. */
 export function CompileOptions(props: OptionsProps) {
   return (
-    <div className="flex flex-col gap-5 p-4">
+    <div className="flex flex-col gap-6 p-5">
       <FormatPicker {...props} />
       <ScopePicker {...props} />
       <FilterPicker {...props} />
@@ -79,7 +78,7 @@ function Check({ label, checked, onChange, disabled }: { label: string; checked:
 function FormatPicker({ config, onChange }: OptionsProps) {
   return (
     <Group title="Formato">
-      <div role="radiogroup" aria-label="Formato de salida" className="grid grid-cols-4 gap-1 rounded-lg bg-surface-2 p-1">
+      <div role="radiogroup" aria-label="Formato de salida" className="grid grid-cols-4 gap-2">
         {FORMATS.map((format) => {
           const active = config.format === format;
           return (
@@ -90,8 +89,10 @@ function FormatPicker({ config, onChange }: OptionsProps) {
               aria-checked={active}
               title={FORMAT_INFO[format].hint}
               onClick={() => onChange({ ...config, format })}
-              className={`rounded-md px-2 py-1 text-xs font-medium ${
-                active ? "bg-accent text-accent-ink" : "text-ink-muted hover:bg-surface-3 hover:text-ink"
+              className={`h-12 rounded-xl border text-[13px] font-semibold transition-colors ${
+                active
+                  ? "border-accent bg-accent-soft text-accent-strong shadow-[inset_0_0_0_1px_var(--color-accent)]"
+                  : "border-line bg-card text-ink-soft hover:border-line-strong hover:text-ink"
               }`}
             >
               {format === "docx" ? "DOCX" : format === "markdown" ? "MD" : FORMAT_INFO[format].label}
@@ -184,8 +185,8 @@ function FilterPicker({ config, onChange, binder }: OptionsProps) {
                   type="button"
                   aria-pressed={on}
                   onClick={() => toggle(s.id)}
-                  className={`flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs ${
-                    on ? "border-accent/60 bg-accent/10 text-ink" : "border-line text-ink-muted hover:text-ink"
+                  className={`chip h-7 border ${
+                    on ? "border-accent-line bg-accent-soft text-ink" : "border-line bg-card text-ink-muted hover:text-ink"
                   }`}
                 >
                   <span className="size-2 rounded-full" style={{ background: s.color ?? "var(--color-ink-muted)" }} />
@@ -233,7 +234,7 @@ function LayoutEditor({ config, onChange, selectedLayout, onSelectLayout }: Opti
         ))}
       </div>
 
-      <div className="mt-1 flex flex-col gap-3 rounded-lg border border-line bg-surface-0/40 p-3">
+      <div className="card mt-1 flex flex-col gap-3 p-3.5">
         <div className="flex items-end gap-1.5">
           <Field label="Editar layout">
             <select aria-label="Layout a editar" className={INPUT} value={layout.id} onChange={(e) => onSelectLayout(e.target.value)}>
@@ -253,7 +254,7 @@ function LayoutEditor({ config, onChange, selectedLayout, onSelectLayout }: Opti
               onChange(next);
               onSelectLayout(id);
             }}
-            className="grid size-7 shrink-0 place-items-center rounded-md text-ink-muted hover:bg-surface-2 hover:text-ink"
+            className="btn btn-sm btn-icon btn-ghost shrink-0"
           >
             <Copy className="size-3.5" />
           </button>
@@ -266,7 +267,7 @@ function LayoutEditor({ config, onChange, selectedLayout, onSelectLayout }: Opti
               onChange(removeLayout(config, layout.id));
               onSelectLayout(config.layouts.find((l) => l.id !== layout.id)!.id);
             }}
-            className="grid size-7 shrink-0 place-items-center rounded-md text-ink-muted hover:bg-surface-2 hover:text-rose-300 disabled:pointer-events-none disabled:opacity-40"
+            className="btn btn-sm btn-icon btn-ghost shrink-0 hover:text-danger-ink! disabled:pointer-events-none disabled:opacity-40"
           >
             <Trash2 className="size-3.5" />
           </button>

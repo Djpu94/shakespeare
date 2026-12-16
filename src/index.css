@@ -1,44 +1,98 @@
 @import "tailwindcss";
+@import "@fontsource-variable/figtree/wght.css";
+@import "@fontsource-variable/figtree/wght-italic.css";
+@import "@fontsource-variable/newsreader/wght.css";
+@import "@fontsource-variable/newsreader/wght-italic.css";
 
 /*
- * Sistema de diseño (ver docs de UI en las maquetas):
- * - superficies grafito en cuatro niveles (fondo, paneles, controles, activo);
- * - acento cian para la acción y la selección; ámbar para foco, avisos y progreso;
- * - sans para la interfaz y serif para el texto del manuscrito.
+ * Sistema de diseño «papel cálido» (docs/Scriptorium Grid — Design board.html):
+ * - fondos de papel en capas: cromo (binder, barras), lienzo, panel (inspector) y papel (editor, tarjetas);
+ * - verde musgo para la acción y la selección; ámbar para avisos y borradores; terracota para el peligro;
+ * - Figtree para la interfaz y Newsreader para el manuscrito y los títulos.
+ * Los nombres surface-* se conservan: 0 = papel, 1 = cromo, 2 = hover/pista, 3 = activo.
  */
 @theme {
-  --color-surface-0: #111318;
-  --color-surface-1: #171a20;
-  --color-surface-2: #1f232b;
-  --color-surface-3: #2a2f39;
-  --color-line: #2a2f3a;
-  --color-ink: #e3e6ec;
-  --color-ink-muted: #8d94a3;
-  --color-accent: #22b8d6;
-  --color-accent-ink: #06222a;
-  --color-highlight: #f2a93b;
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-serif: "Literata", "Merriweather", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --color-surface-0: #fbf8f3;
+  --color-surface-1: #efe8dc;
+  --color-surface-2: #e9e1d3;
+  --color-surface-3: #e2d9cb;
+  --color-canvas: #f3eee5;
+  --color-panel: #f7f2ea;
+  --color-card: #fffcf6;
+  --color-cork: #ede6da;
+  --color-line: #e2d9cb;
+  --color-line-soft: #ece4d7;
+  --color-line-strong: #d8cdbb;
+  --color-ink: #2a251f;
+  --color-ink-prose: #2f2923;
+  --color-ink-soft: #4a423a;
+  --color-ink-muted: #6b6055;
+  --color-ink-faint: #9a8f80;
+  --color-accent: #3f6b58;
+  --color-accent-strong: #2e5243;
+  --color-accent-soft: #e1ebe4;
+  --color-accent-line: #c9dccf;
+  --color-accent-ink: #ffffff;
+  --color-ok: #5e8c6a;
+  --color-highlight: #c98a2b;
+  --color-warn: #c98a2b;
+  --color-warn-soft: #fbefd6;
+  --color-warn-tint: #fdf6e8;
+  --color-warn-line: #ebd9b5;
+  --color-warn-ink: #8a560c;
+  --color-danger: #a4472a;
+  --color-danger-soft: #f5e3d8;
+  --color-danger-tint: #fcf6f1;
+  --color-danger-line: #e8c9b8;
+  --color-danger-ink: #8a4527;
+  --color-info: #4f7fa3;
+  --color-info-soft: #dde8f0;
+  --color-info-ink: #2f5470;
+  --color-rose: #b34a6a;
+  --color-rose-soft: #f6e0e6;
+  --color-rose-ink: #8e3552;
+  --color-plum: #6b5a9a;
+  --color-plum-soft: #ece7f4;
+  --color-plum-ink: #4d3f7a;
+  --color-mark: #f3dfc6;
+  --color-night: #2f2923;
+  --color-shade: rgb(60 40 20);
+  --font-sans: "Figtree Variable", "Figtree", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-serif: "Newsreader Variable", "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   --radius-card: 0.75rem;
+  --shadow-pop: 0 18px 48px rgb(60 40 20 / 0.22);
+  --shadow-dlg: 0 14px 36px rgb(60 40 20 / 0.14);
+  --shadow-tab: 0 1px 2px rgb(60 40 20 / 0.12);
+  --shadow-card: 0 1px 2px rgb(60 40 20 / 0.06), 0 6px 18px rgb(60 40 20 / 0.06);
 }
 
-/* Progreso: degradado cian → ámbar, como en la barra de estado. */
+/* Progreso: verde musgo liso, como en el tablero de diseño. */
 .progress-gradient {
-  background-image: linear-gradient(90deg, var(--color-accent), #4fb6a5 55%, var(--color-highlight));
+  background: var(--color-accent);
 }
 
 /* Etiqueta de sección (binder, inspector, paneles laterales). */
 .section-label {
   font-size: 0.6875rem;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--color-ink-muted);
 }
 
-:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--color-accent) 70%, transparent);
-  outline-offset: 1px;
+@layer base {
+  :focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-accent) 70%, transparent);
+    outline-offset: 1px;
+  }
+  /* Los campos ya marcan el foco con su borde verde y su halo. */
+  .field:focus-visible,
+  .field :focus-visible,
+  .rich-text:focus-visible,
+  .doc-title:focus-visible,
+  .synopsis :focus-visible {
+    outline: none;
+  }
 }
 
 html,
@@ -49,7 +103,7 @@ body,
 
 body {
   margin: 0;
-  background: var(--color-surface-0);
+  background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -67,16 +121,240 @@ textarea {
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--color-surface-3);
+  background: var(--color-line-strong);
   border-radius: 9999px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
 
+/* ------------------------------------------------- Componentes base */
+
+@layer components {
+  /* Botón estándar (36 px, radio 10) y sus variantes. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    height: 2.25rem;
+    padding: 0 0.875rem;
+    border-radius: 10px;
+    border: 1px solid var(--color-line);
+    background: var(--color-surface-0);
+    color: var(--color-ink);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--color-card);
+    border-color: var(--color-line-strong);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .btn-sm {
+    height: 1.875rem;
+    padding: 0 0.625rem;
+    border-radius: 8px;
+    font-size: 0.75rem;
+    gap: 0.375rem;
+  }
+  .btn-icon {
+    width: 2.25rem;
+    padding: 0;
+  }
+  .btn-sm.btn-icon {
+    width: 1.875rem;
+  }
+  .btn-primary {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: #fff;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--color-accent-strong);
+    border-color: var(--color-accent-strong);
+  }
+  .btn-danger {
+    background: var(--color-danger);
+    border-color: var(--color-danger);
+    color: #fff;
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: #8c3b22;
+    border-color: #8c3b22;
+  }
+  .btn-ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--color-ink-soft);
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--color-surface-2);
+    border-color: transparent;
+    color: var(--color-ink);
+  }
+  .btn-dashed {
+    border-style: dashed;
+    border-color: var(--color-line-strong);
+    background: transparent;
+    color: var(--color-ink-soft);
+  }
+
+  /* Píldoras: etiquetas, estados, palabras clave. */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: 1.5rem;
+    padding: 0 0.625rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+    background: var(--color-surface-1);
+    color: var(--color-ink-soft);
+  }
+
+  /* Control segmentado: pista arena y pestaña activa de papel. */
+  .seg {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 11px;
+    background: var(--color-surface-2);
+  }
+  .seg-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4375rem;
+    height: 2rem;
+    padding: 0 0.875rem;
+    border-radius: 8px;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: #5e554b;
+    white-space: nowrap;
+    transition: background-color 0.12s ease, color 0.12s ease;
+  }
+  .seg-tab:hover {
+    color: var(--color-ink);
+  }
+  .seg-tab[aria-current="page"],
+  .seg-tab[aria-selected="true"],
+  .seg-tab[aria-pressed="true"],
+  .seg-tab[data-on] {
+    background: var(--color-surface-0);
+    color: var(--color-ink);
+    box-shadow: var(--shadow-tab);
+  }
+  .seg-sm .seg-tab {
+    height: 1.75rem;
+    padding: 0 0.625rem;
+    font-size: 0.75rem;
+  }
+
+  /* Campos de formulario. */
+  .field {
+    width: 100%;
+    min-height: 2.25rem;
+    border: 1px solid var(--color-line);
+    border-radius: 10px;
+    background: var(--color-surface-0);
+    padding: 0 0.75rem;
+    font-size: 0.8125rem;
+    color: var(--color-ink);
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  }
+  textarea.field {
+    padding-block: 0.5rem;
+    line-height: 1.5;
+  }
+  .field::placeholder {
+    color: var(--color-ink-faint);
+  }
+  .field:focus,
+  .field:focus-within {
+    outline: none;
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 3px var(--color-accent-soft);
+  }
+
+  /* Tarjeta de papel con borde. */
+  .card {
+    background: var(--color-surface-0);
+    border: 1px solid var(--color-line);
+    border-radius: 12px;
+  }
+
+  /* Diálogos y ventanas emergentes. */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    padding: 1.5rem;
+    background: rgb(42 37 31 / 0.32);
+    backdrop-filter: blur(2px);
+  }
+  .dlg {
+    background: var(--color-surface-0);
+    border: 1px solid var(--color-line);
+    border-radius: 18px;
+    box-shadow: var(--shadow-dlg), 0 30px 80px rgb(60 40 20 / 0.18);
+    color: var(--color-ink);
+  }
+  .dlg-title {
+    font-family: var(--font-serif);
+    font-weight: 600;
+    font-size: 1.25rem;
+    line-height: 1.25;
+    color: var(--color-ink);
+  }
+  .popover {
+    background: var(--color-surface-0);
+    border: 1px solid var(--color-line);
+    border-radius: 14px;
+    box-shadow: var(--shadow-pop);
+  }
+
+  /* Tecla. */
+  .kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.375rem;
+    height: 1.375rem;
+    padding: 0 0.375rem;
+    border-radius: 6px;
+    border: 1px solid var(--color-line-strong);
+    border-bottom-width: 2px;
+    background: #fff;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    color: var(--color-ink-soft);
+  }
+
+  /* Título serif de paneles y vistas. */
+  .serif-title {
+    font-family: var(--font-serif);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--color-ink);
+  }
+}
+
 /* ------------------------------------------------------------ Editor */
 
 .editor-column {
-  max-width: var(--editor-width, 46rem);
+  max-width: var(--editor-width, 42rem);
 }
 
 /* Typewriter: margen para que la primera y la última línea puedan centrarse. */
@@ -89,46 +367,51 @@ textarea {
   user-select: text;
   min-height: 12rem;
   font-family: var(--font-serif);
-  font-size: 1.125rem;
-  line-height: 1.8;
-  color: var(--color-ink);
+  font-size: 1.1875rem;
+  line-height: 1.75;
+  color: var(--color-ink-prose);
   caret-color: var(--color-accent);
   overflow-wrap: break-word;
 }
+.rich-text ::selection {
+  background: var(--color-mark);
+}
 .rich-text > * + * {
-  margin-top: 0.9em;
+  margin-top: 0.85em;
 }
 .rich-text h1,
 .rich-text h2,
 .rich-text h3 {
   font-family: var(--font-serif);
-  font-weight: 700;
-  line-height: 1.3;
-  margin-top: 1.6em;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+  margin-top: 1.4em;
 }
-.rich-text h1 { font-size: 1.75rem; }
-.rich-text h2 { font-size: 1.4rem; }
-.rich-text h3 { font-size: 1.15rem; }
+.rich-text h1 { font-size: 2.125rem; }
+.rich-text h2 { font-size: 1.6rem; }
+.rich-text h3 { font-size: 1.25rem; }
 .rich-text ul { list-style: disc; padding-left: 1.5em; }
 .rich-text ol { list-style: decimal; padding-left: 1.5em; }
 .rich-text li > * + * { margin-top: 0.3em; }
 .rich-text blockquote {
-  border-left: 3px solid var(--color-line);
+  border-left: 3px solid var(--color-line-strong);
   padding-left: 1em;
-  color: var(--color-ink-muted);
+  color: #5e554b;
   font-style: italic;
 }
 .rich-text code {
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
-  font-size: 0.85em;
-  background: var(--color-surface-2);
+  font-size: 0.82em;
+  background: var(--color-surface-1);
   border-radius: 4px;
   padding: 0.1em 0.3em;
 }
 .rich-text pre {
-  background: var(--color-surface-1);
+  background: var(--color-panel);
   border: 1px solid var(--color-line);
-  border-radius: 6px;
+  border-radius: 10px;
   padding: 0.75em 1em;
   overflow-x: auto;
   line-height: 1.5;
@@ -152,48 +435,50 @@ textarea {
   height: 0;
   pointer-events: none;
   color: var(--color-ink-muted);
-  opacity: 0.6;
+  font-style: italic;
 }
 
 /* ------------------------------------------------------ Scrivenings */
 
-/* Cada documento del grupo: un separador fino y una cabecera discreta que no es texto. */
+/* Cada documento del grupo: separador con el título centrado entre dos líneas. */
 .rich-text.scrivenings > .scriv-segment + .scriv-segment {
-  margin-top: 2.5em;
-  border-top: 1px dashed var(--color-line);
-  padding-top: 0.6em;
+  margin-top: 2.25em;
 }
 .scriv-segment-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.75em;
-  margin-bottom: 0.6em;
+  margin-bottom: 0.8em;
   font-family: var(--font-sans);
-  font-size: 0.7rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.75rem;
   color: var(--color-ink-muted);
-  opacity: 0.7;
   user-select: none;
   cursor: text;
 }
-.scriv-segment:hover > .scriv-segment-header,
-.scriv-segment.has-focus > .scriv-segment-header {
-  opacity: 1;
+.scriv-segment-header::before,
+.scriv-segment-header::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--color-line);
 }
 .scriv-segment-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  max-width: 60%;
+  font-weight: 600;
+  color: #3b342c;
+}
+.scriv-segment.has-focus > .scriv-segment-header .scriv-segment-title {
+  color: var(--color-accent-strong);
 }
 .scriv-segment-words {
   flex-shrink: 0;
-  text-transform: none;
-  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
 }
 .scriv-segment-content > * + * {
-  margin-top: 0.9em;
+  margin-top: 0.85em;
 }
 .scriv-segment-content > :first-child {
   margin-top: 0;
@@ -205,28 +490,46 @@ textarea {
   height: 0;
   pointer-events: none;
   color: var(--color-ink-muted);
-  opacity: 0.6;
+  font-style: italic;
 }
 
-/* Modo foco: se atenúa todo salvo el bloque donde está el cursor. */
+/* ------------------------------------------------------ Modo foco */
+/* «Noche cálida»: la ventana entera pasa a un papel oscuro y tibio. */
+[data-focus-mode] {
+  --color-surface-0: #1e1a16;
+  --color-surface-1: #1e1a16;
+  --color-surface-2: #2c2621;
+  --color-surface-3: #3a332c;
+  --color-canvas: #1e1a16;
+  --color-panel: #24201b;
+  --color-line: #2c2621;
+  --color-line-strong: #3a332c;
+  --color-ink: #e9e0d2;
+  --color-ink-prose: #f1e8da;
+  --color-ink-soft: #c9beae;
+  --color-ink-muted: #a89c8b;
+  --color-accent: #d4a15a;
+  --color-accent-strong: #e2b06b;
+  --color-accent-soft: #3a2f22;
+  --color-mark: #4a3b28;
+  background: #1e1a16;
+  color: #e9e0d2;
+}
+[data-focus-mode] .rich-text {
+  font-size: 1.25rem;
+  line-height: 1.8;
+}
 [data-focus-mode] .rich-text.ProseMirror-focused > * {
-  transition: opacity 0.2s ease;
+  transition: opacity 0.2s ease, color 0.2s ease;
 }
 [data-focus-mode] .rich-text.ProseMirror-focused > :not(.has-focus) {
-  opacity: 0.35;
+  color: #8f8475;
 }
-/* El párrafo activo se marca con una banda ámbar a la izquierda. */
-[data-focus-mode] .rich-text.ProseMirror-focused .has-focus:is(p, li, blockquote, h1, h2, h3) {
-  background: color-mix(in srgb, var(--color-highlight) 9%, transparent);
-  box-shadow: -1.25rem 0 0 color-mix(in srgb, var(--color-highlight) 9%, transparent),
-    -1.5rem 0 0 var(--color-highlight);
-}
-/* En Scrivenings el bloque activo está dentro del segmento activo. */
 [data-focus-mode] .rich-text.ProseMirror-focused .scriv-segment-content > * {
-  transition: opacity 0.2s ease;
+  transition: color 0.2s ease;
 }
 [data-focus-mode] .rich-text.ProseMirror-focused .scriv-segment-content > :not(.has-focus) {
-  opacity: 0.35;
+  color: #8f8475;
 }
 [data-focus-mode] .synopsis {
   display: none;
@@ -239,13 +542,19 @@ textarea {
 }
 /* Fondo punteado de los tableros (Corkboard, celdas vacías del Plot Grid). */
 .dot-grid {
-  background-image: radial-gradient(color-mix(in srgb, var(--color-ink-muted) 22%, transparent) 1px, transparent 1px);
-  background-size: 14px 14px;
+  background-color: var(--color-cork);
+  background-image: radial-gradient(rgb(120 100 70 / 0.16) 1px, transparent 1px);
+  background-size: 16px 16px;
 }
-/* Dónde caerá la tarjeta arrastrada: una línea a su izquierda o derecha. */
+/* Dónde caerá la tarjeta arrastrada: una línea verde a su izquierda o derecha. */
 .corkboard-card[data-drop="before"] {
-  box-shadow: -4px 0 0 -1px var(--color-accent);
+  box-shadow: -5px 0 0 -1px var(--color-accent);
 }
 .corkboard-card[data-drop="after"] {
-  box-shadow: 4px 0 0 -1px var(--color-accent);
+  box-shadow: 5px 0 0 -1px var(--color-accent);
+}
+
+[data-focus-mode] .doc-breadcrumb,
+[data-focus-mode] .doc-title {
+  display: none;
 }

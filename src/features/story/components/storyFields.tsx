@@ -6,8 +6,7 @@ import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
 import { useStoryStoreApi } from "../storyStore";
 import { manuscriptScenes, titleOf } from "../storyModel";
 
-const inputClass =
-  "w-full rounded-md border border-line bg-surface-0 px-2 py-1.5 text-sm text-ink outline-none placeholder:text-ink-muted/50 focus:border-accent/70 focus:ring-1 focus:ring-accent/40";
+const inputClass = "field bg-white text-[13.5px] leading-normal";
 
 /** Campo de texto de varias líneas con su etiqueta. */
 export function TextField({
@@ -28,7 +27,7 @@ export function TextField({
   const id = useId();
   return (
     <div className="space-y-1">
-      <label htmlFor={id} className="block text-xs font-medium text-ink-muted">
+      <label htmlFor={id} className="section-label block">
         {label}
       </label>
       <textarea
@@ -39,9 +38,9 @@ export function TextField({
         lang="es"
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
-        className={`${inputClass} resize-y leading-relaxed`}
+        className={`${inputClass} resize-y py-2 leading-relaxed`}
       />
-      {hint && <p className="text-[11px] text-ink-muted">{hint}</p>}
+      {hint && <p className="text-xs text-ink-muted">{hint}</p>}
     </div>
   );
 }
@@ -60,7 +59,7 @@ export function SelectField<T extends string>({
   const id = useId();
   return (
     <div className="space-y-1">
-      <label htmlFor={id} className="block text-xs font-medium text-ink-muted">
+      <label htmlFor={id} className="section-label block">
         {label}
       </label>
       <select id={id} value={value} onChange={(e) => onChange(e.target.value as T)} className={inputClass}>
@@ -109,7 +108,7 @@ export function NodeNameInput({ nodeId, label }: { nodeId: string; label: string
           requestAnimationFrame(() => e.currentTarget.blur());
         }
       }}
-      className="w-full rounded-md bg-transparent px-1 text-xl font-semibold text-ink outline-none hover:bg-surface-2 focus:bg-surface-2 focus:ring-1 focus:ring-accent/60"
+      className="w-full rounded-lg bg-transparent px-1.5 font-serif text-[1.875rem] leading-tight font-semibold tracking-[-0.01em] text-ink outline-none hover:bg-surface-1 focus:bg-white focus:ring-2 focus:ring-accent-soft focus:outline-1 focus:outline-accent"
     />
   );
 }
@@ -125,7 +124,7 @@ export function OpenDocumentButton({ nodeId }: { nodeId: string }) {
         story.getState().setSection("writing");
         binder.getState().reveal(nodeId);
       }}
-      className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
+      className="btn btn-sm shrink-0 text-ink-soft"
     >
       <ExternalLink className="size-3.5" aria-hidden /> Abrir documento
     </button>
@@ -139,7 +138,7 @@ export function Chip({ children, color, onRemove, removeLabel }: {
   removeLabel?: string;
 }) {
   return (
-    <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-surface-2 py-0.5 pl-2 pr-1 text-xs">
+    <span className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full bg-surface-1 pr-1 pl-2.5 text-xs font-medium text-[#3b342c]">
       {color !== undefined && (
         <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: color ?? "var(--color-ink-muted)" }} />
       )}
@@ -149,7 +148,7 @@ export function Chip({ children, color, onRemove, removeLabel }: {
           type="button"
           aria-label={removeLabel}
           onClick={onRemove}
-          className="rounded-full p-0.5 text-ink-muted hover:bg-surface-3 hover:text-ink"
+          className="rounded-full p-0.5 text-ink-muted hover:bg-surface-3 hover:text-danger-ink"
         >
           <X className="size-3" aria-hidden />
         </button>
@@ -173,12 +172,12 @@ export function ScenePicker({
   const available = scenes.filter((id) => !value.includes(id));
   const id = useId();
   return (
-    <div className="space-y-1">
-      <label htmlFor={id} className="block text-xs font-medium text-ink-muted">
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="section-label block">
         {label}
       </label>
-      <div className="flex flex-wrap gap-1">
-        {value.length === 0 && <span className="text-xs italic text-ink-muted/70">Ninguna</span>}
+      <div className="flex flex-wrap gap-1.5">
+        {value.length === 0 && <span className="text-xs text-ink-faint italic">Ninguna</span>}
         {value.map((sceneId) => (
           <Chip
             key={sceneId}
@@ -194,7 +193,7 @@ export function ScenePicker({
         value=""
         disabled={available.length === 0}
         onChange={(e) => e.target.value && onChange([...value, e.target.value])}
-        className={`${inputClass} text-xs`}
+        className={`${inputClass} h-8 text-xs`}
       >
         <option value="">{available.length ? "Añadir escena…" : "No hay más escenas"}</option>
         {available.map((sceneId) => (
@@ -218,12 +217,12 @@ export function PlotToggles({
   onChange(ids: string[]): void;
 }) {
   return (
-    <fieldset className="space-y-1">
-      <legend className="text-xs font-medium text-ink-muted">Tramas</legend>
+    <fieldset className="space-y-1.5">
+      <legend className="section-label mb-1.5">Tramas</legend>
       {lines.length === 0 ? (
-        <p className="text-xs italic text-ink-muted/70">Aún no hay tramas: créalas en la sección Tramas.</p>
+        <p className="text-xs text-ink-faint italic">Aún no hay tramas: créalas en el Plot Grid.</p>
       ) : (
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-1.5">
           {lines.map((line) => {
             const on = value.includes(line.id);
             return (
@@ -232,8 +231,8 @@ export function PlotToggles({
                 type="button"
                 aria-pressed={on}
                 onClick={() => onChange(on ? value.filter((x) => x !== line.id) : [...value, line.id])}
-                className={`flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs ${
-                  on ? "border-accent bg-accent/15 text-ink" : "border-line text-ink-muted hover:text-ink"
+                className={`flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium ${
+                  on ? "border-accent-line bg-accent-soft text-accent-strong" : "border-line text-ink-muted hover:bg-surface-1 hover:text-ink"
                 }`}
               >
                 <span aria-hidden className="size-2 rounded-full" style={{ background: line.color ?? "var(--color-ink-muted)" }} />
@@ -260,17 +259,17 @@ export function ViewHeader({
   children?: ReactNode;
 }) {
   return (
-    <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-surface-1 px-4 py-2">
+    <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3.5 gap-y-1 border-b border-line bg-surface-1 px-5 py-2">
       {Icon && (
-        <span aria-hidden className="grid size-7 place-items-center rounded-md bg-accent/10 text-accent">
-          <Icon className="size-4" />
+        <span aria-hidden className="grid size-9 place-items-center rounded-[10px] bg-accent-soft text-accent">
+          <Icon className="size-[18px]" />
         </span>
       )}
       <div className="min-w-0 flex-1">
-        <h2 className="truncate text-sm font-semibold">{title}</h2>
+        <h2 className="serif-title truncate text-lg leading-tight">{title}</h2>
         {subtitle && <p className="truncate text-xs text-ink-muted">{subtitle}</p>}
       </div>
-      {children && <div className="flex items-center gap-1.5">{children}</div>}
+      {children && <div className="flex items-center gap-2">{children}</div>}
     </header>
   );
 }
@@ -292,9 +291,9 @@ export function PrimaryButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-ink hover:bg-accent/90 disabled:opacity-50"
+      className="btn btn-primary"
     >
-      {Icon && <Icon className="size-3.5" aria-hidden />}
+      {Icon && <Icon className="size-4" aria-hidden />}
       {children}
     </button>
   );
@@ -303,12 +302,12 @@ export function PrimaryButton({
 /** Lista lateral de una vista (personajes, mundo). */
 export function SideList({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <nav aria-label={title} className="flex w-64 shrink-0 flex-col border-r border-line bg-surface-1">
-      <header className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-3">
+    <nav aria-label={title} className="flex w-[260px] shrink-0 flex-col border-r border-line bg-surface-1">
+      <header className="flex h-12 shrink-0 items-center gap-2 px-4 pt-2">
         <span className="section-label flex-1">{title}</span>
         {action}
       </header>
-      <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5">{children}</div>
+      <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2.5 pb-3">{children}</div>
     </nav>
   );
 }
@@ -327,10 +326,10 @@ export function SideItem({
       type="button"
       aria-current={selected ? "true" : undefined}
       onClick={onSelect}
-      className={`relative flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors ${
+      className={`relative flex min-h-11 w-full items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-left text-[13.5px] transition-colors ${
         selected
-          ? "bg-surface-3 text-ink before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-accent"
-          : "text-ink-muted hover:bg-surface-2 hover:text-ink"
+          ? "bg-surface-0 font-semibold text-ink shadow-[inset_3px_0_0_var(--color-accent)]"
+          : "text-[#3b342c] hover:bg-surface-2/70"
       }`}
     >
       {children}
@@ -341,7 +340,7 @@ export function SideItem({
 /** Bloque de una ficha (personaje, mundo): tarjeta con título. */
 export function FormCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section aria-label={title} className="space-y-4 rounded-card border border-line bg-surface-1 p-4">
+    <section aria-label={title} className="space-y-4 rounded-xl border border-line bg-surface-0 px-4 py-3.5">
       <h3 className="section-label">{title}</h3>
       {children}
     </section>
@@ -358,12 +357,28 @@ export const initialsOf = (name: string) =>
     .join("") || "?";
 
 /** Avatar con las iniciales del nombre. */
+const AVATAR_TONES = [
+  "bg-danger-soft text-danger-ink",
+  "bg-info-soft text-info-ink",
+  "bg-accent-soft text-accent-strong",
+  "bg-plum-soft text-plum-ink",
+  "bg-rose-soft text-rose-ink",
+  "bg-warn-soft text-warn-ink",
+];
+
+/** Tono estable por nombre (el mismo personaje, el mismo color). */
+export function toneOf(name: string): string {
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return AVATAR_TONES[hash % AVATAR_TONES.length]!;
+}
+
 export function Avatar({ name, className = "" }: { name: string; className?: string }) {
   const initials = initialsOf(name);
   return (
     <span
       aria-hidden
-      className={`grid size-12 shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent/30 to-highlight/30 text-base font-semibold text-ink ring-1 ring-line ${className}`}
+      className={`grid size-12 shrink-0 place-items-center rounded-full font-serif text-base font-semibold ${toneOf(name)} ${className}`}
     >
       {initials}
     </span>
@@ -372,6 +387,8 @@ export function Avatar({ name, className = "" }: { name: string; className?: str
 
 export function EmptyState({ children }: { children: ReactNode }) {
   return (
-    <p className="m-6 rounded-card border border-dashed border-line p-8 text-center text-sm text-ink-muted">{children}</p>
+    <p className="m-6 rounded-2xl border border-dashed border-line-strong bg-surface-0/60 p-8 text-center text-[13.5px] leading-relaxed text-ink-muted">
+      {children}
+    </p>
   );
 }

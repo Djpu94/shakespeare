@@ -37,12 +37,16 @@ export function SynopsisField({ nodeId }: { nodeId: string }) {
   useEffect(() => () => flush.current(), []);
 
   return (
+    <div className="synopsis mb-7 rounded-xl border border-dashed border-line-strong bg-panel px-4 pt-2.5 pb-2 focus-within:border-accent focus-within:bg-surface-0">
+      <p className="section-label mb-0.5" aria-hidden>
+        Sinopsis
+      </p>
     <textarea
       ref={area}
       value={draft}
       rows={1}
       aria-label="Sinopsis"
-      placeholder="Sinopsis…"
+      placeholder="¿Qué pasa en esta escena? Una o dos frases."
       spellCheck
       lang="es"
       onFocus={() => (editing.current = true)}
@@ -65,8 +69,9 @@ export function SynopsisField({ nodeId }: { nodeId: string }) {
           editor?.focus();
         }
       }}
-      className="synopsis mb-6 block w-full resize-none overflow-hidden border-l-2 border-line bg-transparent py-1 pl-3 text-sm italic text-ink-muted outline-none placeholder:text-ink-muted/50 focus:border-accent"
+      className="block w-full resize-none overflow-hidden bg-transparent font-serif text-[15px] leading-normal text-ink-muted italic outline-none placeholder:text-ink-faint"
     />
+    </div>
   );
 }
 

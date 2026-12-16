@@ -19,12 +19,12 @@ export interface RoleInfo {
 
 /** Papeles en orden dramático. Los colores son sutiles: el de la trama manda. */
 export const PLOT_ROLES: readonly RoleInfo[] = [
-  { value: "setup", label: "Planteamiento", pill: "border-sky-400/40 bg-sky-400/10 text-sky-300" },
-  { value: "escalation", label: "Escalada", pill: "border-amber-400/40 bg-amber-400/10 text-amber-300" },
-  { value: "midpoint", label: "Punto medio", pill: "border-violet-400/40 bg-violet-400/10 text-violet-300" },
-  { value: "twist", label: "Giro", pill: "border-fuchsia-400/40 bg-fuchsia-400/10 text-fuchsia-300" },
-  { value: "crisis", label: "Crisis", pill: "border-rose-400/40 bg-rose-400/10 text-rose-300" },
-  { value: "payoff", label: "Resolución", pill: "border-emerald-400/40 bg-emerald-400/10 text-emerald-300" },
+  { value: "setup", label: "Planteamiento", pill: "border-info/40 bg-info-soft text-info-ink" },
+  { value: "escalation", label: "Escalada", pill: "border-warn-line bg-warn-soft text-warn-ink" },
+  { value: "midpoint", label: "Punto medio", pill: "border-plum/40 bg-plum-soft text-plum-ink" },
+  { value: "twist", label: "Giro", pill: "border-rose/40 bg-rose-soft text-rose-ink" },
+  { value: "crisis", label: "Crisis", pill: "border-danger-line bg-danger-soft text-danger-ink" },
+  { value: "payoff", label: "Resolución", pill: "border-accent-line bg-accent-soft text-accent-strong" },
   { value: "mention", label: "Mención", pill: "border-line bg-surface-2 text-ink-muted" },
   { value: "none", label: "Sin participación", pill: "border-dashed border-line text-ink-muted/70" },
 ];

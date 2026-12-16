@@ -1,7 +1,6 @@
-import { ask } from "@tauri-apps/plugin-dialog";
-
 import { call } from "../../lib/tauri/call";
 import type { SnapshotDiffResult, SnapshotMeta, SnapshotRestoreResult } from "../../types/backend";
+import { confirmInApp } from "../shell/confirm";
 
 /** Lo que el panel de instantáneas necesita del backend. Inyectable para tests. */
 export interface SnapshotApi {
@@ -17,5 +16,5 @@ export const tauriSnapshotApi: SnapshotApi = {
   create: (nodeId, label) => call("create_snapshot", { nodeId, label }),
   restore: (snapshotId) => call("restore_snapshot", { snapshotId }),
   diff: (snapshotId) => call("diff_snapshot", { snapshotId }),
-  confirm: (message) => ask(message, { title: "skakespeare", kind: "warning" }),
+  confirm: (message) => confirmInApp(message),
 };

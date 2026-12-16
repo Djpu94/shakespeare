@@ -16,7 +16,8 @@ export function BinderToolbar() {
   const actions = store.getState();
 
   return (
-    <div role="toolbar" aria-label="Acciones del binder" className="flex items-center gap-0.5 px-2 pb-2">
+    <div role="toolbar" aria-label="Acciones del binder" className="flex flex-1 items-center gap-0.5">
+      <span className="flex-1" />
       <ToolButton label="Nuevo elemento (Ctrl+N)" disabled={pending} onClick={() => void actions.createNode()}>
         <Plus className="size-4" />
       </ToolButton>
@@ -40,9 +41,8 @@ export function BinderToolbar() {
         disabled={pending || movable.length === 0}
         onClick={() => void actions.removeSelection()}
       >
-        <Trash2 className={`size-4 ${allInTrash ? "text-rose-400" : ""}`} />
+        <Trash2 className={`size-4 ${allInTrash ? "text-danger-ink" : ""}`} />
       </ToolButton>
-      <span className="flex-1" />
       <ToolButton label="Contraer todo" onClick={actions.collapseAll}>
         <ChevronsDownUp className="size-4" />
       </ToolButton>

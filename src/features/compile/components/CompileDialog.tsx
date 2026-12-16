@@ -141,7 +141,7 @@ export function CompileDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-6"
+      className="overlay fixed inset-0 z-50 grid place-items-center p-6"
       onMouseDown={() => exporting.status !== "working" && onClose()}
     >
       <div
@@ -157,11 +157,13 @@ export function CompileDialog({
             onClose();
           }
         }}
-        className="flex h-full max-h-[52rem] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-line bg-surface-1 shadow-2xl outline-none"
+        className="dlg flex h-full max-h-[52rem] w-full max-w-6xl flex-col overflow-hidden outline-none"
       >
-        <header className="flex items-center gap-3 border-b border-line px-4 py-3">
-          <FileOutput className="size-4 text-accent" aria-hidden />
-          <h2 id={titleId} className="min-w-0 flex-1 truncate font-medium">
+        <header className="flex items-center gap-3 border-b border-line px-6 py-4">
+          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-accent-soft text-accent-strong">
+            <FileOutput className="size-[18px]" />
+          </span>
+          <h2 id={titleId} className="min-w-0 flex-1 truncate font-serif text-[22px] font-semibold">
             Compilar manuscrito
           </h2>
           <button
@@ -169,7 +171,7 @@ export function CompileDialog({
             aria-label="Cerrar"
             onClick={onClose}
             disabled={exporting.status === "working"}
-            className="grid size-7 place-items-center rounded-md text-ink-muted hover:bg-surface-2 hover:text-ink disabled:opacity-50"
+            className="btn-ghost btn-icon btn disabled:opacity-50"
           >
             <X className="size-4" />
           </button>
@@ -177,13 +179,13 @@ export function CompileDialog({
 
         {config.status === "loading" && <p className="p-6 text-sm text-ink-muted">Preparando…</p>}
         {config.status === "error" && (
-          <p role="alert" className="p-6 text-sm text-rose-300">
+          <p role="alert" className="p-6 text-sm text-danger-ink">
             No se pudo cargar la configuración: {config.error.message}
           </p>
         )}
         {current && (
           <div className="flex min-h-0 flex-1">
-            <div className="w-[23rem] shrink-0 overflow-y-auto border-r border-line">
+            <div className="w-[23rem] shrink-0 overflow-y-auto border-r border-line bg-panel">
               <CompileOptions
                 config={current}
                 onChange={update}
@@ -192,9 +194,9 @@ export function CompileDialog({
                 onSelectLayout={setSelectedLayout}
               />
             </div>
-            <div className="flex min-w-0 flex-1 flex-col bg-surface-0">
-              <div className="flex items-center gap-3 border-b border-line px-4 py-2">
-                <div role="tablist" aria-label="Vista previa" className="flex gap-1 rounded-lg bg-surface-2 p-0.5">
+            <div className="flex min-w-0 flex-1 flex-col bg-canvas">
+              <div className="flex items-center gap-3 border-b border-line px-4 py-2.5">
+                <div role="tablist" aria-label="Vista previa" className="seg seg-sm">
                   {(
                     [
                       ["document", "Documento"],
@@ -207,7 +209,7 @@ export function CompileDialog({
                       role="tab"
                       aria-selected={tab === id}
                       onClick={() => setTab(id)}
-                      className={`rounded-md px-2.5 py-0.5 text-xs ${tab === id ? "bg-surface-3 text-ink" : "text-ink-muted hover:text-ink"}`}
+                      className="seg-tab"
                     >
                       {label}
                     </button>
@@ -223,7 +225,7 @@ export function CompileDialog({
               </div>
               <div className="min-h-0 flex-1">
                 {preview?.status === "error" && (
-                  <p role="alert" className="p-6 text-sm text-rose-300">
+                  <p role="alert" className="p-6 text-sm text-danger-ink">
                     {preview.error.message}
                   </p>
                 )}
@@ -234,7 +236,7 @@ export function CompileDialog({
                 )}
                 {ready && tab === "document" && !empty && (
                   // Sin `allow-scripts`: el HTML generado no tiene scripts y no puede ejecutarlos.
-                  <iframe title="Vista previa del documento" sandbox="" srcDoc={ready.html} className="size-full border-0 bg-[#f4f1ea]" />
+                  <iframe title="Vista previa del documento" sandbox="" srcDoc={ready.html} className="size-full border-0 bg-canvas" />
                 )}
                 {ready && tab === "structure" && <StructureList preview={ready} />}
               </div>
@@ -242,25 +244,25 @@ export function CompileDialog({
           </div>
         )}
 
-        <footer className="flex items-center gap-3 border-t border-line px-4 py-3">
+        <footer className="flex items-center gap-3 border-t border-line bg-panel px-6 py-3.5">
           <button
             type="button"
             onClick={() => void reset()}
             disabled={!current || exporting.status === "working"}
-            className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink disabled:opacity-50"
+            className="btn btn-sm btn-ghost disabled:opacity-50"
           >
             <RotateCcw className="size-3.5" /> Restablecer
           </button>
           <div aria-live="polite" className="min-w-0 flex-1 truncate text-xs">
             {exporting.status === "working" && <span className="text-ink-muted">Compilando…</span>}
             {exporting.status === "error" && (
-              <span role="alert" className="text-rose-300">
+              <span role="alert" className="text-danger-ink">
                 No se pudo exportar: {exporting.error.message}
               </span>
             )}
             {exporting.status === "done" && (
               <span className="flex flex-col gap-0.5">
-                <span className="flex items-center gap-1.5 text-emerald-300" title={exporting.result.path}>
+                <span className="flex items-center gap-1.5 text-accent-strong" title={exporting.result.path}>
                   <CheckCircle2 className="size-3.5 shrink-0" />
                   <span className="truncate">
                     Guardado en {exporting.result.path} · {exporting.result.wordCount.toLocaleString("es")} palabras ·{" "}
@@ -268,7 +270,7 @@ export function CompileDialog({
                   </span>
                 </span>
                 {exporting.result.warnings.map((warning) => (
-                  <span key={warning} className="truncate text-highlight" title={warning}>
+                  <span key={warning} className="truncate text-warn-ink" title={warning}>
                     Aviso: {warning}
                   </span>
                 ))}
@@ -282,7 +284,7 @@ export function CompileDialog({
             type="button"
             onClick={onClose}
             disabled={exporting.status === "working"}
-            className="rounded-md px-3 py-1.5 text-sm text-ink-muted hover:bg-surface-2 hover:text-ink disabled:opacity-50"
+            className="btn disabled:opacity-50"
           >
             Cerrar
           </button>
@@ -290,7 +292,7 @@ export function CompileDialog({
             type="button"
             disabled={!current || exporting.status === "working" || empty || preview?.status === "error"}
             onClick={() => void runExport()}
-            className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-accent-ink hover:bg-accent/90 disabled:opacity-50"
+            className="btn btn-primary disabled:opacity-50"
           >
             <FileOutput className="size-4" />
             Exportar {current ? FORMAT_INFO[current.format].label : ""}…
@@ -309,7 +311,7 @@ function StructureList({ preview }: { preview: CompilePreview }) {
         <li
           key={entry.nodeId}
           data-included={entry.included}
-          className={`flex items-baseline gap-3 px-4 py-1 ${entry.included ? "" : "text-ink-muted/60"}`}
+          className={`flex items-baseline gap-3 border-b border-line-soft px-5 py-1.5 ${entry.included ? "" : "text-ink-muted/60"}`}
           style={{ paddingLeft: `${1 + entry.depth * 1.25}rem` }}
         >
           <span className={`min-w-0 flex-1 truncate ${entry.included ? "" : "line-through"}`}>

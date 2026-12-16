@@ -35,26 +35,27 @@ export function SelectionBubble({ editor }: { editor: Editor }) {
     <BubbleMenu
       editor={editor}
       options={{ placement: "top", offset: 8 }}
-      className="z-40 flex items-center gap-0.5 rounded-lg border border-line bg-surface-2/95 p-1 shadow-xl shadow-black/40 backdrop-blur"
+      className="z-40 flex items-center gap-0.5 rounded-[10px] bg-night p-1 shadow-[0_8px_24px_rgb(60_40_20/0.22)]"
     >
       <div role="toolbar" aria-label="Formato de la selección" className="flex items-center gap-0.5">
-        <IconButton keepFocus label="Negrita" pressed={state.bold} onClick={() => chain().toggleBold().run()}>
+        <IconButton tone="dark" keepFocus label="Negrita" pressed={state.bold} onClick={() => chain().toggleBold().run()}>
           <Bold className="size-4" />
         </IconButton>
-        <IconButton keepFocus label="Cursiva" pressed={state.italic} onClick={() => chain().toggleItalic().run()}>
+        <IconButton tone="dark" keepFocus label="Cursiva" pressed={state.italic} onClick={() => chain().toggleItalic().run()}>
           <Italic className="size-4" />
         </IconButton>
-        <IconButton keepFocus label="Tachado" pressed={state.strike} onClick={() => chain().toggleStrike().run()}>
+        <IconButton tone="dark" keepFocus label="Tachado" pressed={state.strike} onClick={() => chain().toggleStrike().run()}>
           <Strikethrough className="size-4" />
         </IconButton>
-        <IconButton keepFocus label={state.link ? "Quitar enlace" : "Enlace"} pressed={state.link} onClick={toggleLink}>
+        <IconButton tone="dark" keepFocus label={state.link ? "Quitar enlace" : "Enlace"} pressed={state.link} onClick={toggleLink}>
           <Link2 className="size-4" />
         </IconButton>
-        <span aria-hidden className="mx-0.5 h-4 w-px bg-line" />
-        <IconButton keepFocus label="Cita" pressed={state.blockquote} onClick={() => chain().toggleBlockquote().run()}>
+        <span aria-hidden className="mx-1 h-5 w-px bg-[#5e554b]" />
+        <IconButton tone="dark" keepFocus label="Cita" pressed={state.blockquote} onClick={() => chain().toggleBlockquote().run()}>
           <Quote className="size-4" />
         </IconButton>
         <IconButton
+          tone="dark"
           keepFocus
           label="Encabezado"
           pressed={state.h2}

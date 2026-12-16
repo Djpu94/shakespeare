@@ -1,5 +1,3 @@
-import { ask } from "@tauri-apps/plugin-dialog";
-
 import { call } from "../../lib/tauri/call";
 import type {
   BinderMutation,
@@ -11,6 +9,7 @@ import type {
   TaxonomyItemInput,
   TaxonomyKind,
 } from "../../types/backend";
+import { confirmInApp } from "../shell/confirm";
 
 /** Lo que el store necesita del backend. Se inyecta para poder testear sin Tauri. */
 export interface BinderApi {
@@ -51,5 +50,5 @@ export const tauriBinderApi: BinderApi = {
   deleteCollection: (collectionId) => call("delete_collection", { collectionId }),
   resolveCollection: (collectionId) => call("resolve_collection", { collectionId }),
   search: (query, limit) => call("search_binder", { query, limit: limit ?? null }),
-  confirm: (message) => ask(message, { title: "skakespeare", kind: "warning" }),
+  confirm: (message) => confirmInApp(message),
 };

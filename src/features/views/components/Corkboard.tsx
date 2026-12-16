@@ -4,7 +4,6 @@ import { useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import type { BinderNodeMeta, TaxonomyItem } from "../../../types/backend";
 import { childrenOf, DEFAULT_TITLES, defaultChildKind, type DropPosition } from "../../binder/binderModel";
 import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
-import { NodeIcon } from "../../binder/components/NodeIcon";
 import { useEditorStoreApi, useEditorUi, type PaneId } from "../../editor/editorStore";
 import { formatNumber, percent } from "../../stats/statsModel";
 import { cardContainer, cardIds, metricsOf } from "../viewModel";
@@ -102,7 +101,7 @@ export function Corkboard({ pane, items }: { pane: PaneId; items: string[] }) {
         ref={board}
         role="list"
         aria-label="Corkboard"
-        className="corkboard dot-grid grid min-h-0 flex-1 auto-rows-min content-start gap-4 overflow-y-auto p-5"
+        className="corkboard dot-grid grid min-h-0 flex-1 auto-rows-min content-start gap-[18px] overflow-y-auto p-6"
         onDragEnd={() => {
           dragged.current = null;
           setDrop(null);
@@ -146,7 +145,7 @@ export function Corkboard({ pane, items }: { pane: PaneId; items: string[] }) {
           <button
             type="button"
             onClick={() => void addCard()}
-            className="grid min-h-40 place-items-center rounded-card border border-dashed border-line bg-surface-0/40 text-sm text-ink-muted transition-colors hover:border-accent/60 hover:text-ink"
+            className="grid min-h-44 place-items-center rounded-[14px] border-[1.5px] border-dashed border-[#C9BDAA] bg-transparent text-[13px] font-medium text-ink-muted transition-colors hover:border-accent hover:bg-surface-0/50 hover:text-accent-strong"
           >
             <span className="flex items-center gap-1.5">
               <Plus className="size-4" aria-hidden /> Nueva tarjeta
@@ -157,7 +156,7 @@ export function Corkboard({ pane, items }: { pane: PaneId; items: string[] }) {
           <p className="col-span-full p-6 text-center text-sm text-ink-muted">No hay nada que mostrar.</p>
         )}
       </div>
-      <footer className="flex h-8 shrink-0 items-center gap-3 border-t border-line bg-surface-1 px-3 text-xs text-ink-muted tabular-nums">
+      <footer className="flex h-8 shrink-0 items-center gap-3 border-t border-line bg-surface-1 px-4 text-xs text-ink-muted tabular-nums">
         <span>
           {cards.length} {cards.length === 1 ? "tarjeta" : "tarjetas"}
         </span>
@@ -227,29 +226,30 @@ function Card({
       onDragStart={onDragStart}
       onDragOver={onDragOver}
       onDrop={onDrop}
-      className={`corkboard-card group relative flex min-h-40 cursor-grab flex-col overflow-hidden rounded-card border bg-surface-1 shadow-md shadow-black/25 outline-none transition-[box-shadow,border-color,transform] hover:-translate-y-px focus-visible:ring-2 focus-visible:ring-accent active:cursor-grabbing ${
-        selected ? "border-accent/70 shadow-lg" : "border-line hover:border-ink-muted/40"
+      className={`corkboard-card group relative flex min-h-44 cursor-grab flex-col overflow-hidden rounded-[14px] border bg-card shadow-[0_1px_2px_rgb(60_40_20/0.08),0_4px_12px_rgb(60_40_20/0.06)] outline-none transition-[box-shadow,border-color,transform] hover:-translate-y-px hover:shadow-[0_2px_4px_rgb(60_40_20/0.1),0_10px_24px_rgb(60_40_20/0.1)] focus-visible:ring-2 focus-visible:ring-accent active:cursor-grabbing ${
+        selected ? "border-accent ring-2 ring-accent-soft" : "border-line"
       }`}
     >
       {/* El estado (o la etiqueta) da color a la tarjeta, como las chinchetas. */}
-      <span aria-hidden className="h-1 shrink-0" style={{ background: accent ?? "var(--color-surface-3)" }} />
-      <header className="flex items-start gap-2 px-3 pt-2.5">
-        <span className="mt-0.5 shrink-0 text-xs tabular-nums text-ink-muted">{number}.</span>
-        <NodeIcon node={node} />
-        <h3 className="min-w-0 flex-1 truncate text-sm font-semibold">{node.title}</h3>
+      <span aria-hidden className="h-1 shrink-0" style={{ background: accent ?? "var(--color-line-strong)" }} />
+      <header className="flex items-start gap-2 px-4 pt-3">
+        <span className="mt-[3px] shrink-0 text-xs text-ink-muted tabular-nums">{number}</span>
+        <h3 className="min-w-0 flex-1 font-serif text-[17px] leading-snug font-semibold">
+          <span className="line-clamp-2">{node.title}</span>
+        </h3>
         {status && <StatusPill item={status} />}
       </header>
-      <InlineSynopsis nodeId={node.id} className="min-h-12 flex-1 px-3 py-1.5 text-xs leading-relaxed text-ink-muted" />
+      <InlineSynopsis nodeId={node.id} className="mx-2.5 min-h-12 flex-1 px-1.5 py-1.5 text-[13px] leading-normal text-ink-soft" />
       {tags.length > 0 && (
-        <ul aria-label="Palabras clave" className="flex flex-wrap gap-1 px-3 pb-1.5">
+        <ul aria-label="Palabras clave" className="flex flex-wrap gap-1.5 px-4 pb-2">
           {tags.map((k) => (
-            <li key={k.id} className="rounded bg-surface-2 px-1.5 py-px text-[10px] text-ink-muted">
+            <li key={k.id} className="rounded-full bg-surface-1 px-2 py-0.5 text-[11px] font-medium text-ink-soft">
               #{k.name}
             </li>
           ))}
         </ul>
       )}
-      <footer className="flex items-center gap-2 border-t border-line/60 px-3 py-1.5 text-[11px] text-ink-muted">
+      <footer className="flex items-center gap-2 border-t border-line-soft px-4 py-2 text-[11.5px] text-ink-muted">
         <span className="shrink-0 tabular-nums">{target ? `${formatNumber(words)} / ${formatNumber(target)}` : wordsLabel(words, null)}</span>
         {ratio !== null ? (
           <ProgressBar ratio={ratio} label={`Progreso de ${node.title}`} className="flex-1" />
@@ -267,8 +267,8 @@ function StatusPill({ item }: { item: TaxonomyItem }) {
   const color = item.color ?? "var(--color-ink-muted)";
   return (
     <span
-      className="mt-0.5 shrink-0 rounded-full px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide"
-      style={{ color, background: `color-mix(in srgb, ${color} 14%, transparent)` }}
+      className="mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold"
+      style={{ color: `color-mix(in srgb, ${color} 70%, #2a251f)`, background: `color-mix(in srgb, ${color} 16%, #fffcf6)` }}
     >
       {item.name}
     </span>

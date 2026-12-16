@@ -247,9 +247,9 @@ export function PlotGrid() {
           type="button"
           aria-pressed={panel === "alerts"}
           onClick={() => setPanel(panel === "alerts" ? null : "alerts")}
-          className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs ${
-            warnings > 0 ? "border-highlight/40 text-highlight" : "border-line text-ink-muted"
-          } ${panel === "alerts" ? "bg-surface-3" : "hover:bg-surface-2"}`}
+          className={`btn ${warnings > 0 ? "border-warn-line text-warn-ink" : "text-ink-muted"} ${
+            panel === "alerts" ? (warnings > 0 ? "bg-warn-soft" : "bg-surface-2") : ""
+          }`}
         >
           <AlertTriangle className="size-3.5" aria-hidden />
           Alertas ({alerts.length})
@@ -276,13 +276,13 @@ export function PlotGrid() {
                 aria-rowcount={rows.length + 1}
                 aria-colcount={lines.length + 1}
                 onKeyDown={onKeyDown}
-                className="border-separate border-spacing-0 text-sm"
+                className="border-separate border-spacing-0 bg-surface-0 text-[12.5px]"
               >
                 <thead>
                   <tr>
                     <th
                       scope="col"
-                      className="sticky left-0 top-0 z-30 w-72 min-w-72 border-b border-r border-line bg-surface-1 px-3 py-2 text-left align-bottom"
+                      className="sticky top-0 left-0 z-30 h-[58px] w-72 min-w-72 border-r border-b border-line bg-canvas px-3.5 text-left align-middle"
                     >
                       <span className="section-label">Escena</span>
                     </th>
@@ -354,7 +354,7 @@ export function PlotGrid() {
             )}
           </div>
           {lines.length > 0 && rows.length > 0 && (
-            <footer className="flex h-7 shrink-0 items-center gap-3 overflow-hidden border-t border-line bg-surface-1 px-3 text-[11px] text-ink-muted">
+            <footer className="flex h-8 shrink-0 items-center gap-2.5 overflow-hidden border-t border-line bg-surface-1 px-4 text-[11.5px] text-ink-muted">
               <Kbd>↑↓←→</Kbd> moverse <Kbd>Intro</Kbd> editar <Kbd>Espacio</Kbd> marcar <Kbd>1–5</Kbd> intensidad
               <Kbd>Supr</Kbd> vaciar <Kbd>Alt+↑↓</Kbd> mover escena
             </footer>
@@ -365,7 +365,7 @@ export function PlotGrid() {
         {showLine && selectedLine && (
           <aside
             aria-label="Detalle de la trama"
-            className="flex w-[22rem] shrink-0 flex-col border-l border-line bg-surface-1"
+            className="flex w-[22rem] shrink-0 flex-col border-l border-line bg-panel"
           >
             <PanelHeader title="Trama" closeLabel="Cerrar detalle de la trama" onClose={() => setPanel(null)} />
             <div className="min-h-0 flex-1 overflow-y-auto">
@@ -402,18 +402,18 @@ function groupAlerts(alerts: readonly PlotGridAlert[]) {
 }
 
 function Kbd({ children }: { children: string }) {
-  return <kbd className="rounded border border-line bg-surface-2 px-1 font-sans text-[10px] text-ink">{children}</kbd>;
+  return <kbd className="kbd h-5 font-sans text-[10.5px]">{children}</kbd>;
 }
 
 function PanelHeader({ title, closeLabel, onClose }: { title: string; closeLabel: string; onClose(): void }) {
   return (
-    <header className="flex h-10 shrink-0 items-center border-b border-line px-3">
-      <span className="section-label flex-1">{title}</span>
+    <header className="flex h-12 shrink-0 items-center px-4 pt-1">
+      <span className="serif-title flex-1 text-base">{title}</span>
       <button
         type="button"
         aria-label={closeLabel}
         onClick={onClose}
-        className="rounded p-1 text-ink-muted hover:bg-surface-2 hover:text-ink"
+        className="btn btn-ghost btn-sm btn-icon"
       >
         <X className="size-4" aria-hidden />
       </button>
@@ -437,10 +437,8 @@ function ColumnHeader({
   return (
     <th
       scope="col"
-      className={`sticky top-0 z-20 w-56 min-w-56 border-b border-r border-line p-0 text-left align-top ${
-        warnings.length > 0
-          ? "bg-[color-mix(in_srgb,var(--color-highlight)_8%,var(--color-surface-1))]"
-          : "bg-surface-1"
+      className={`sticky top-0 z-20 h-[58px] w-56 min-w-56 border-r border-b border-line p-0 text-left align-middle ${
+        warnings.length > 0 ? "bg-warn-soft" : "bg-canvas"
       }`}
     >
       <button
@@ -449,18 +447,20 @@ function ColumnHeader({
         aria-label={`Trama ${line.title}`}
         title={alerts.length > 0 ? alerts.map((a) => a.message).join("\n") : "Ver y editar la trama"}
         onClick={onSelect}
-        className={`flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-surface-2/60 ${
-          selected ? "bg-surface-2" : ""
+        className={`flex w-full items-start gap-2 px-3.5 py-2 text-left transition-colors hover:bg-surface-2/50 ${
+          selected ? "shadow-[inset_0_-2px_0_var(--color-accent)]" : ""
         }`}
       >
-        <span aria-hidden className="mt-0.5 h-8 w-1 shrink-0 rounded-full" style={{ background: color }} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-ink">{line.title}</span>
-          <span className="block truncate text-[11px] font-normal text-ink-muted">
+          <span className="flex items-center gap-[7px] truncate text-[13px] font-semibold text-ink">
+            <span aria-hidden className="size-2.5 shrink-0 rounded-[3px]" style={{ background: color }} />
+            <span className="truncate">{line.title}</span>
+          </span>
+          <span className="block truncate text-[11.5px] font-normal text-ink-muted">
             {labelOf(PLOT_CATEGORIES, line.category)}
           </span>
           {warnings.length > 0 && (
-            <span className="mt-0.5 flex items-center gap-1 text-[11px] font-normal text-highlight">
+            <span className="mt-0.5 flex items-center gap-1 text-[11.5px] font-medium text-warn-ink">
               <AlertTriangle className="size-3 shrink-0" aria-hidden />
               {warnings.length === 1 ? "1 alerta" : `${warnings.length} alertas`}
             </span>
@@ -519,14 +519,14 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
         data-pos={headerPos}
         tabIndex={tabCol === HEADER_COL ? 0 : -1}
         onFocus={() => props.onFocusCell(HEADER_COL)}
-        className={`group/row sticky left-0 z-10 w-72 min-w-72 scroll-ml-0 scroll-mt-16 border-b border-r border-line px-3 py-2 text-left align-top font-normal outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+        className={`group/row sticky left-0 z-10 w-72 min-w-72 scroll-mt-16 scroll-ml-0 border-r border-b border-line-soft px-3.5 py-2.5 text-left align-top font-normal outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${
           props.flash
-            ? "bg-[color-mix(in_srgb,var(--color-accent)_14%,var(--color-surface-1))] shadow-[inset_3px_0_0_var(--color-accent)]"
+            ? "bg-accent-soft shadow-[inset_3px_0_0_var(--color-accent)]"
             : idle
-              ? "bg-[color-mix(in_srgb,var(--color-highlight)_9%,var(--color-surface-1))] shadow-[inset_3px_0_0_var(--color-highlight)]"
+              ? "bg-warn-tint shadow-[inset_3px_0_0_var(--color-warn)]"
               : chapter
-                ? "bg-surface-2"
-                : "bg-surface-1"
+                ? "bg-panel"
+                : "bg-surface-0"
         }`}
       >
         <div className="flex items-start gap-2">
@@ -565,7 +565,7 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
           <span className="tabular-nums">{formatNumber(props.words)} pal.</span>
         </div>
         {idle && (
-          <p className="ml-8 mt-1 flex items-center gap-1 text-[11px] text-highlight">
+          <p className="ml-8 mt-1 flex items-center gap-1 text-[11px] text-warn-ink">
             <AlertTriangle className="size-3" aria-hidden /> Escena sin avance de trama
           </p>
         )}
@@ -645,7 +645,7 @@ function RowButton({
         e.stopPropagation();
         onClick();
       }}
-      className="rounded p-0.5 text-ink-muted hover:bg-surface-3 hover:text-ink disabled:pointer-events-none disabled:opacity-25"
+      className="rounded-md p-1 text-ink-muted hover:bg-surface-2 hover:text-ink disabled:pointer-events-none disabled:opacity-25"
     >
       {children}
     </button>
@@ -675,7 +675,7 @@ function GridCell({
   onFocus(): void;
   onEdit(): void;
 }) {
-  const color = line.color ?? "#22b8d6";
+  const color = line.color ?? "#3F6B58";
   const role = cell ? roleInfo(cell.role) : null;
   const present = isActive(cell);
   const label = cell
@@ -692,43 +692,40 @@ function GridCell({
       onFocus={onFocus}
       onDoubleClick={onEdit}
       title={inGap ? "Hueco: la trama lleva demasiadas escenas sin aparecer" : undefined}
-      className={`group/cell h-[5.5rem] w-56 min-w-56 scroll-ml-72 scroll-mt-16 border-b border-r border-line/60 p-1.5 align-top outline-none ${
+      className={`group/cell h-[5.75rem] w-56 min-w-56 scroll-mt-16 scroll-ml-72 border-r border-b border-line-soft px-3 py-2.5 align-top outline-none ${
         active ? "relative z-[1] shadow-[inset_0_0_0_2px_var(--color-accent)]" : ""
-      } ${inGap && !present ? "bg-[repeating-linear-gradient(135deg,transparent_0_6px,color-mix(in_srgb,var(--color-highlight)_7%,transparent)_6px_12px)]" : ""}`}
+      } ${inGap && !present ? "bg-warn-tint" : "bg-surface-0 hover:bg-card"}`}
     >
       {cell ? (
-        <div
-          className={`flex h-full flex-col gap-1 rounded-md px-2 py-1.5 ${present ? "" : "border border-dashed border-line"}`}
-          style={
-            present
-              ? {
-                  boxShadow: `inset 3px 0 0 ${color}`,
-                  background: `color-mix(in srgb, ${color} ${4 + cell.intensity * 2.5}%, var(--color-surface-1))`,
-                }
-              : undefined
-          }
-        >
+        <div className={`flex h-full flex-col gap-1.5 ${present ? "" : "rounded-lg border border-dashed border-line-strong px-2 py-1.5"}`}>
           <div className="flex items-center gap-1.5">
             <span
-              className={`rounded-full border px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide ${role!.pill}`}
+              className={`chip h-[22px] px-[9px] text-[11.5px] font-semibold ${present ? "" : role!.pill}`}
+              style={
+                present
+                  ? {
+                      background: `color-mix(in srgb, ${color} 16%, #fffcf6)`,
+                      color: `color-mix(in srgb, ${color} 72%, #2a251f)`,
+                    }
+                  : undefined
+              }
             >
               {role!.label}
             </span>
-            <span className="flex-1" />
-            {present && <IntensityMeter value={cell.intensity} color={color} />}
           </div>
           {cell.summary && (
-            <p className={`line-clamp-2 text-xs leading-snug ${present ? "text-ink" : "italic text-ink-muted"}`}>
+            <p className={`line-clamp-2 text-[12.5px] leading-[1.4] ${present ? "text-ink" : "text-ink-muted italic"}`}>
               {cell.summary}
             </p>
           )}
+          {present && <IntensityMeter value={cell.intensity} color={color} />}
           {cell.characterIds.length > 0 && (
             <div className="mt-auto flex -space-x-1">
               {cell.characterIds.slice(0, 4).map((id) => (
                 <span
                   key={id}
                   title={names.nodes[id]?.title}
-                  className="grid size-4 place-items-center rounded-full bg-surface-3 text-[8px] font-bold text-ink ring-1 ring-surface-1"
+                  className="grid size-[18px] place-items-center rounded-full bg-surface-1 text-[8px] font-bold text-ink-soft ring-2 ring-surface-0"
                 >
                   {initialsOf(names.nodes[id]?.title ?? "?")}
                 </span>
@@ -740,13 +737,13 @@ function GridCell({
           )}
         </div>
       ) : (
-        <div
-          aria-hidden
-          className={`dot-grid grid h-full place-items-center rounded-md text-ink-muted transition-opacity ${
-            active ? "opacity-100" : "opacity-60 group-hover/cell:opacity-100"
-          }`}
-        >
-          <Plus className={`size-4 ${active ? "opacity-70" : "opacity-0 group-hover/cell:opacity-50"}`} />
+        <div aria-hidden className="grid h-full place-items-center text-lg text-[#C9BDAA]">
+          {active ? <Plus className="size-4 text-accent" /> : (
+            <>
+              <span className="group-hover/cell:hidden">·</span>
+              <Plus className="hidden size-4 text-ink-muted group-hover/cell:block" />
+            </>
+          )}
         </div>
       )}
     </td>
@@ -755,12 +752,12 @@ function GridCell({
 
 function IntensityMeter({ value, color }: { value: number; color: string }) {
   return (
-    <span aria-hidden className="flex items-end gap-px" title={`Intensidad ${value} / ${MAX_INTENSITY}`}>
+    <span aria-hidden className="mt-auto flex gap-[3px]" title={`Intensidad ${value} / ${MAX_INTENSITY}`}>
       {Array.from({ length: MAX_INTENSITY }, (_, i) => (
         <span
           key={i}
-          className="w-[3px] rounded-[1px]"
-          style={{ height: 3 + i * 2, background: i < value ? color : "var(--color-surface-3)" }}
+          className="size-[7px] rounded-full"
+          style={i < value ? { background: color } : { boxShadow: `inset 0 0 0 1.25px ${color}`, opacity: 0.55 }}
         />
       ))}
     </span>
@@ -777,25 +774,29 @@ function AlertsPanel({
   onClose(): void;
 }) {
   return (
-    <aside aria-label="Alertas de coherencia" className="flex w-80 shrink-0 flex-col border-l border-line bg-surface-1">
+    <aside aria-label="Alertas de coherencia" className="flex w-[300px] shrink-0 flex-col border-l border-line bg-panel">
       <PanelHeader title={`Alertas (${alerts.length})`} closeLabel="Cerrar alertas" onClose={onClose} />
       {alerts.length === 0 ? (
-        <p className="p-4 text-sm text-ink-muted">
+        <p className="m-4 rounded-xl border border-accent-line bg-[#F2F7F3] p-4 text-[13px] leading-relaxed text-accent-strong">
           Todo en orden: ninguna trama se pierde y cada escena avanza alguna.
         </p>
       ) : (
-        <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
+        <ul className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 pb-4">
           {alerts.map((alert) => (
             <li key={alert.id}>
               <button
                 type="button"
                 onClick={() => onJump(alert)}
-                className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-surface-2"
+                className={`flex w-full items-start gap-2.5 rounded-xl border px-3.5 py-3 text-left text-[13px] leading-snug transition-colors ${
+                  alert.severity === "warning"
+                    ? "border-warn-line bg-warn-tint hover:bg-warn-soft"
+                    : "border-line bg-surface-0 hover:border-line-strong"
+                }`}
               >
                 {alert.severity === "warning" ? (
-                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-highlight" aria-hidden />
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#9A5F0E]" aria-hidden />
                 ) : (
-                  <Info className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden />
+                  <Info className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
                 )}
                 <span className="text-ink">{alert.message}</span>
               </button>

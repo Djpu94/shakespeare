@@ -12,7 +12,7 @@ import { SplitEditor } from "../../editor/components/SplitEditor";
 import type { DocumentApi } from "../../editor/documentApi";
 import { EditorServicesContext } from "../../editor/editorContext";
 import { createEditorStore, EditorStoreContext } from "../../editor/editorStore";
-import { DocumentInspector } from "../../inspector/DocumentInspector";
+import { DocumentInspector, useInspectorTab } from "../../inspector/DocumentInspector";
 import type { SnapshotApi } from "../snapshotApi";
 import { createSnapshotStore, SnapshotStoreContext } from "../snapshotStore";
 import { SnapshotDiffDialog } from "./SnapshotDiffDialog";
@@ -114,6 +114,7 @@ async function setup() {
   await binder.getState().load();
   ui.getState().open("e1");
   ui.getState().setInspectorOpen(true);
+  useInspectorTab.getState().setTab("snapshots");
 
   render(
     <BinderStoreContext.Provider value={binder}>
