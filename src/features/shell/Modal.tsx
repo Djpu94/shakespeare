@@ -49,6 +49,8 @@ export function Modal({
       (first ?? node)?.focus();
     }
     const onKey = (event: KeyboardEvent) => {
+      // Un control que graba teclas (p. ej. un atajo nuevo) se queda con todas.
+      if ((event.target as HTMLElement | null)?.closest?.("[data-keycapture]")) return;
       if (event.key === "Escape") {
         event.stopPropagation();
         close.current();

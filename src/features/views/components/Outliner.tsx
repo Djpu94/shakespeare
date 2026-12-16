@@ -17,6 +17,7 @@ import {
 } from "../viewModel";
 import { InlineSynopsis, ProgressBar, TargetInput, TaxonomyChip } from "./fields";
 import { openNode } from "./openNode";
+import { FirstSceneState, useManuscriptHasScenes } from "../../editor/components/FirstSceneState";
 
 /** Vacío estable: un `[]` nuevo en cada render invalidaría el `useMemo` de las filas. */
 const NO_TAXONOMY: readonly TaxonomyItem[] = [];
@@ -68,6 +69,8 @@ export function Outliner({ pane, items }: { pane: PaneId; items: string[] }) {
   const index = useBinder((s) => s.index);
   const totals = useBinder((s) => s.totals);
   const taxonomy = useBinder((s) => s.snapshot?.taxonomy);
+  // Manuscrito sin escenas: invitar a escribir la primera (tablero p15).
+  const firstScene = !useManuscriptHasScenes() && items.includes(index.roots.manuscript ?? "");
   const current = useEditorUi((s) => s.panes[pane] ?? null);
 
   const [columns, setColumns] = useState<ColumnId[]>(loadColumns);
@@ -202,7 +205,7 @@ export function Outliner({ pane, items }: { pane: PaneId; items: string[] }) {
             );
           })}
         </div>
-        {rows.length === 0 && <p className="p-6 text-center text-ink-muted">No hay nada que mostrar.</p>}
+        {rows.length === 0 && (!firstScene ? <p className="p-6 text-center text-ink-muted">No hay nada que mostrar.</p> : <FirstSceneState />)}
       </div>
       <footer className="flex h-8 shrink-0 items-center gap-2 border-t border-line bg-surface-1 px-4 text-xs text-ink-muted tabular-nums">
         <span>

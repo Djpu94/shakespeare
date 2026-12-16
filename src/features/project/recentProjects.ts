@@ -27,6 +27,14 @@ export function kindLabel(kind: ProjectKind): string {
   return PROJECT_KINDS.find((k) => k.value === kind)?.label ?? "Proyecto";
 }
 
+/** Colores de la inicial y la píldora de tipo, como en el lanzador del tablero. */
+export const KIND_TONE: Record<ProjectKind, { tile: string; chip: string }> = {
+  novel: { tile: "bg-danger-soft text-danger-ink", chip: "bg-danger-soft text-danger-ink" },
+  script: { tile: "bg-info-soft text-info-ink", chip: "bg-info-soft text-info-ink" },
+  essay: { tile: "bg-plum-soft text-plum-ink", chip: "bg-plum-soft text-plum-ink" },
+  blank: { tile: "bg-surface-1 text-ink-soft", chip: "bg-surface-1 text-ink-soft" },
+};
+
 const KEY = "skakespeare.recentProjects";
 const MAX = 12;
 

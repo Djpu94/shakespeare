@@ -282,7 +282,7 @@ function LoadedScrivenings({
           No se pudo dividir la escena: {splitError}
         </p>
       )}
-      <div {...{ [SCROLL_CONTAINER_ATTR]: "" }} className="editor-scroll min-h-0 flex-1 overflow-y-auto">
+      <div {...{ [SCROLL_CONTAINER_ATTR]: "" }} className="editor-scroll editor-surface min-h-0 flex-1 overflow-y-auto">
         <div className="editor-column mx-auto w-full px-12 py-10">
           <EditorContent editor={editor} />
           <SelectionBubble editor={editor} />

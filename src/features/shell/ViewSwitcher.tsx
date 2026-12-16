@@ -14,6 +14,7 @@ import { childrenOf } from "../binder/binderModel";
 import { useBinderStoreApi } from "../binder/binderStore";
 import { useEditorStoreApi, useEditorUi } from "../editor/editorStore";
 import { useStory, useStoryStoreApi, type StorySection } from "../story/storyStore";
+import { comboLabels, comboOf } from "./keymap";
 
 /** Vista principal de la ventana. Las tres primeras son modos del panel activo. */
 export type MainView = "editor" | "corkboard" | "outliner" | Exclude<StorySection, "writing">;
@@ -123,14 +124,14 @@ function Tabs({
           <button
             key={id}
             type="button"
-            title={`${hint} (Ctrl+${n})`}
+            title={`${hint} (${comboLabels(comboOf(`view-${id}`) ?? `Mod+${n}`).join("+")})`}
             aria-label={label}
             aria-current={current ? "page" : undefined}
             onClick={() => onSelect(id)}
             className={`seg-tab ${compact ? "px-2.5" : "px-3"}`}
           >
             <Icon className={`size-[15px] ${current ? "text-accent" : ""}`} aria-hidden />
-            <span aria-hidden className={compact ? "hidden" : "hidden xl:inline"}>
+            <span aria-hidden className={compact ? "hidden" : "hidden @min-[88rem]/top:inline"}>
               {label}
             </span>
           </button>

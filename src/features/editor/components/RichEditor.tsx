@@ -139,7 +139,7 @@ function LoadedEditor({ document, showToolbar }: { document: DocumentContent; sh
   return (
     <div className="flex h-full min-h-0 flex-col">
       {showToolbar && <EditorToolbar editor={editor} />}
-      <div {...{ [SCROLL_CONTAINER_ATTR]: "" }} className="editor-scroll min-h-0 flex-1 overflow-y-auto">
+      <div {...{ [SCROLL_CONTAINER_ATTR]: "" }} className="editor-scroll editor-surface min-h-0 flex-1 overflow-y-auto">
         <div className="editor-column mx-auto w-full px-12 pt-8 pb-16">
           <Breadcrumb nodeId={nodeId} />
           <SynopsisField nodeId={nodeId} />

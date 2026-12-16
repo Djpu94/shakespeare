@@ -15,15 +15,17 @@ import {
   Scissors,
   X,
 } from "lucide-react";
+import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import { useBinder } from "../../binder/binderStore";
 import { NodeIcon } from "../../binder/components/NodeIcon";
 import { Corkboard } from "../../views/components/Corkboard";
 import { Outliner } from "../../views/components/Outliner";
-import type { SaveState } from "../autosave";
+import { autosaveRegistry, type SaveState } from "../autosave";
 import { useEditorStoreApi, useEditorUi, type DocumentGroup, type PaneId, type ViewMode } from "../editorStore";
 import { formatWords } from "../scrivenings/segments";
+import { FirstSceneState, useManuscriptHasScenes } from "./FirstSceneState";
 import { IconButton } from "./IconButton";
 import { RichEditor } from "./RichEditor";
 import { ScriveningsEditor } from "./ScriveningsEditor";
@@ -121,7 +123,12 @@ export function EditorPane({ pane }: { pane: PaneId }) {
           )
         ) : nodeId && node ? (
           // La revisión cambia al restaurar una instantánea: el editor se recrea con el texto nuevo.
-          <RichEditor key={`${nodeId}:${revision}`} nodeId={nodeId} showToolbar={!focusMode} />
+          <div className="flex h-full min-h-0 flex-col">
+            <SaveErrorBanner nodeId={nodeId} />
+            <div className="min-h-0 flex-1">
+              <RichEditor key={`${nodeId}:${revision}`} nodeId={nodeId} showToolbar={!focusMode} />
+            </div>
+          </div>
         ) : (
           <EmptyPane isSplit={isSplit} />
         )}
@@ -237,6 +244,8 @@ function SaveIcon({ status }: { status: SaveState["status"] }) {
 }
 
 function EmptyGroup() {
+  const hasScenes = useManuscriptHasScenes();
+  if (!hasScenes) return <FirstSceneState />;
   return (
     <EmptyState title="Carpeta sin texto" body="Esta carpeta todavía no tiene documentos con texto. Crea una escena dentro desde el binder." />
   );
@@ -288,6 +297,9 @@ function SaveIndicator({ nodeId }: { nodeId: string }) {
 }
 
 function EmptyPane({ isSplit }: { isSplit: boolean }) {
+  const hasScenes = useManuscriptHasScenes();
+  const loaded = useBinder((s) => s.snapshot !== null);
+  if (!isSplit && loaded && !hasScenes) return <FirstSceneState />;
   return isSplit ? (
     <EmptyState
       title="Panel de referencia"
@@ -298,6 +310,35 @@ function EmptyPane({ isSplit }: { isSplit: boolean }) {
       title="Elige qué escribir"
       body="Selecciona un documento del binder para empezar a escribir, o crea uno nuevo con el botón +."
     />
+  );
+}
+
+/** Error al guardar (tablero p15), sin tecnicismos: el detalle queda en el título. */
+function SaveErrorBanner({ nodeId }: { nodeId: string }) {
+  const save = useEditorUi((s) => s.saveStates[nodeId]);
+  const [retrying, setRetrying] = useState(false);
+  if (save?.status !== "error") return null;
+  return (
+    <div role="alert" className="flex shrink-0 items-start gap-3 border-b border-danger-line bg-danger-tint px-5 py-3 text-[13px]">
+      <CircleAlert className="mt-0.5 size-4 shrink-0 text-danger-ink" aria-hidden />
+      <div className="min-w-0 flex-1" title={save.error?.message}>
+        <p className="font-semibold text-danger-ink">No pudimos guardar tus últimos cambios</p>
+        <p className="mt-0.5 text-ink-soft">
+          Tu texto sigue a salvo en esta ventana. Comprueba que la carpeta del proyecto siga conectada y vuelve a intentarlo.
+        </p>
+      </div>
+      <button
+        type="button"
+        className="btn btn-sm shrink-0"
+        disabled={retrying}
+        onClick={() => {
+          setRetrying(true);
+          void autosaveRegistry.flushNode(nodeId).finally(() => setRetrying(false));
+        }}
+      >
+        {retrying ? "Reintentando…" : "Reintentar"}
+      </button>
+    </div>
   );
 }
 

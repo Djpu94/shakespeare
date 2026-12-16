@@ -28,6 +28,9 @@ import { StoryWorkspace } from "./features/story/components/StoryWorkspace";
 import { createStoryStore, StoryStoreContext, tauriStoryApi } from "./features/story/storyStore";
 import { tauriSnapshotApi } from "./features/snapshots/snapshotApi";
 import { createSnapshotStore, SnapshotStoreContext } from "./features/snapshots/snapshotStore";
+import { useReadingTheme } from "./features/shell/readingTheme";
+import { childrenOf, type BinderIndex } from "./features/binder/binderModel";
+import { NewDocumentDialog } from "./features/binder/components/NewDocumentDialog";
 
 export function App() {
   const project = useProjectStore((s) => s.project);
@@ -35,6 +38,7 @@ export function App() {
   const editor = useEditorStoreApi();
   const { registry, ledger } = useEditorServices();
   const focusMode = useEditorUi((s) => s.focusMode);
+  const readingTheme = useReadingTheme((s) => s.theme);
   const inspectorOpen = useEditorUi((s) => s.inspectorOpen);
   const stats = useStatsStoreApi();
   const statsOpen = useStats((s) => s.panelOpen);
@@ -90,6 +94,19 @@ export function App() {
     [project, binder, editor, snapshots],
   );
 
+  // Proyecto recién creado: abrir su primera escena en cuanto llegue el binder.
+  useEffect(() => {
+    if (!project || !useProjectStore.getState().openFirstScene) return;
+    const tryOpen = () => {
+      const { snapshot, index } = binder.getState();
+      if (!snapshot || !useProjectStore.getState().consumeOpenFirstScene()) return;
+      const first = firstSceneOf(index);
+      if (first) binder.getState().reveal(first);
+    };
+    tryOpen();
+    return binder.subscribe(tryOpen);
+  }, [project, binder]);
+
   // Al cambiar de proyecto se cierran las ventanas emergentes.
   useEffect(() => useShell.getState().close(), [project]);
 
@@ -107,7 +124,7 @@ export function App() {
     <StoryStoreContext.Provider value={story}>
     <SnapshotStoreContext.Provider value={snapshots}>
       <ProjectShortcuts />
-      <div className="flex h-full flex-col" data-focus-mode={focusMode || undefined}>
+      <div className="flex h-full flex-col overflow-hidden" data-focus-mode={focusMode || undefined} data-reading={readingTheme === "light" ? undefined : readingTheme}>
         {!focusMode && <TopBar title={project.meta.title} path={project.path} />}
         <div className="flex min-h-0 flex-1">
           <aside hidden={focusMode || !binderOpen} aria-label="Binder" className="w-[280px] shrink-0 border-r border-line bg-surface-1">
@@ -134,11 +151,25 @@ export function App() {
       {dialog === "palette" && <CommandPalette />}
       {dialog === "shortcuts" && <ShortcutsDialog />}
       {dialog === "snapshot" && <CreateSnapshotDialog />}
+      {dialog === "newdoc" && <NewDocumentDialog />}
       <ConfirmDialog />
       <Toasts />
     </SnapshotStoreContext.Provider>
     </StoryStoreContext.Provider>
   );
+}
+
+/** Primera escena del Manuscrito en el orden del binder. */
+function firstSceneOf(index: BinderIndex): string | null {
+  const root = index.roots.manuscript;
+  if (!root) return null;
+  const stack = [...childrenOf(index, root)].reverse();
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (index.nodes[id]?.kind === "scene") return id;
+    stack.push(...[...childrenOf(index, id)].reverse());
+  }
+  return null;
 }
 
 /** Atajos globales: necesitan los stores del proyecto (contexto), por eso van dentro. */

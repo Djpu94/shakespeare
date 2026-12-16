@@ -3,24 +3,18 @@ import { AlertTriangle, Feather, FolderOpen, Pin, PinOff, Plus, Search, X } from
 import { useEffect, useMemo, useState } from "react";
 
 import { NewProjectWizard } from "./NewProjectWizard";
+import { OpenProjectDialog } from "./OpenProjectDialog";
 import { useProjectStore } from "./projectStore";
 import {
   formatOpenedAt,
   greeting,
   kindLabel,
   PROJECT_KINDS,
+  KIND_TONE,
   shortPath,
   type ProjectKind,
   type RecentProject,
 } from "./recentProjects";
-
-/** Colores de la inicial y la píldora de tipo, como en el lanzador del tablero. */
-export const KIND_TONE: Record<ProjectKind, { tile: string; chip: string }> = {
-  novel: { tile: "bg-danger-soft text-danger-ink", chip: "bg-danger-soft text-danger-ink" },
-  script: { tile: "bg-info-soft text-info-ink", chip: "bg-info-soft text-info-ink" },
-  essay: { tile: "bg-plum-soft text-plum-ink", chip: "bg-plum-soft text-plum-ink" },
-  blank: { tile: "bg-surface-1 text-ink-soft", chip: "bg-surface-1 text-ink-soft" },
-};
 
 const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
 export const MOD = isMac ? "⌘" : "Ctrl";
@@ -30,7 +24,9 @@ export function ProjectGate() {
   const busy = useProjectStore((s) => s.busy);
   const error = useProjectStore((s) => s.error);
   const recents = useProjectStore((s) => s.recents);
-  const { openWithDialog, openPath, togglePinned, forget, dismissError } = useProjectStore.getState();
+  const { openPath, togglePinned, forget, dismissError } = useProjectStore.getState();
+  const [browser, setBrowser] = useState(false);
+  const openWithDialog = () => setBrowser(true);
   const [wizard, setWizard] = useState(false);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ProjectKind | "all">("all");
@@ -44,7 +40,7 @@ export function ProjectGate() {
   const last = recents.find((r) => !r.missing) ?? null;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (wizard || busy) return;
+      if (wizard || browser || busy) return;
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
       if (mod && key === "n") {
@@ -52,12 +48,12 @@ export function ProjectGate() {
         setWizard(true);
       } else if (mod && key === "o") {
         event.preventDefault();
-        void openWithDialog();
+        setBrowser(true);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [wizard, busy, openWithDialog]);
+  }, [wizard, browser, busy]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -145,7 +141,7 @@ export function ProjectGate() {
                 hint="Busca una carpeta .skakespeare en tu equipo"
                 shortcut={`${MOD} O`}
                 disabled={busy}
-                onClick={() => void openWithDialog()}
+                onClick={() => openWithDialog()}
               />
               <div className="flex flex-1 items-center justify-center gap-2.5 rounded-2xl border-[1.5px] border-dashed border-line-strong p-3 text-center text-[13px] text-ink-muted">
                 Tus proyectos son carpetas: puedes copiarlas o respaldarlas cuando quieras.
@@ -190,7 +186,7 @@ export function ProjectGate() {
                     onOpen={() => void openPath(r.path)}
                     onPin={() => togglePinned(r.path)}
                     onForget={() => forget(r.path)}
-                    onLocate={() => void openWithDialog()}
+                    onLocate={() => openWithDialog()}
                   />
                 ))}
               </div>
@@ -209,6 +205,7 @@ export function ProjectGate() {
         {version && <span>Versión {version}</span>}
       </footer>
       {wizard && <NewProjectWizard onClose={() => setWizard(false)} />}
+      {browser && <OpenProjectDialog onClose={() => setBrowser(false)} onCreate={() => setWizard(true)} />}
     </div>
   );
 }

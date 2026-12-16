@@ -25,6 +25,8 @@ export interface NewProjectOptions {
   template: EscaletaTemplate;
   /** Meta de palabras del manuscrito. */
   targetWords: number | null;
+  /** Al abrirlo, mostrar la primera escena del Manuscrito en el editor. */
+  openFirstScene?: boolean;
 }
 
 interface ProjectState {
@@ -32,6 +34,9 @@ interface ProjectState {
   busy: boolean;
   error: AppErrorPayload | null;
   recents: RecentProject[];
+  /** El proyecto recién creado debe abrirse en su primera escena (lo consume App). */
+  openFirstScene: boolean;
+  consumeOpenFirstScene(): boolean;
   /** Pide una carpeta `*.skakespeare` y la abre. */
   openWithDialog(): Promise<void>;
   /** Abre una ruta conocida (proyecto reciente). Si no existe, la marca como perdida. */
@@ -76,6 +81,13 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
     busy: false,
     error: null,
     recents: sortRecents(loadRecents()),
+    openFirstScene: false,
+
+    consumeOpenFirstScene: () => {
+      const pending = get().openFirstScene;
+      if (pending) set({ openFirstScene: false });
+      return pending;
+    },
 
     openWithDialog: async () => {
       await run(async () => {
@@ -117,6 +129,7 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
         } catch (error) {
           console.warn("Ajustes iniciales del proyecto no aplicados", error);
         }
+        set({ openFirstScene: options.openFirstScene ?? false });
         return project;
       }, options.kind),
 

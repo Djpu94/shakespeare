@@ -77,6 +77,8 @@ export function NewProjectWizard({ onClose }: { onClose(): void }) {
     if (dir) setParentDir(dir);
   };
 
+  const [openFirst, setOpenFirst] = useState(true);
+
   const create = async (opts?: { defaults?: boolean }) => {
     if (!canNext) return;
     const defaults = opts?.defaults ?? false;
@@ -87,6 +89,7 @@ export function NewProjectWizard({ onClose }: { onClose(): void }) {
       premise,
       template: defaults ? KINDS.find((k) => k.value === kind)!.template : template,
       targetWords: defaults ? null : goal,
+      openFirstScene: defaults || openFirst,
     });
     if (ok) onClose();
   };
@@ -326,6 +329,10 @@ export function NewProjectWizard({ onClose }: { onClose(): void }) {
             <ShieldCheck className="mt-0.5 size-[18px] shrink-0 text-accent" aria-hidden />
             <span>Crearemos una carpeta en tu equipo con tus textos en archivos que cualquier editor puede abrir. Nada sale de tu equipo.</span>
           </div>
+          <label className="flex items-center gap-2.5 text-[13px] font-medium text-ink-soft">
+            <input type="checkbox" checked={openFirst} onChange={(e) => setOpenFirst(e.target.checked)} className="size-4 accent-[var(--color-accent)]" />
+            Abrir el proyecto al crearlo, en la primera escena
+          </label>
           {error && <ErrorNote message={error.message} />}
         </div>
       )}

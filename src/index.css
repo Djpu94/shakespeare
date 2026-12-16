@@ -554,6 +554,40 @@ textarea {
   box-shadow: 5px 0 0 -1px var(--color-accent);
 }
 
+/* Temas de lectura de la página (Claro es el de base). Misma tinta cálida y
+   el mismo contraste; el modo foco usa siempre «noche cálida». */
+[data-reading="sepia"] .editor-surface {
+  --color-surface-0: #f1e6d0;
+  --color-panel: #ebdec5;
+  --color-line: #dfcfb2;
+  --color-line-soft: #e6d8bd;
+  --color-ink: #3b2e20;
+  --color-ink-prose: #3b2e20;
+  --color-ink-muted: #7a6a55;
+  --color-mark: #ecd29a;
+  background: #f1e6d0;
+}
+[data-reading="night"] .editor-surface {
+  --color-surface-0: #1e1a16;
+  --color-surface-1: #24201b;
+  --color-surface-2: #2c2621;
+  --color-panel: #24201b;
+  --color-line: #2c2621;
+  --color-line-soft: #2c2621;
+  --color-line-strong: #3a332c;
+  --color-ink: #e9e0d2;
+  --color-ink-prose: #f1e8da;
+  --color-ink-soft: #c9beae;
+  --color-ink-muted: #a89c8b;
+  --color-ink-faint: #6f655a;
+  --color-accent: #d4a15a;
+  --color-accent-strong: #e2b06b;
+  --color-accent-soft: #3a2f22;
+  --color-mark: #4a3b28;
+  background: #1e1a16;
+  color: #e9e0d2;
+}
+
 [data-focus-mode] .doc-breadcrumb,
 [data-focus-mode] .doc-title {
   display: none;

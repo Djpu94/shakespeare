@@ -448,10 +448,16 @@ export function createBinderStore(api: BinderApi): BinderStore {
         }
 
         const toTrash = ids.filter((id) => !isInTrash(index, id));
-        await run(async () => {
+        const trashed = await run(async () => {
           await applyMutation(await api.trashNodes(toTrash), false);
           set({ selectedIds: [], anchorId: null });
+          return true;
         });
+        if (trashed && api.announce) {
+          const title =
+            toTrash.length === 1 ? `«${index.nodes[toTrash[0]!]!.title}» está en la papelera` : `${toTrash.length} elementos en la papelera`;
+          api.announce(title, () => void run(async () => applyMutation(await api.restoreNodes(toTrash))));
+        }
       },
 
       async restoreSelection() {

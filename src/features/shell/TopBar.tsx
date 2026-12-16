@@ -8,6 +8,7 @@ import { useStory } from "../story/storyStore";
 import { useShell } from "./shellStore";
 import { MOD_KEY } from "./shortcuts";
 import { ViewSwitcher } from "./ViewSwitcher";
+import { READING_THEMES, useReadingTheme } from "./readingTheme";
 
 /**
  * Cabecera (56 px, tablero p00): binder, proyecto, selector de vistas,
@@ -24,7 +25,7 @@ export function TopBar({ title, path }: { title: string; path: string }) {
   const { open, toggleBinder } = useShell.getState();
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-canvas px-4">
+    <header className="@container/top flex h-14 shrink-0 items-center gap-3 border-b border-line bg-canvas px-4">
       <button
         type="button"
         className="btn btn-icon"
@@ -45,12 +46,12 @@ export function TopBar({ title, path }: { title: string; path: string }) {
         <button
           type="button"
           onClick={() => open("palette")}
-          className="btn w-[13.5rem] justify-start text-ink-muted max-2xl:w-auto"
+          className="btn w-auto justify-start text-ink-muted @min-[100rem]/top:w-[13.5rem]"
           title={`Buscar o ir a… (${MOD_KEY}+K)`}
         >
           <Search className="size-4" aria-hidden />
-          <span className="max-2xl:hidden">Buscar o ir a…</span>
-          <span className="ml-auto text-xs max-2xl:hidden">{MOD_KEY} K</span>
+          <span className="hidden @min-[100rem]/top:inline">Buscar o ir a…</span>
+          <span className="ml-auto hidden text-xs @min-[100rem]/top:inline">{MOD_KEY} K</span>
         </button>
         {writing && (
           <button
@@ -61,7 +62,7 @@ export function TopBar({ title, path }: { title: string; path: string }) {
             title={`Guardar una versión del documento (${MOD_KEY}+Alt+S)`}
           >
             <Camera className="size-4 text-ink-muted" aria-hidden />
-            <span className="max-xl:hidden">Snapshot</span>
+            <span className="hidden @min-[76rem]/top:inline">Snapshot</span>
           </button>
         )}
         <button
@@ -145,6 +146,7 @@ function ProjectMenu({ title, path }: { title: string; path: string }) {
               useShell.getState().open("shortcuts");
             }}
           />
+          <ReadingThemePicker />
           <MenuItem
             icon={<LogOut className="size-4" />}
             label="Cerrar proyecto"
@@ -155,6 +157,34 @@ function ProjectMenu({ title, path }: { title: string; path: string }) {
           />
         </div>
       )}
+    </div>
+  );
+}
+
+function ReadingThemePicker() {
+  const theme = useReadingTheme((s) => s.theme);
+  const setTheme = useReadingTheme((s) => s.setTheme);
+  return (
+    <div className="my-1 border-y border-line-soft px-3 py-2.5">
+      <p className="section-label pb-2">Tema de lectura</p>
+      <div role="radiogroup" aria-label="Tema de lectura" className="grid grid-cols-3 gap-1.5">
+        {READING_THEMES.map((t) => (
+          <button
+            key={t.value}
+            type="button"
+            role="radio"
+            aria-checked={theme === t.value}
+            onClick={() => setTheme(t.value)}
+            className={`flex flex-col items-start gap-1 rounded-[10px] border px-2 py-1.5 text-left ${
+              theme === t.value ? "border-accent shadow-[0_0_0_2px_var(--color-accent-soft)]" : "border-line hover:border-line-strong"
+            }`}
+            style={{ background: t.paper, color: t.ink }}
+          >
+            <span className="font-serif text-[15px] leading-none">Aa</span>
+            <span className="text-[11px] font-medium">{t.label}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

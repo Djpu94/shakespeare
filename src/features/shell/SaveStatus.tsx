@@ -13,7 +13,7 @@ export function SaveStatus({ compact = false }: { compact?: boolean }) {
     saved: { dot: "bg-ok", text: ago ? `Guardado ${ago}` : "Guardado" },
     dirty: { dot: "bg-highlight", text: "Cambios sin guardar" },
     saving: { dot: "bg-accent animate-pulse", text: "Guardando…" },
-    error: { dot: "bg-danger", text: "Error al guardar" },
+    error: { dot: "bg-danger", text: "No se pudo guardar" },
   }[save.status];
 
   return (

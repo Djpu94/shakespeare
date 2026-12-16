@@ -7,6 +7,7 @@ import type { BinderStore } from "../binder/binderStore";
 import type { AutosaveRegistry } from "./autosave";
 import type { EditorStore, PaneId } from "./editorStore";
 import { documentsOfItems, isDocumentNode, resolveSelection, sameIds } from "./scrivenings/groupModel";
+import { matchesAction } from "../shell/keymap";
 
 /** Tiempo máximo que el cierre espera a los guardados pendientes. */
 const CLOSE_FLUSH_TIMEOUT_MS = 5000;
@@ -92,7 +93,7 @@ export function useEditorWorkspace(binder: BinderStore, editor: EditorStore, reg
     const onKeyDown = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
       const state = editor.getState();
-      if (mod && event.shiftKey && event.key.toLowerCase() === "f") {
+      if (!event.defaultPrevented && matchesAction(event, "focus")) {
         const active = state.panes[state.activePane] ?? state.groups[state.activePane];
         if (state.focusMode || active) {
           event.preventDefault();

@@ -1,4 +1,5 @@
 pub mod binder_service;
+pub mod browse_service;
 pub mod compile_service;
 pub mod document_service;
 pub mod error;

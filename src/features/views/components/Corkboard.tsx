@@ -9,6 +9,7 @@ import { formatNumber, percent } from "../../stats/statsModel";
 import { cardContainer, cardIds, metricsOf } from "../viewModel";
 import { InlineSynopsis, ProgressBar, TaxonomyChip, wordsLabel } from "./fields";
 import { openNode } from "./openNode";
+import { FirstSceneState, useManuscriptHasScenes } from "../../editor/components/FirstSceneState";
 
 const DRAG_TYPE = "application/x-skakespeare-node";
 
@@ -23,6 +24,8 @@ export function Corkboard({ pane, items }: { pane: PaneId; items: string[] }) {
   const index = useBinder((s) => s.index);
   const totals = useBinder((s) => s.totals);
   const taxonomy = useBinder((s) => s.snapshot?.taxonomy);
+  // Manuscrito sin escenas: invitar a escribir la primera (tablero p15).
+  const firstScene = !useManuscriptHasScenes() && items.includes(index.roots.manuscript ?? "");
   const current = useEditorUi((s) => s.panes[pane] ?? null);
   const [selected, setSelected] = useState<string | null>(current);
   const [drop, setDrop] = useState<{ id: string; side: DropPosition } | null>(null);
@@ -141,7 +144,7 @@ export function Corkboard({ pane, items }: { pane: PaneId; items: string[] }) {
             />
           );
         })}
-        {container && (
+        {container && !firstScene && (
           <button
             type="button"
             onClick={() => void addCard()}
@@ -152,8 +155,10 @@ export function Corkboard({ pane, items }: { pane: PaneId; items: string[] }) {
             </span>
           </button>
         )}
-        {cards.length === 0 && !container && (
-          <p className="col-span-full p-6 text-center text-sm text-ink-muted">No hay nada que mostrar.</p>
+        {cards.length === 0 && (!container || firstScene) && (
+          <div className="col-span-full">
+            {!firstScene ? <p className="p-6 text-center text-sm text-ink-muted">No hay nada que mostrar.</p> : <FirstSceneState />}
+          </div>
         )}
       </div>
       <footer className="flex h-8 shrink-0 items-center gap-3 border-t border-line bg-surface-1 px-4 text-xs text-ink-muted tabular-nums">

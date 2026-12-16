@@ -111,6 +111,18 @@ describe("mutaciones", () => {
     expect(api.confirm).not.toHaveBeenCalled();
   });
 
+  it("al enviar a la papelera avisa y «Deshacer» la restaura", async () => {
+    const announce = vi.fn();
+    api.announce = announce;
+    state().select("e1", "replace", []);
+    await state().removeSelection();
+    expect(announce).toHaveBeenCalledTimes(1);
+    const [title, undo] = announce.mock.calls[0]!;
+    expect(title).toContain("papelera");
+    (undo as () => void)();
+    await vi.waitFor(() => expect(api.restoreNodes).toHaveBeenCalledWith(["e1"]));
+  });
+
   it("dentro de la papelera borra definitivamente solo tras confirmar", async () => {
     state().select("old", "replace", []);
     api.confirm.mockResolvedValueOnce(false);

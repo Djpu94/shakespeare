@@ -10,6 +10,7 @@ import type {
   TaxonomyKind,
 } from "../../types/backend";
 import { confirmInApp } from "../shell/confirm";
+import { useShell } from "../shell/shellStore";
 
 /** Lo que el store necesita del backend. Se inyecta para poder testear sin Tauri. */
 export interface BinderApi {
@@ -30,6 +31,8 @@ export interface BinderApi {
   search(query: string, limit?: number): Promise<SearchHit[]>;
   /** Confirmación nativa para acciones destructivas. */
   confirm(message: string): Promise<boolean>;
+  /** Aviso breve tras una acción, con «Deshacer» opcional. */
+  announce?(title: string, undo?: () => void): void;
 }
 
 export const tauriBinderApi: BinderApi = {
@@ -51,4 +54,6 @@ export const tauriBinderApi: BinderApi = {
   resolveCollection: (collectionId) => call("resolve_collection", { collectionId }),
   search: (query, limit) => call("search_binder", { query, limit: limit ?? null }),
   confirm: (message) => confirmInApp(message),
+  announce: (title, undo) =>
+    useShell.getState().notify({ tone: "success", title, action: undo ? { label: "Deshacer", run: undo } : undefined }, 6000),
 };

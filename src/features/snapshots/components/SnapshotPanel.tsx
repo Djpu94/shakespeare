@@ -2,6 +2,7 @@ import { ArchiveRestore, Camera, GitCompareArrows, ShieldCheck, X } from "lucide
 import { useEffect, useState, type FormEvent } from "react";
 
 import type { SnapshotMeta } from "../../../types/backend";
+import { useShell } from "../../shell/shellStore";
 import { formatSnapshotDate } from "../diffView";
 import { useSnapshots, useSnapshotStoreApi } from "../snapshotStore";
 
@@ -64,11 +65,22 @@ export function SnapshotPanel({ nodeId, currentWords }: { nodeId: string; curren
       )}
 
       {snapshots.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-line-strong px-4 py-5 text-center text-[13px] leading-relaxed text-ink-muted">
-          {loading
-            ? "Cargando…"
-            : "Aún no hay instantáneas. Toma una antes de reescribir: podrás compararla y volver a ella cuando quieras."}
-        </p>
+        loading ? (
+          <p className="px-1 py-4 text-center text-[13px] text-ink-muted">Cargando…</p>
+        ) : (
+          <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong px-4 py-6 text-center">
+            <span aria-hidden className="grid size-12 place-items-center rounded-2xl bg-surface-1 text-ink-muted">
+              <Camera className="size-5" strokeWidth={1.6} />
+            </span>
+            <p className="font-serif text-[16px] font-semibold">Aún no hay versiones guardadas</p>
+            <p className="text-[12.5px] leading-relaxed text-ink-muted">
+              Antes de reescribir, guarda un snapshot. Siempre podrás compararlo o volver a él.
+            </p>
+            <button type="button" className="btn btn-sm btn-primary mt-1" onClick={() => useShell.getState().open("snapshot")}>
+              Crear el primer snapshot
+            </button>
+          </div>
+        )
       ) : (
         <ol aria-label="Instantáneas del documento" className="flex min-h-0 flex-col gap-1.5 overflow-y-auto">
           {snapshots.map((snapshot) => (

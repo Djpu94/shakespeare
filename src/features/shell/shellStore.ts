@@ -1,13 +1,15 @@
 import { create } from "zustand";
 
 /** Ventanas emergentes globales de la ventana principal. */
-export type ShellDialog = "palette" | "shortcuts" | "snapshot" | "compile" | null;
+export type ShellDialog = "palette" | "shortcuts" | "snapshot" | "compile" | "newdoc" | null;
 
 export interface Toast {
   id: number;
   tone: "success" | "info" | "alert";
   title: string;
   body?: string;
+  /** Botón de acción (p. ej. «Deshacer»); al pulsarlo se cierra el aviso. */
+  action?: { label: string; run(): void };
 }
 
 interface ShellState {

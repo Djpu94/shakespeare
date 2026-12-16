@@ -1,4 +1,5 @@
 pub mod binder;
+pub mod browse;
 pub mod compile;
 pub mod document;
 pub mod project;

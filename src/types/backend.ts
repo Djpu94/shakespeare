@@ -551,6 +551,33 @@ export function isAppError(value: unknown): value is AppErrorPayload {
   );
 }
 
+// ---------------------------------------------------------------- Explorador
+
+export type FolderEntryKind = "project" | "folder" | "file";
+
+/** Respuesta de `list_folder`. */
+export interface FolderListing {
+  path: string;
+  parent: string | null;
+  entries: { name: string; path: string; kind: FolderEntryKind; modified: string | null }[];
+  truncated: boolean;
+}
+
+/** Respuesta de `peek_project`: vista previa sin abrir el proyecto. */
+export interface ProjectPeek {
+  path: string;
+  title: string;
+  premise: string;
+  updatedAt: string;
+  words: number;
+  targetWords: number | null;
+  scenes: number;
+  characters: number;
+  plots: number;
+  outline: { title: string; scenes: number }[];
+  otherRoots: string[];
+}
+
 // ---------------------------------------------------------------- Comandos
 
 type NoArgs = Record<string, never>;
@@ -560,6 +587,9 @@ export interface BackendCommands {
   create_project: [{ parentDir: string; title: string }, ProjectSummary];
   open_project: [{ path: string }, ProjectSummary];
   rebuild_project_index: [NoArgs, IndexStats];
+  list_folder: [{ path: string }, FolderListing];
+  list_volumes: [NoArgs, string[]];
+  peek_project: [{ path: string }, ProjectPeek];
 
   get_binder: [NoArgs, BinderSnapshot];
   create_binder_node: [
