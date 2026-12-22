@@ -96,6 +96,7 @@ function LoadedEditor({ document, showToolbar }: { document: DocumentContent; sh
   const editor = useEditor(
     {
       extensions: createExtensions({
+        trackChanges: () => useDocView.getState().trackChanges,
         typewriter: () => {
           const s = ui.getState();
           return s.focusMode ? s.typewriter : useDocView.getState().typewriter;

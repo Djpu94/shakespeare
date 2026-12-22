@@ -22,6 +22,7 @@ import {
   type SegmentMetaSource,
 } from "../scrivenings/segments";
 import { createExtensions } from "../tiptap/extensions";
+import { finalText } from "../tiptap/trackChanges";
 import { EditorFrame } from "./EditorFrame";
 
 type LoadState =
@@ -146,6 +147,7 @@ function LoadedScrivenings({
   const editor = useEditor(
     {
       extensions: createExtensions({
+        trackChanges: () => useDocView.getState().trackChanges,
         typewriter: () => {
           const s = ui.getState();
           return s.focusMode ? s.typewriter : useDocView.getState().typewriter;
@@ -227,7 +229,7 @@ function LoadedScrivenings({
         editor.view.dispatch(tr);
         // El texto que pasa a la escena nueva se movió, no se escribió ni se borró.
         const moved = segmentsOf(editor.state.doc).find((s) => s.nodeId === newId);
-        const words = moved ? countWords(moved.node.textBetween(0, moved.node.content.size, " ", " ")) : 0;
+        const words = moved ? countWords(finalText(moved.node)) : 0;
         if (words > 0) {
           ledger.add(segment.nodeId, { removed: words });
           ledger.add(newId, { movedIn: words });

@@ -1,6 +1,7 @@
 import type { AnyExtension } from "@tiptap/core";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Focus, Placeholder } from "@tiptap/extensions";
+import { Marked, type marked } from "marked";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 
@@ -17,12 +18,15 @@ import { EditTracking } from "./editTracking";
 import { Comment, Footnote } from "./annotations";
 import { FindReplace } from "./findReplace";
 import { Subscript, Superscript } from "./inlineTags";
+import { ChangeMarkdown, Deletion, Insertion, TrackChanges } from "./trackChanges";
 import { TypewriterScroll } from "./typewriterScroll";
 
 export interface ExtensionOptions {
   /** Ver `TypewriterScrollOptions.isEnabled`. */
   typewriter?: () => boolean;
   placeholder?: string;
+  /** Control de cambios activo; ver `TrackChangesOptions.isEnabled`. */
+  trackChanges?: () => boolean;
   /**
    * Editor compuesto (Scrivenings): el documento es una secuencia de
    * segmentos, uno por documento del binder.
@@ -39,7 +43,7 @@ export interface ExtensionOptions {
  * En Scrivenings cada segmento se serializa por separado, así que el Markdown
  * de un documento es el mismo se abra solo o junto a otros.
  */
-export function createExtensions({ typewriter, placeholder, scrivenings, tracking }: ExtensionOptions = {}): AnyExtension[] {
+export function createExtensions({ typewriter, trackChanges, placeholder, scrivenings, tracking }: ExtensionOptions = {}): AnyExtension[] {
   const composite = scrivenings !== undefined;
   return [
     StarterKit.configure({
@@ -58,6 +62,10 @@ export function createExtensions({ typewriter, placeholder, scrivenings, trackin
       : []),
     Superscript,
     Subscript,
+    Insertion,
+    Deletion,
+    ChangeMarkdown,
+    TrackChanges.configure({ isEnabled: trackChanges ?? (() => false) }),
     Comment,
     Footnote,
     TaskList,
@@ -65,7 +73,11 @@ export function createExtensions({ typewriter, placeholder, scrivenings, trackin
       nested: true,
       a11y: { checkboxLabel: (node) => `Tarea: ${node.textContent || "sin texto"}` },
     }),
-    Markdown.configure({ indentation: { style: "space", size: 2 } }),
+    Markdown.configure({
+      indentation: { style: "space", size: 2 },
+      // Una instancia por editor: en la global, cada documento abierto añadiría otra vez sus reglas.
+      marked: new Marked() as unknown as typeof marked,
+    }),
     Placeholder.configure({
       placeholder: placeholder ?? "Empieza a escribir…",
       // Cada documento vacío de un Scrivenings muestra su propio aviso.

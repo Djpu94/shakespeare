@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use super::config::{Alignment, CompileConfig, DocumentSettings, SectionType, Separator, TextCase};
 use super::numbering::format_number;
 use super::resolve::PlanEntry;
-use crate::domain::annotations::strip_comments;
+use crate::domain::annotations::published_text;
 
 /// Qué va antes de una sección.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,7 +94,7 @@ pub fn apply_layouts(
         let body = if layout.include_text && entry.with_text {
             bodies
                 .get(&entry.node_id)
-                .map(|b| strip_comments(b).trim().to_string())
+                .map(|b| published_text(b).trim().to_string())
                 .unwrap_or_default()
         } else {
             String::new()

@@ -47,6 +47,8 @@ export interface DocView {
   spellcheck: boolean;
   /** Mantiene centrada la línea del cursor también fuera del modo foco. */
   typewriter: boolean;
+  /** Control de cambios: marcar lo que se añade y se borra. */
+  trackChanges: boolean;
   ribbonOpen: boolean;
 }
 
@@ -61,6 +63,7 @@ export const DEFAULT_VIEW: DocView = {
   synopsis: false,
   spellcheck: true,
   typewriter: false,
+  trackChanges: false,
   ribbonOpen: true,
 };
 
@@ -91,7 +94,7 @@ export function parseDocView(raw: string | null): DocView {
   } catch {
     // JSON roto: valores de fábrica.
   }
-  const flag = (key: "ruler" | "synopsis" | "spellcheck" | "typewriter" | "ribbonOpen") =>
+  const flag = (key: "ruler" | "synopsis" | "spellcheck" | "typewriter" | "trackChanges" | "ribbonOpen") =>
     typeof saved[key] === "boolean" ? saved[key] : DEFAULT_VIEW[key];
   return {
     font: FONTS.find((f) => f.id === saved.font)?.id ?? DEFAULT_VIEW.font,
@@ -105,6 +108,7 @@ export function parseDocView(raw: string | null): DocView {
     synopsis: flag("synopsis"),
     spellcheck: flag("spellcheck"),
     typewriter: flag("typewriter"),
+    trackChanges: flag("trackChanges"),
     ribbonOpen: flag("ribbonOpen"),
   };
 }

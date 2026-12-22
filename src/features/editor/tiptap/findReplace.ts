@@ -32,7 +32,13 @@ export function findMatches(doc: PMNode, query: string): Match[] {
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
     // Cada nodo en línea que no es texto ocupa una posición: se sustituye por un carácter.
-    const text = foldChars(node.textBetween(0, node.content.size, undefined, "\ufffc"));
+    // Tampoco se busca en lo borrado sin aceptar: reemplazar lo volvería a encontrar.
+    let raw = "";
+    node.forEach((child) => {
+      const deleted = child.marks.some((m) => m.type.name === "deletion");
+      raw += child.isText && !deleted ? child.text! : "\ufffc".repeat(child.nodeSize);
+    });
+    const text = foldChars(raw);
     for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) {
       out.push({ from: pos + 1 + at, to: pos + 1 + at + needle.length });
     }

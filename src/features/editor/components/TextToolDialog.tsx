@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 
 import { Modal } from "../../shell/Modal";
 import { repeatedWords, rhythm, sentences } from "../textTools";
+import { finalText } from "../tiptap/trackChanges";
 
 export type TextTool = "repeats" | "rhythm";
 
@@ -29,7 +30,7 @@ export function TextToolDialog({
   onClose(): void;
 }) {
   // Una foto del texto al abrir: el diálogo es modal.
-  const [text] = useState(() => editor.getText({ blockSeparator: "\n" }));
+  const [text] = useState(() => finalText(editor.state.doc));
   // Fuera de la cinta: su contenedor recortaría la ventana.
   return createPortal(
     tool === "repeats" ? (

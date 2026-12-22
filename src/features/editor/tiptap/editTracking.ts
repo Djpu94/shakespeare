@@ -4,6 +4,7 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 
 import { countWords } from "../../../lib/words";
 import type { EditLedger } from "../editLedger";
+import { finalText } from "./trackChanges";
 
 export interface EditTrackingOptions {
   ledger: EditLedger | null;
@@ -21,7 +22,7 @@ export function wordsByDocument(doc: PMNode, from: number, to: number, nodeId: s
   const out = new Map<string, number>();
   const add = (id: string, start: number, end: number) => {
     if (end <= start) return;
-    const words = countWords(doc.textBetween(start, end, " ", " "));
+    const words = countWords(finalText(doc, start, end));
     if (words > 0) out.set(id, (out.get(id) ?? 0) + words);
   };
   if (nodeId !== null) {

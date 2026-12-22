@@ -558,6 +558,17 @@ textarea {
 .rich-text {
   counter-reset: footnote;
 }
+/* Control de cambios. */
+.rich-text ins[data-change] {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.rich-text del[data-change] {
+  color: var(--color-danger);
+  text-decoration: line-through;
+}
+
 .annotation {
   position: relative;
   text-indent: 0;

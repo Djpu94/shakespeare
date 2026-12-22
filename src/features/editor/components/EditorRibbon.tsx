@@ -66,6 +66,7 @@ import {
   Tag,
   TextCursorInput,
   ToggleLeft,
+  ToggleRight,
   Trash2,
   Underline,
   Undo2,
@@ -91,6 +92,7 @@ import { useEditorStoreApi, useEditorUi } from "../editorStore";
 import { useFormatPainter } from "../formatPainter";
 import { PaneContext, useRibbon, type RibbonTab } from "../ribbonStore";
 import { addAnnotation, currentAnnotation, deleteAnnotation, listAnnotations, stepAnnotation } from "../tiptap/annotations";
+import { clearFormatting, finalText, listChanges, reviewChange } from "../tiptap/trackChanges";
 import { toggleLink } from "./link";
 import { Check, Combo, Group, Line, MenuLine, Row, Rows, Rule, Small, Tile, TILE } from "./ribbonParts";
 import { TextToolDialog, type TextTool } from "./TextToolDialog";
@@ -365,7 +367,7 @@ function MarksGroup({ editor }: EditorProps) {
           <Small label="Subíndice" icon={Subscript} pressed={active.subscript} onClick={() => chain().toggleMark("subscript").run()} />
           <Small label="Código en línea (Ctrl+E)" icon={Code} pressed={active.code} onClick={() => chain().toggleCode().run()} />
         </Row>
-        <Line label="Limpiar formato" icon={Eraser} onClick={() => chain().unsetAllMarks().clearNodes().run()} />
+        <Line label="Limpiar formato" icon={Eraser} onClick={() => chain().command(clearFormatting).clearNodes().run()} />
       </Rows>
     </Group>
   );
@@ -885,6 +887,8 @@ async function toggleFullscreen() {
 function ReviewTab({ editor, onFind }: RibbonProps) {
   const ui = useEditorStoreApi();
   const spellcheck = useDocView((s) => s.spellcheck);
+  const tracking = useDocView((s) => s.trackChanges);
+  const changes = useEditorState({ editor, selector: ({ editor: e }) => listChanges(e.state.doc).length > 0 });
   const set = useDocView((s) => s.set);
   const [tool, setTool] = useState<TextTool | null>(null);
   const comments = useEditorState({
@@ -931,9 +935,15 @@ function ReviewTab({ editor, onFind }: RibbonProps) {
       </Group>
       <Group title="Control de cambios">
         <Rows>
-          <Line label="Control de cambios" icon={ToggleLeft} soon />
-          <Line label="Aceptar" icon={CheckIcon} soon />
-          <Line label="Rechazar" icon={X} soon />
+          <Line
+            label="Control de cambios"
+            title="Marcar lo que añades y lo que borras"
+            icon={tracking ? ToggleRight : ToggleLeft}
+            pressed={tracking}
+            onClick={() => set({ trackChanges: !tracking })}
+          />
+          <Line label="Aceptar" title="Aceptar el cambio del cursor o los seleccionados y pasar al siguiente" icon={CheckIcon} disabled={!changes} onClick={() => reviewChange(editor, true)} />
+          <Line label="Rechazar" title="Rechazar el cambio del cursor o los seleccionados y pasar al siguiente" icon={X} disabled={!changes} onClick={() => reviewChange(editor, false)} />
         </Rows>
       </Group>
       <Group title="Herramientas">
@@ -977,7 +987,7 @@ function CountGroup({ editor }: EditorProps) {
     editor,
     selector: ({ editor: e }) => {
       const { from, to, empty } = e.state.selection;
-      const text = empty ? e.getText({ blockSeparator: "\n" }) : e.state.doc.textBetween(from, to, "\n");
+      const text = empty ? finalText(e.state.doc) : finalText(e.state.doc, from, to);
       return {
         selection: !empty,
         chars: text.replace(/\n/g, "").length,
