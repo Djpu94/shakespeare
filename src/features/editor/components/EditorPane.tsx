@@ -24,6 +24,7 @@ import { Corkboard } from "../../views/components/Corkboard";
 import { Outliner } from "../../views/components/Outliner";
 import { autosaveRegistry, type SaveState } from "../autosave";
 import { useEditorStoreApi, useEditorUi, type DocumentGroup, type PaneId, type ViewMode } from "../editorStore";
+import { PaneContext } from "../ribbonStore";
 import { formatWords } from "../scrivenings/segments";
 import { FirstSceneState, useManuscriptHasScenes } from "./FirstSceneState";
 import { IconButton } from "./IconButton";
@@ -50,6 +51,7 @@ export function EditorPane({ pane }: { pane: PaneId }) {
   const label = pane === "primary" ? "Panel principal" : "Panel secundario";
 
   return (
+    <PaneContext value={pane}>
     <section
       aria-label={label}
       data-active={isActive || undefined}
@@ -132,6 +134,7 @@ export function EditorPane({ pane }: { pane: PaneId }) {
         )}
       </div>
     </section>
+    </PaneContext>
   );
 }
 

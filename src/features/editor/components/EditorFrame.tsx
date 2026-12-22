@@ -1,7 +1,10 @@
 import { EditorContent, type Editor } from "@tiptap/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { useDocView } from "../docView";
+import { useEditorUi } from "../editorStore";
+import { PaneContext, ribbonPane, useRibbon } from "../ribbonStore";
 import { SCROLL_CONTAINER_ATTR } from "../tiptap/typewriterScroll";
 import { EditorRibbon } from "./EditorRibbon";
 import { FindBar } from "./FindBar";
@@ -24,26 +27,25 @@ export function EditorFrame({
   const ruler = useDocView((s) => s.ruler);
   const spellcheck = useDocView((s) => s.spellcheck);
   const [find, setFind] = useState<"find" | "replace" | null>(null);
-  const root = useRef<HTMLDivElement>(null);
+  const slot = useRibbon((s) => s.slot);
+  const pane = useContext(PaneContext);
+  const served = useEditorUi((s) => ribbonPane(s) === pane);
 
-  // Ctrl+F y Ctrl+H dentro de este panel (con el foco en el texto, la cinta o la búsqueda).
-  useEffect(() => {
-    const node = root.current;
-    if (!node) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
-      const key = event.key.toLowerCase();
-      if (key !== "f" && key !== "h") return;
-      event.preventDefault();
-      setFind(key === "f" ? "find" : "replace");
-    };
-    node.addEventListener("keydown", onKey);
-    return () => node.removeEventListener("keydown", onKey);
-  }, []);
+  // Ctrl+F y Ctrl+H dentro de este panel: el texto, la búsqueda o su cinta (los
+  // eventos de React llegan aquí también desde el portal).
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key !== "f" && key !== "h") return;
+    event.preventDefault();
+    setFind(key === "f" ? "find" : "replace");
+  };
+  const ribbon = <EditorRibbon editor={editor} onFind={setFind} />;
 
   return (
-    <div ref={root} className="flex h-full min-h-0 flex-col">
-      {showToolbar && <EditorRibbon editor={editor} onFind={setFind} />}
+    <div onKeyDown={onKeyDown} className="flex h-full min-h-0 flex-col">
+      {showToolbar &&
+        (slot ? served && createPortal(ribbon, slot) : <div className="ribbon-slot @container/ribbon shrink-0 border-b border-line">{ribbon}</div>)}
       {find && <FindBar editor={editor} replacing={find === "replace"} onClose={() => setFind(null)} />}
       {notice}
       <div {...{ [SCROLL_CONTAINER_ATTR]: "" }} className="editor-scroll editor-surface min-h-0 flex-1 overflow-y-auto">

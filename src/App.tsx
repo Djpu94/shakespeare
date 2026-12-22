@@ -3,6 +3,7 @@ import { useStore } from "zustand";
 
 import { useBinderStoreApi } from "./features/binder/binderStore";
 import { BinderTree } from "./features/binder/components/BinderTree";
+import { RibbonSlot } from "./features/editor/components/RibbonSlot";
 import { SplitEditor } from "./features/editor/components/SplitEditor";
 import { useEditorServices } from "./features/editor/editorContext";
 import { useEditorStoreApi, useEditorUi } from "./features/editor/editorStore";
@@ -146,6 +147,7 @@ export function App() {
       <ProjectShortcuts />
       <div className="flex h-full flex-col overflow-hidden" data-focus-mode={focusMode || undefined} data-reading={readingTheme === "light" ? undefined : readingTheme}>
         {focusMode ? <FocusHeader /> : <TopBar title={project.meta.title} path={project.path} />}
+        <RibbonSlot hidden={focusMode || showStats || currentSection !== "writing"} />
         <div className="relative flex min-h-0 flex-1">
           <aside hidden={focusMode || !binderOpen} aria-label="Binder" data-side="left" className="side-panel w-[272px] border-r border-line bg-surface-1">
             <BinderTree key={project.path} />

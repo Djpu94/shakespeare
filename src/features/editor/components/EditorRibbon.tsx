@@ -15,8 +15,12 @@ import {
   Code,
   Columns2,
   Copy,
+  CircleHelp,
   CornerDownLeft,
   Focus,
+  Heading1,
+  Heading2,
+  Heading3,
   History,
   IndentDecrease,
   IndentIncrease,
@@ -25,14 +29,10 @@ import {
   List,
   ListOrdered,
   Minus,
-  NotebookText,
-  PanelLeft,
-  PanelRight,
   Quote,
   Redo2,
   RemoveFormatting,
   Replace,
-  Ruler,
   Scissors,
   Search,
   SpellCheck,
@@ -44,21 +44,22 @@ import {
   WrapText,
   ZoomIn,
   ZoomOut,
-  type LucideIcon,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { useBinder } from "../../binder/binderStore";
 import { useInspectorTab } from "../../inspector/inspectorTab";
-import { READING_THEMES, useReadingTheme, type ReadingTheme } from "../../shell/readingTheme";
+import { READING_THEMES, useReadingTheme } from "../../shell/readingTheme";
 import { useShell } from "../../shell/shellStore";
 import { useStatsStoreApi } from "../../stats/statsStore";
 import { FONTS, LEADINGS, SIZES, stepSize, useDocView, ZOOM } from "../docView";
 import { useEditorStoreApi, useEditorUi } from "../editorStore";
+import { PaneContext, useRibbon, type RibbonTab } from "../ribbonStore";
 import { toggleLink } from "./link";
+import { BIG, Check, COMBO, Divider, Group, Line, Row, Rows, Small, Stack, Tile, ZoomSelect } from "./ribbonParts";
 import { formatNumber } from "../../stats/statsModel";
 
-type Tab = "home" | "insert" | "view" | "review";
-const TABS: { id: Tab; label: string }[] = [
+const TABS: { id: RibbonTab; label: string }[] = [
   { id: "home", label: "Inicio" },
   { id: "insert", label: "Insertar" },
   { id: "view", label: "Vista" },
@@ -79,7 +80,8 @@ export interface RibbonProps {
  * alineación son la vista del manuscrito (`docView.ts`), y así se avisa.
  */
 export function EditorRibbon({ editor, onFind }: RibbonProps) {
-  const [tab, setTab] = useState<Tab>("home");
+  const tab = useRibbon((s) => s.tab);
+  const setTab = useRibbon((s) => s.setTab);
   const open = useDocView((s) => s.ribbonOpen);
   const set = useDocView((s) => s.set);
   const id = useId();
@@ -88,7 +90,7 @@ export function EditorRibbon({ editor, onFind }: RibbonProps) {
     selector: ({ editor: e }) => ({ canUndo: e.can().undo(), canRedo: e.can().redo() }),
   });
 
-  const select = (next: Tab) => {
+  const select = (next: RibbonTab) => {
     if (next === tab && open) set({ ribbonOpen: false });
     else {
       setTab(next);
@@ -105,8 +107,8 @@ export function EditorRibbon({ editor, onFind }: RibbonProps) {
   };
 
   return (
-    <div className="@container/ribbon shrink-0 border-b border-line bg-canvas">
-      <div className="flex h-8 items-center gap-1 border-b border-line-soft px-2">
+    <div className="shrink-0 bg-canvas">
+      <div className="relative flex h-8 items-center gap-1 border-b border-line px-2">
         <Small label="Deshacer (Ctrl+Z)" icon={Undo2} disabled={!canUndo} onClick={() => editor.chain().focus().undo().run()} />
         <Small label="Rehacer (Ctrl+Y)" icon={Redo2} disabled={!canRedo} onClick={() => editor.chain().focus().redo().run()} />
         <span aria-hidden className="mx-1 h-4 w-px bg-line" />
@@ -128,16 +130,18 @@ export function EditorRibbon({ editor, onFind }: RibbonProps) {
             </button>
           ))}
         </div>
+        <DocumentLabel />
         <span className="flex-1" />
         <Small
           label={open ? "Contraer la cinta" : "Mostrar la cinta"}
           icon={open ? ChevronUp : ChevronDown}
           onClick={() => set({ ribbonOpen: !open })}
         />
+        <Small label="Atajos de teclado" icon={CircleHelp} onClick={() => useShell.getState().open("shortcuts")} />
       </div>
       {open && (
         <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`}>
-          <Scroller key={tab}>
+          <Scroller key={tab} roomy={tab !== "review"}>
             {tab === "home" && <HomeTab editor={editor} onFind={onFind} />}
             {tab === "insert" && <InsertTab editor={editor} />}
             {tab === "view" && <ViewTab />}
@@ -149,8 +153,23 @@ export function EditorRibbon({ editor, onFind }: RibbonProps) {
   );
 }
 
+/** «Título — Estado» del documento, centrado sobre la cinta. */
+function DocumentLabel() {
+  const pane = useContext(PaneContext);
+  const nodeId = useEditorUi((s) => s.panes[pane] ?? null);
+  const node = useBinder((s) => (nodeId ? s.index.nodes[nodeId] : undefined));
+  const status = useBinder((s) => s.snapshot?.taxonomy.statuses.find((t) => t.id === node?.statusId)?.name);
+  if (!node) return null;
+  return (
+    <span className="pointer-events-none absolute left-1/2 hidden max-w-[36%] -translate-x-1/2 truncate text-xs text-ink-soft @min-[56rem]/ribbon:block">
+      {node.title}
+      {status && ` — ${status}`}
+    </span>
+  );
+}
+
 /** Los grupos; si no caben, una flecha a cada lado los desplaza (como en Word). */
-function Scroller({ children }: { children: ReactNode }) {
+function Scroller({ roomy, children }: { roomy: boolean; children: ReactNode }) {
   const bar = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState({ left: false, right: false });
 
@@ -166,6 +185,8 @@ function Scroller({ children }: { children: ReactNode }) {
     el.addEventListener("scroll", measure, { passive: true });
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
     observer?.observe(el);
+    // También si cambia un grupo (el recuento crece, aparece el objetivo…).
+    for (const group of el.children) observer?.observe(group);
     return () => {
       el.removeEventListener("scroll", measure);
       observer?.disconnect();
@@ -191,7 +212,13 @@ function Scroller({ children }: { children: ReactNode }) {
   return (
     <div className="relative">
       {arrow("left")}
-      <div ref={bar} role="toolbar" aria-label="Formato" className="no-scrollbar flex h-[88px] items-stretch overflow-x-auto px-1.5">
+      <div
+        ref={bar}
+        role="toolbar"
+        aria-label="Formato"
+        data-roomy={roomy || undefined}
+        className="no-scrollbar flex h-(--ribbon-panel) items-stretch overflow-x-auto"
+      >
         {children}
       </div>
       {arrow("right")}
@@ -224,7 +251,7 @@ function HomeTab({ editor, onFind }: RibbonProps) {
   return (
     <>
       <Group title="Portapapeles">
-        <Big label="Pegar" title="Pegar como texto (Ctrl+V conserva el formato)" icon={ClipboardPaste} onClick={() => void paste(editor)} />
+        <Tile label="Pegar" title="Pegar como texto (Ctrl+V conserva el formato)" icon={ClipboardPaste} onClick={() => void paste(editor)} />
         <Rows>
           <Small label="Cortar (Ctrl+X)" icon={Scissors} disabled={!state.selection} onClick={() => clipboard(editor, "cut")} />
           <Small label="Copiar (Ctrl+C)" icon={Copy} disabled={!state.selection} onClick={() => clipboard(editor, "copy")} />
@@ -373,7 +400,7 @@ function Styles({ editor }: { editor: Editor }) {
       aria-label="Estilo del párrafo"
       value={current}
       onChange={(e) => apply(STYLES.find((s) => s.id === e.target.value)!.id)}
-      className={`${COMBO} w-24 @min-[72rem]/ribbon:hidden`}
+      className={`${COMBO} w-24 @min-[78rem]/ribbon:hidden`}
     >
       {STYLES.map((s) => (
         <option key={s.id} value={s.id}>
@@ -381,7 +408,7 @@ function Styles({ editor }: { editor: Editor }) {
         </option>
       ))}
     </select>
-    <div className="hidden h-[58px] items-stretch @min-[72rem]/ribbon:flex gap-1 rounded-md border border-line bg-surface-0 p-1">
+    <div className="hidden h-[58px] items-stretch @min-[78rem]/ribbon:flex gap-1 rounded-md border border-line bg-surface-0 p-1">
       {STYLES.map((s) => (
         <button
           key={s.id}
@@ -404,130 +431,119 @@ function Styles({ editor }: { editor: Editor }) {
   );
 }
 
-function InsertTab({ editor }: { editor: Editor }) {
-  const { link, blockquote, codeBlock } = useEditorState({
+type EditorProps = Pick<RibbonProps, "editor">;
+
+/** Títulos y listas (también en Inicio) completan la pestaña con lo que se inserta. */
+function InsertTab({ editor }: EditorProps) {
+  const active = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
-      link: e.isActive("link"),
-      blockquote: e.isActive("blockquote"),
-      codeBlock: e.isActive("codeBlock"),
+      h1: e.isActive("heading", { level: 1 }),
+      h2: e.isActive("heading", { level: 2 }),
+      h3: e.isActive("heading", { level: 3 }),
+      bulletList: e.isActive("bulletList"),
+      orderedList: e.isActive("orderedList"),
     }),
   });
   const chain = () => editor.chain().focus();
   return (
     <>
-      <Group title="Páginas">
-        <Big label="Separador" title="Separador de escena (---)" icon={Minus} onClick={() => chain().setHorizontalRule().run()} />
-        <Big label="Salto de línea" title="Nueva línea en el mismo párrafo (Mayús+Intro)" icon={CornerDownLeft} onClick={() => chain().setHardBreak().run()} />
+      <PagesGroup editor={editor} />
+      <Group title="Títulos">
+        <Tile label={"Título\u00a01"} icon={Heading1} pressed={active.h1} onClick={() => chain().toggleHeading({ level: 1 }).run()} />
+        <Tile label={"Título\u00a02"} icon={Heading2} pressed={active.h2} onClick={() => chain().toggleHeading({ level: 2 }).run()} />
+        <Tile label={"Título\u00a03"} icon={Heading3} pressed={active.h3} onClick={() => chain().toggleHeading({ level: 3 }).run()} />
       </Group>
-      <Group title="Vínculos">
-        <Big label={link ? "Quitar enlace" : "Enlace"} title="Enlace en el texto seleccionado" icon={Link2} pressed={link} onClick={() => toggleLink(editor)} />
+      <Group title="Listas">
+        <Tile label="Viñetas" icon={List} pressed={active.bulletList} onClick={() => chain().toggleBulletList().run()} />
+        <Tile label="Numerada" icon={ListOrdered} pressed={active.orderedList} onClick={() => chain().toggleOrderedList().run()} />
       </Group>
-      <Group title="Bloques">
-        <Big label="Cita" icon={Quote} pressed={blockquote} onClick={() => chain().toggleBlockquote().run()} />
-        <Big label="Bloque de código" icon={SquareCode} pressed={codeBlock} onClick={() => chain().toggleCodeBlock().run()} />
-      </Group>
-      <Group title="Símbolos">
-        <div className="grid grid-cols-6 gap-0.5">
-          {SYMBOLS.map((symbol) => (
-            <button
-              key={symbol}
-              type="button"
-              aria-label={`Insertar ${symbol}`}
-              title={`Insertar ${symbol}`}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => chain().insertContent({ type: "text", text: symbol }).run()}
-              className="grid size-7 cursor-pointer place-items-center rounded-md border border-line-soft bg-surface-0 font-serif text-base leading-none hover:border-line-strong hover:bg-surface-1"
-            >
-              {symbol}
-            </button>
-          ))}
-        </div>
-      </Group>
+      <LinkGroup editor={editor} />
+      <BlocksGroup editor={editor} />
+      <SymbolsGroup editor={editor} />
     </>
   );
 }
 
 function ViewTab() {
-  const ui = useEditorStoreApi();
-  const view = useDocView();
-  const isSplit = useEditorUi((s) => s.panes.secondary !== undefined);
-  const inspectorOpen = useEditorUi((s) => s.inspectorOpen);
-  const binderOpen = useShell((s) => s.binderOpen);
-  const theme = useReadingTheme((s) => s.theme);
-  const setTheme = useReadingTheme((s) => s.setTheme);
   return (
     <>
-      <Group title="Vistas">
-        <Big label="Concentración" title="Modo foco (Ctrl+Mayús+F)" icon={Focus} onClick={() => ui.getState().setFocusMode(true)} />
-      </Group>
-      <Group title="Mostrar">
-        <Rows>
-          <Check label="Regla" icon={Ruler} on={view.ruler} onChange={(ruler) => view.set({ ruler })} />
-          <Check label="Sinopsis en la página" icon={NotebookText} on={view.synopsis} onChange={(synopsis) => view.set({ synopsis })} />
-        </Rows>
-        <Rows>
-          <Check label="Binder" icon={PanelLeft} on={binderOpen} onChange={() => useShell.getState().toggleBinder()} />
-          <Check label="Inspector" icon={PanelRight} on={inspectorOpen} onChange={(on) => ui.getState().setInspectorOpen(on)} />
-        </Rows>
-      </Group>
-      <Group title="Zoom">
-        <Big label="Alejar" icon={ZoomOut} disabled={view.zoom <= ZOOM.min} onClick={() => view.set({ zoom: view.zoom - ZOOM.step })} />
-        <Big label={`${view.zoom}%`} title="Volver al 100%" icon={WrapText} onClick={() => view.set({ zoom: 100 })} />
-        <Big label="Acercar" icon={ZoomIn} disabled={view.zoom >= ZOOM.max} onClick={() => view.set({ zoom: view.zoom + ZOOM.step })} />
-      </Group>
-      <Group title="Tema de lectura">
-        {READING_THEMES.map((t) => (
-          <ThemeButton key={t.value} {...t} on={theme === t.value} onSelect={setTheme} />
-        ))}
-      </Group>
-      <Group title="Ventana">
-        <Big
-          label={isSplit ? "Quitar división" : "Dividir"}
-          title="Dos documentos a la vez"
-          icon={Columns2}
-          pressed={isSplit}
-          onClick={() => (isSplit ? ui.getState().closeSplit() : ui.getState().openSplit("vertical"))}
-        />
-      </Group>
+      <FocusGroup />
+      <ShowGroup />
+      <ZoomGroup />
+      <ThemeGroup />
+      <WindowGroup />
     </>
   );
 }
 
-function ThemeButton({
-  value,
-  label,
-  paper,
-  ink,
-  on,
-  onSelect,
-}: {
-  value: ReadingTheme;
-  label: string;
-  paper: string;
-  ink: string;
-  on: boolean;
-  onSelect(theme: ReadingTheme): void;
-}) {
+/** La cinta completa: revisar y, a continuación, lo de Insertar y Vista. */
+function ReviewTab({ editor }: EditorProps) {
   return (
-    <button type="button" aria-pressed={on} onClick={() => onSelect(value)} className={BIG}>
-      <span
-        aria-hidden
-        className={`grid h-8 w-9 place-items-center rounded border font-serif text-[15px] ${on ? "border-accent ring-1 ring-accent" : "border-line-strong"}`}
-        style={{ background: paper, color: ink }}
-      >
-        Aa
-      </span>
-      {label}
-    </button>
+    <>
+      <SpellGroup />
+      <VersionsGroup />
+      <CountGroup editor={editor} />
+      <ProgressGroup />
+      <PagesGroup editor={editor} />
+      <LinkGroup editor={editor} />
+      <BlocksGroup editor={editor} />
+      <SymbolsGroup editor={editor} />
+      <FocusGroup />
+      <ShowGroup />
+      <ZoomGroup />
+      <ThemeGroup />
+      <WindowGroup />
+    </>
   );
 }
 
-function ReviewTab({ editor }: { editor: Editor }) {
-  const ui = useEditorStoreApi();
-  const stats = useStatsStoreApi();
+/* ------------------------------------------------------------- grupos */
+
+function SpellGroup() {
   const spellcheck = useDocView((s) => s.spellcheck);
   const set = useDocView((s) => s.set);
+  return (
+    <Group title="Corrección">
+      <Tile
+        label="Ortografía"
+        title="Subrayar las faltas mientras escribes"
+        icon={SpellCheck}
+        pressed={spellcheck}
+        onClick={() => set({ spellcheck: !spellcheck })}
+      />
+    </Group>
+  );
+}
+
+function VersionsGroup() {
+  const ui = useEditorStoreApi();
+  return (
+    <Group title="Versiones">
+      <Stack>
+        <Tile
+          shape="side"
+          label="Crear snapshot"
+          title="Guardar una versión del documento (Ctrl+Alt+S)"
+          icon={Camera}
+          onClick={() => useShell.getState().open("snapshot")}
+        />
+        <Tile
+          shape="side"
+          label="Ver versiones"
+          title="Comparar y restaurar instantáneas"
+          icon={History}
+          onClick={() => {
+            useInspectorTab.getState().setTab("snapshots");
+            ui.getState().setInspectorOpen(true);
+          }}
+        />
+      </Stack>
+    </Group>
+  );
+}
+
+function CountGroup({ editor }: EditorProps) {
   const counts = useEditorState({
     editor,
     selector: ({ editor: e }) => {
@@ -537,133 +553,205 @@ function ReviewTab({ editor }: { editor: Editor }) {
     },
   });
   return (
-    <>
-      <Group title="Corrección">
-        <Big
-          label="Ortografía"
-          title="Subrayar las faltas mientras escribes"
-          icon={SpellCheck}
-          pressed={spellcheck}
-          onClick={() => set({ spellcheck: !spellcheck })}
+    <Group title={counts.selection ? "Selección" : "Recuento"}>
+      <dl className="grid grid-cols-[auto_auto] items-center gap-x-1.5 gap-y-1 px-0.5 text-[11px] leading-none text-ink tabular-nums">
+        <dt>Caracteres:</dt>
+        <dd className="min-w-9 text-right font-semibold">{formatNumber(counts.chars)}</dd>
+        <dt>Sin espacios:</dt>
+        <dd className="min-w-9 text-right font-semibold">{formatNumber(counts.noSpaces)}</dd>
+      </dl>
+    </Group>
+  );
+}
+
+function ProgressGroup() {
+  const stats = useStatsStoreApi();
+  const pane = useContext(PaneContext);
+  const nodeId = useEditorUi((s) => s.panes[pane] ?? null);
+  const target = useBinder((s) => (nodeId ? s.index.nodes[nodeId]?.targetWords : null)) ?? null;
+  const words = useBinder((s) => (nodeId ? (s.totals[nodeId] ?? 0) : 0));
+  const percent = target ? Math.round((words / target) * 100) : null;
+  return (
+    <Group title="Progreso">
+      <div className="flex flex-col items-center gap-1">
+        <Tile
+          shape={percent === null ? "big" : "half"}
+          label="Estadísticas"
+          title={percent === null ? "Objetivos y estadísticas" : `Objetivos y estadísticas (objetivo del documento: ${percent}%)`}
+          icon={ChartColumn}
+          onClick={() => stats.getState().setPanelOpen(true)}
         />
-      </Group>
-      <Group title="Versiones">
-        <Big label="Crear snapshot" title="Guardar una versión del documento (Ctrl+Alt+S)" icon={Camera} onClick={() => useShell.getState().open("snapshot")} />
-        <Big
-          label="Ver versiones"
-          title="Comparar y restaurar instantáneas"
-          icon={History}
-          onClick={() => {
-            useInspectorTab.getState().setTab("snapshots");
-            ui.getState().setInspectorOpen(true);
-          }}
+        {/* En la cinta de una fila no hay altura: el objetivo ya está en la barra de estado. */}
+        {percent !== null && (
+          <span className="flex w-[68px] flex-col gap-1 text-[10.5px] leading-none whitespace-nowrap text-ink-muted tabular-nums wide:hidden">
+            Objetivo: {percent}%
+            <span aria-hidden className="h-1 overflow-hidden rounded-full bg-surface-2">
+              <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.min(100, percent)}%` }} />
+            </span>
+          </span>
+        )}
+      </div>
+    </Group>
+  );
+}
+
+function PagesGroup({ editor }: EditorProps) {
+  const chain = () => editor.chain().focus();
+  return (
+    <Group title="Páginas">
+      <Stack>
+        <Tile shape="half" label="Separador" title="Separador de escena (---)" icon={Minus} onClick={() => chain().setHorizontalRule().run()} />
+        <Tile
+          shape="half"
+          oneLine
+          label={"Salto\u00a0de línea"}
+          title="Nueva línea en el mismo párrafo (Mayús+Intro)"
+          icon={CornerDownLeft}
+          onClick={() => chain().setHardBreak().run()}
         />
-      </Group>
-      <Group title={counts.selection ? "Recuento de la selección" : "Recuento"}>
-        <dl className="grid grid-cols-[auto_auto] items-center gap-x-3 px-2 text-xs text-ink-soft tabular-nums">
-          <dt>Caracteres</dt>
-          <dd className="text-right font-semibold text-ink">{formatNumber(counts.chars)}</dd>
-          <dt>Sin espacios</dt>
-          <dd className="text-right font-semibold text-ink">{formatNumber(counts.noSpaces)}</dd>
-        </dl>
-      </Group>
-      <Group title="Progreso">
-        <Big label="Estadísticas" title="Objetivos y estadísticas" icon={ChartColumn} onClick={() => stats.getState().setPanelOpen(true)} />
-      </Group>
-    </>
+      </Stack>
+    </Group>
   );
 }
 
-/* ------------------------------------------------------------- piezas */
-
-const COMBO =
-  "h-7 cursor-pointer rounded-md border border-line bg-surface-0 px-1.5 text-xs text-ink outline-none hover:border-line-strong focus-visible:border-focus";
-const BIG =
-  "flex h-[62px] min-w-[52px] max-w-[76px] cursor-pointer flex-col items-center justify-center gap-1 rounded-md px-1.5 text-center text-[11px] leading-[1.1] text-ink-soft hover:bg-surface-1 aria-pressed:bg-accent-soft aria-pressed:text-accent-strong disabled:pointer-events-none disabled:opacity-35";
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
+function LinkGroup({ editor }: EditorProps) {
+  const link = useEditorState({ editor, selector: ({ editor: e }) => e.isActive("link") });
   return (
-    <div role="group" aria-label={title} className="flex shrink-0 flex-col border-r border-line px-2 pt-1 last:border-r-0">
-      <div className="flex flex-1 items-center gap-1">{children}</div>
-      <span aria-hidden className="pb-1 text-center text-[10px] leading-none text-ink-faint">
-        {title}
-      </span>
-    </div>
+    <Group title="Vínculos">
+      <Tile
+        label="Enlace"
+        title={link ? "Quitar el enlace" : "Enlace en el texto seleccionado"}
+        icon={Link2}
+        pressed={link}
+        onClick={() => toggleLink(editor)}
+      />
+    </Group>
   );
 }
 
-const Rows = ({ children }: { children: ReactNode }) => <div className="flex flex-col justify-center gap-0.5">{children}</div>;
-const Row = ({ children }: { children: ReactNode }) => <div className="flex items-center gap-0.5">{children}</div>;
-const Divider = () => <span aria-hidden className="mx-1 h-4 w-px bg-line" />;
-
-interface ButtonProps {
-  label: string;
-  title?: string;
-  icon: LucideIcon;
-  onClick(): void;
-  pressed?: boolean;
-  disabled?: boolean;
-}
-
-/** Botón pequeño solo con icono. No quita el foco al texto. */
-function Small({ label, title = label, icon: Icon, onClick, pressed, disabled }: ButtonProps) {
+function BlocksGroup({ editor }: EditorProps) {
+  const { quote, code } = useEditorState({
+    editor,
+    selector: ({ editor: e }) => ({ quote: e.isActive("blockquote"), code: e.isActive("codeBlock") }),
+  });
+  const chain = () => editor.chain().focus();
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={title}
-      aria-pressed={pressed}
-      disabled={disabled}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-      className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-ink-soft hover:bg-surface-2 hover:text-ink aria-pressed:bg-accent-soft aria-pressed:text-accent-strong disabled:pointer-events-none disabled:opacity-35"
-    >
-      <Icon className="size-4" aria-hidden />
-    </button>
+    <Group title="Bloques">
+      <Stack>
+        <Tile shape="half" label="Cita" icon={Quote} pressed={quote} onClick={() => chain().toggleBlockquote().run()} />
+        <Tile shape="half" label={"Bloque\u00a0de código"} icon={SquareCode} pressed={code} onClick={() => chain().toggleCodeBlock().run()} />
+      </Stack>
+    </Group>
   );
 }
 
-/** Botón grande: icono sobre la etiqueta. */
-function Big({ label, title = label, icon: Icon, onClick, pressed, disabled }: ButtonProps) {
+function SymbolsGroup({ editor }: EditorProps) {
   return (
-    <button
-      type="button"
-      title={title}
-      aria-pressed={pressed}
-      disabled={disabled}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-      className={BIG}
-    >
-      <Icon className="size-[22px] text-accent" strokeWidth={1.6} aria-hidden />
-      {label}
-    </button>
+    <Group title="Símbolos">
+      <div className="grid grid-cols-4 gap-[3px] row:grid-cols-6 in-data-roomy:gap-1.5">
+        {SYMBOLS.map((symbol) => (
+          <button
+            key={symbol}
+            type="button"
+            aria-label={`Insertar ${symbol}`}
+            title={`Insertar ${symbol}`}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => editor.chain().focus().insertContent({ type: "text", text: symbol }).run()}
+            className="grid h-[23px] w-[23px] in-data-roomy:h-7 in-data-roomy:w-8 cursor-pointer place-items-center rounded border border-line bg-surface-0 font-serif text-sm leading-none hover:border-line-strong hover:bg-surface-1"
+          >
+            {symbol}
+          </button>
+        ))}
+      </div>
+    </Group>
   );
 }
 
-/** Orden en una línea: icono y texto. */
-function Line({ label, title = label, icon: Icon, onClick }: ButtonProps) {
+function FocusGroup() {
+  const ui = useEditorStoreApi();
   return (
-    <button
-      type="button"
-      title={title}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
-      className="flex h-[20px] cursor-pointer items-center gap-1.5 rounded px-1.5 text-left text-[11.5px] text-ink-soft hover:bg-surface-2 hover:text-ink"
-    >
-      <Icon className="size-3.5 text-accent" aria-hidden />
-      {label}
-    </button>
+    <Group title="Vistas">
+      <Tile label="Concentración" title="Modo foco (Ctrl+Mayús+F)" icon={Focus} onClick={() => ui.getState().setFocusMode(true)} />
+    </Group>
   );
 }
 
-function Check({ label, icon: Icon, on, onChange }: { label: string; icon: LucideIcon; on: boolean; onChange(on: boolean): void }) {
+function ShowGroup() {
+  const ui = useEditorStoreApi();
+  const ruler = useDocView((s) => s.ruler);
+  const synopsis = useDocView((s) => s.synopsis);
+  const set = useDocView((s) => s.set);
+  const inspectorOpen = useEditorUi((s) => s.inspectorOpen);
+  const binderOpen = useShell((s) => s.binderOpen);
   return (
-    <label className="flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-xs text-ink-soft hover:bg-surface-1">
-      <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} className="size-3.5 accent-accent" />
-      <Icon className="size-3.5 text-accent" aria-hidden />
-      {label}
-    </label>
+    <Group title="Mostrar">
+      <div className="grid grid-cols-[auto_auto] items-center gap-x-0.5 gap-y-1.5 in-data-roomy:gap-x-4 wide:gap-y-0">
+        <Check label="Regla" on={ruler} onChange={(on) => set({ ruler: on })} />
+        <Check label="Binder" on={binderOpen} onChange={() => useShell.getState().toggleBinder()} />
+        <Check label={"Sinopsis\u00a0en la\u00a0página"} on={synopsis} onChange={(on) => set({ synopsis: on })} />
+        <Check label="Inspector" on={inspectorOpen} onChange={(on) => ui.getState().setInspectorOpen(on)} />
+      </div>
+    </Group>
+  );
+}
+
+function ZoomGroup() {
+  const zoom = useDocView((s) => s.zoom);
+  const set = useDocView((s) => s.set);
+  return (
+    <Group title="Zoom">
+      <Stack>
+        <Tile shape="side" label="Alejar" icon={ZoomOut} disabled={zoom <= ZOOM.min} onClick={() => set({ zoom: zoom - ZOOM.step })} />
+        <ZoomSelect value={zoom} icon={WrapText} onChange={(next) => set({ zoom: next })} />
+        <Tile shape="side" label="Acercar" icon={ZoomIn} disabled={zoom >= ZOOM.max} onClick={() => set({ zoom: zoom + ZOOM.step })} />
+      </Stack>
+    </Group>
+  );
+}
+
+function ThemeGroup() {
+  const theme = useReadingTheme((s) => s.theme);
+  const setTheme = useReadingTheme((s) => s.setTheme);
+  return (
+    <Group title="Tema de lectura">
+      {READING_THEMES.map(({ value, label, paper, ink }) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={theme === value}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setTheme(value)}
+          className={BIG}
+        >
+          <span
+            aria-hidden
+            className={`grid h-9 w-[35px] place-items-center rounded-md border font-serif text-[15px] wide:h-8 ${
+              theme === value ? "border-accent" : "border-line-strong"
+            }`}
+            style={{ background: paper, color: ink }}
+          >
+            Aa
+          </span>
+          {label}
+        </button>
+      ))}
+    </Group>
+  );
+}
+
+function WindowGroup() {
+  const ui = useEditorStoreApi();
+  const isSplit = useEditorUi((s) => s.panes.secondary !== undefined);
+  return (
+    <Group title="Ventana">
+      <Tile
+        label="Dividir"
+        title={isSplit ? "Quitar la división" : "Dos documentos a la vez"}
+        icon={Columns2}
+        pressed={isSplit}
+        onClick={() => (isSplit ? ui.getState().closeSplit() : ui.getState().openSplit("vertical"))}
+      />
+    </Group>
   );
 }
 
