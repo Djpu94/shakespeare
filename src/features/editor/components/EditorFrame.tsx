@@ -26,7 +26,8 @@ export function EditorFrame({
 }) {
   const ruler = useDocView((s) => s.ruler);
   const spellcheck = useDocView((s) => s.spellcheck);
-  const [find, setFind] = useState<"find" | "replace" | null>(null);
+  const [find, setFind] = useState<{ mode: "find" | "replace"; query?: string } | null>(null);
+  const openFind = (mode: "find" | "replace", query?: string) => setFind({ mode, query });
   const slot = useRibbon((s) => s.slot);
   const pane = useContext(PaneContext);
   const served = useEditorUi((s) => ribbonPane(s) === pane);
@@ -38,15 +39,15 @@ export function EditorFrame({
     const key = event.key.toLowerCase();
     if (key !== "f" && key !== "h") return;
     event.preventDefault();
-    setFind(key === "f" ? "find" : "replace");
+    openFind(key === "f" ? "find" : "replace");
   };
-  const ribbon = <EditorRibbon editor={editor} onFind={setFind} />;
+  const ribbon = <EditorRibbon editor={editor} onFind={openFind} />;
 
   return (
     <div onKeyDown={onKeyDown} className="flex h-full min-h-0 flex-col">
       {showToolbar &&
         (slot ? served && createPortal(ribbon, slot) : <div className="ribbon-slot @container/ribbon shrink-0 border-b border-line">{ribbon}</div>)}
-      {find && <FindBar editor={editor} replacing={find === "replace"} onClose={() => setFind(null)} />}
+      {find && <FindBar key={find.query} editor={editor} replacing={find.mode === "replace"} initialQuery={find.query} onClose={() => setFind(null)} />}
       {notice}
       <div {...{ [SCROLL_CONTAINER_ATTR]: "" }} className="editor-scroll editor-surface min-h-0 flex-1 overflow-y-auto">
         {ruler && <Ruler />}

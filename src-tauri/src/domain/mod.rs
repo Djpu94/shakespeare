@@ -1,3 +1,4 @@
+pub mod annotations;
 pub mod bible;
 pub mod binder;
 pub mod binder_ops;

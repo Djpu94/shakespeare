@@ -7,6 +7,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::annotations::strip_comments;
 use super::error::DomainError;
 use super::project::current_format_version;
 
@@ -406,11 +407,12 @@ impl BinderDocument {
 
 /// Palabras de un texto Markdown: fragmentos separados por espacios que
 /// contienen al menos una letra o un número. Así la sintaxis suelta (`#`, `-`,
-/// `>`, `*`, `---`, `` ``` ``) no cuenta, pero «¡Hola!» o «3» sí.
+/// `>`, `*`, `---`, `` ``` ``) no cuenta, pero «¡Hola!» o «3» sí. Tampoco
+/// cuentan los comentarios ni la casilla marcada de una tarea (`[x]`).
 pub fn count_words(text: &str) -> u32 {
-    let words = text
+    let words = strip_comments(text)
         .split_whitespace()
-        .filter(|token| token.chars().any(char::is_alphanumeric))
+        .filter(|token| *token != "[x]" && token.chars().any(char::is_alphanumeric))
         .count();
     u32::try_from(words).unwrap_or(u32::MAX)
 }
@@ -509,5 +511,6 @@ mod tests {
         // Capítulo, uno, Ella, *dijo*:, ¡Hola!, cita, 3
         assert_eq!(count_words(markdown), 7);
         assert_eq!(count_words("  \n\t "), 0);
+        assert_eq!(count_words("- [x] hecha\n- [ ] otra%%[no cuento]%%"), 2);
     }
 }

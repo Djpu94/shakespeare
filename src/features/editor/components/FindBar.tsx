@@ -7,8 +7,20 @@ import { clearFind, findState, replaceAll, replaceCurrent, setFindQuery, stepMat
 import { IconButton } from "./IconButton";
 
 /** Buscar (Ctrl+F) y reemplazar (Ctrl+H) en el documento abierto. */
-export function FindBar({ editor, replacing, onClose }: { editor: Editor; replacing: boolean; onClose(): void }) {
+export function FindBar({
+  editor,
+  replacing,
+  initialQuery,
+  onClose,
+}: {
+  editor: Editor;
+  replacing: boolean;
+  /** Lo que se busca al abrir; sin él, la selección. */
+  initialQuery?: string;
+  onClose(): void;
+}) {
   const [query, setQuery] = useState(() => {
+    if (initialQuery !== undefined) return initialQuery;
     const { from, to } = editor.state.selection;
     const selected = editor.state.doc.textBetween(from, to, "\n");
     return selected.includes("\n") ? "" : selected.slice(0, 100);

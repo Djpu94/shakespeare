@@ -1,13 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permisos mínimos de la ventana principal: núcleo de Tauri, selector de carpetas, diálogo «Guardar como» (solo devuelve la ruta elegida; el archivo compilado lo escribe el backend), diálogos de confirmación y cierre de la ventana (el frontend guarda lo pendiente antes de destruirla). Los comandos propios de la app no necesitan entrada aquí; no se habilita ningún plugin de sistema de archivos.",
+  "description": "Permisos mínimos de la ventana principal: núcleo de Tauri, selector de carpetas, diálogo «Guardar como» (solo devuelve la ruta elegida; el archivo compilado lo escribe el backend), diálogos de confirmación y cierre de la ventana (el frontend guarda lo pendiente antes de destruirla), pantalla completa. Los comandos propios de la app no necesitan entrada aquí; no se habilita ningún plugin de sistema de archivos.",
   "windows": [
     "main"
   ],
   "permissions": [
     "core:default",
     "core:window:allow-destroy",
+    "core:window:allow-set-fullscreen",
     "dialog:allow-open",
     "dialog:allow-save",
     "dialog:allow-ask",

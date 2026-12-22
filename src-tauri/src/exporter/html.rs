@@ -6,9 +6,10 @@ use std::fmt::Write as _;
 
 use pulldown_cmark::{html, CowStr, Event, HeadingLevel, Parser, Tag, TagEnd};
 
-use super::blocks::{heading_number, markdown_options};
+use super::blocks::{heading_number, is_editor_tag, markdown_options};
 use super::config::{Alignment, DocumentSettings, PageSize};
 use super::layout::{Break, CompiledDocument, CompiledSection};
+use crate::domain::annotations::expand_footnotes;
 
 pub fn render_html(doc: &CompiledDocument) -> String {
     let settings = &doc.settings;
@@ -113,7 +114,8 @@ pub fn body_html(markdown: &str, heading_base: u8) -> String {
         let n = (heading_base + heading_number(level)).min(6);
         HeadingLevel::try_from(usize::from(n)).unwrap_or(HeadingLevel::H6)
     };
-    let events = Parser::new_ext(markdown, markdown_options()).map(|event| match event {
+    let markdown = expand_footnotes(markdown);
+    let events = Parser::new_ext(&markdown, markdown_options()).map(|event| match event {
         Event::Start(Tag::Heading {
             level,
             id,
@@ -126,6 +128,7 @@ pub fn body_html(markdown: &str, heading_base: u8) -> String {
             attrs,
         }),
         Event::End(TagEnd::Heading(level)) => Event::End(TagEnd::Heading(shift(level))),
+        Event::InlineHtml(tag) if is_editor_tag(&tag) => Event::InlineHtml(tag),
         Event::Html(text) | Event::InlineHtml(text) => Event::Text(text),
         // Sin enlaces activos ni imágenes remotas: se conserva su texto.
         Event::Start(Tag::Link { .. }) | Event::End(TagEnd::Link) => {
@@ -261,6 +264,14 @@ mod tests {
         assert!(!html.contains("<header class=\"title-page\">"));
         assert!(html.contains("<section class=\"section\" data-layout=\"x\">\n<h1"));
         assert!(html.contains("overflow-wrap: break-word"));
+    }
+
+    #[test]
+    fn editor_tags_tasks_and_footnotes() {
+        let html = body_html("<u>a</u> <b>c</b>^[Nota.]\n\n- [x] hecha", 1);
+        assert!(html.contains("<u>a</u> &lt;b&gt;c&lt;/b&gt;<sup>1</sup>"));
+        assert!(html.contains("<p><sup>1</sup> Nota.</p>"), "{html}");
+        assert!(html.contains("type=\"checkbox\""));
     }
 
     #[test]

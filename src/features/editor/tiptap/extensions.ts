@@ -1,4 +1,5 @@
 import type { AnyExtension } from "@tiptap/core";
+import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Focus, Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
@@ -13,7 +14,9 @@ import {
 } from "../scrivenings/segments";
 import type { EditLedger } from "../editLedger";
 import { EditTracking } from "./editTracking";
+import { Comment, Footnote } from "./annotations";
 import { FindReplace } from "./findReplace";
+import { Subscript, Superscript } from "./inlineTags";
 import { TypewriterScroll } from "./typewriterScroll";
 
 export interface ExtensionOptions {
@@ -30,8 +33,9 @@ export interface ExtensionOptions {
 }
 
 /**
- * Esquema del editor. Todo lo que contiene tiene representación en Markdown
- * estándar, que es el formato en disco (por eso no se incluye el subrayado).
+ * Esquema del editor. Todo lo que contiene tiene representación en Markdown,
+ * que es el formato en disco. Lo que Markdown no cubre va como etiqueta HTML en
+ * línea (subrayado, super y subíndice) o como anotación (`annotations.ts`).
  * En Scrivenings cada segmento se serializa por separado, así que el Markdown
  * de un documento es el mismo se abra solo o junto a otros.
  */
@@ -40,7 +44,6 @@ export function createExtensions({ typewriter, placeholder, scrivenings, trackin
   return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3] },
-      underline: false,
       link: { openOnClick: false, autolink: true, defaultProtocol: "https" },
       // En Scrivenings el documento raíz solo admite segmentos.
       ...(composite ? { document: false, trailingNode: false } : {}),
@@ -53,6 +56,15 @@ export function createExtensions({ typewriter, placeholder, scrivenings, trackin
           ScriveningsContent.configure({ documents: scrivenings.documents ?? [] }),
         ]
       : []),
+    Superscript,
+    Subscript,
+    Comment,
+    Footnote,
+    TaskList,
+    TaskItem.configure({
+      nested: true,
+      a11y: { checkboxLabel: (node) => `Tarea: ${node.textContent || "sin texto"}` },
+    }),
     Markdown.configure({ indentation: { style: "space", size: 2 } }),
     Placeholder.configure({
       placeholder: placeholder ?? "Empieza a escribir…",

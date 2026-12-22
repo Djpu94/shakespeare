@@ -11,21 +11,6 @@
  * Figtree para la interfaz y Newsreader para el manuscrito y los títulos de obra.
  * Los nombres surface-* se conservan: 0 = superficie, 1 = lienzo, 2 = hover/pista, 3 = activo.
  */
-/* Reparto de la cinta: `wide` = una sola fila; `row` = además, las pestañas con sitio de sobra. */
-@custom-variant wide {
-  @container ribbon (min-width: 92.5rem) {
-    @slot;
-  }
-}
-@custom-variant row {
-  @container ribbon (min-width: 92.5rem) {
-    @slot;
-  }
-  &:is([data-roomy] *) {
-    @slot;
-  }
-}
-
 @theme {
   --color-surface-0: #fffdf8;
   --color-surface-1: #ece4d4;
@@ -461,23 +446,19 @@ textarea {
 
 /* ------------------------------------------------------------- Cinta */
 
-/* 32 px de pestañas y los grupos: más altos cuando van apilados. */
+/* Reserva la altura de las pestañas y de los grupos: la página no salta al cambiar de documento. */
 .ribbon-slot {
-  --ribbon-panel: 110px;
-  min-height: 2rem;
+  --ribbon-tabs: 34px;
+  --ribbon-panel: 104px;
+  min-height: var(--ribbon-tabs);
 }
 .ribbon-slot[data-open] {
-  min-height: calc(2rem + var(--ribbon-panel));
-}
-@container ribbon (min-width: 92.5rem) {
-  .ribbon-slot {
-    --ribbon-panel: 90px;
-  }
+  min-height: calc(var(--ribbon-tabs) + var(--ribbon-panel));
 }
 .ribbon-check {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   appearance: none;
   border: 1px solid var(--color-ink-faint);
   border-radius: 3px;
@@ -563,10 +544,87 @@ textarea {
   overflow-wrap: break-word;
 }
 /* Sangría de primera línea, como en un libro (opcional, solo de vista). */
-[data-indent] .rich-text > p + p,
-[data-indent] .scriv-segment-content > p + p {
+[data-indent="first"] .rich-text > p + p,
+[data-indent="first"] .scriv-segment-content > p + p {
   text-indent: 1.5em;
   margin-top: 0;
+}
+[data-indent="hanging"] .rich-text > p,
+[data-indent="hanging"] .scriv-segment-content > p {
+  padding-left: 1.5em;
+  text-indent: -1.5em;
+}
+/* Comentarios y notas al pie: un signo en el texto; junto al cursor, enseñan lo que dicen. */
+.rich-text {
+  counter-reset: footnote;
+}
+.annotation {
+  position: relative;
+  text-indent: 0;
+  cursor: pointer;
+  color: var(--color-accent);
+}
+.annotation-footnote::before {
+  counter-increment: footnote;
+  content: counter(footnote);
+  vertical-align: super;
+  font-size: 0.65em;
+  font-weight: 600;
+}
+.annotation-comment::before {
+  content: "";
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-inline: 0.1em;
+  vertical-align: -0.08em;
+  background: var(--color-warn);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7l-5 4V4a2 2 0 0 1 2-2Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.annotation:hover::after,
+.annotation.is-current::after {
+  content: attr(data-text);
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 6px);
+  left: 0;
+  width: max-content;
+  max-width: 260px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 8px;
+  background: var(--color-surface-0);
+  box-shadow: var(--shadow-page);
+  color: var(--color-ink);
+  font: 400 12px/1.4 var(--font-sans);
+  text-align: left;
+  white-space: normal;
+}
+.rich-text ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+}
+.rich-text ul[data-type="taskList"] ul[data-type="taskList"] {
+  padding-left: 1.5em;
+}
+.rich-text ul[data-type="taskList"] > li {
+  display: flex;
+  gap: 0.6em;
+}
+.rich-text ul[data-type="taskList"] > li > label {
+  flex: none;
+  user-select: none;
+}
+.rich-text ul[data-type="taskList"] > li > label input {
+  accent-color: var(--color-accent);
+}
+.rich-text ul[data-type="taskList"] > li > div {
+  flex: 1;
+  min-width: 0;
+}
+.rich-text ul[data-type="taskList"] > li[data-checked="true"] > div > p {
+  color: var(--color-ink-muted);
+  text-decoration: line-through;
 }
 .rich-text .find-hit {
   background: var(--color-warn-soft);

@@ -10,7 +10,7 @@ use std::io::{Cursor, Write};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-use super::blocks::{parse_blocks, BlockKind, Run};
+use super::blocks::{parse_blocks, BlockKind, Run, Script};
 use super::config::{Alignment, DocumentSettings};
 use super::error::CompileError;
 use super::layout::{Break, CompiledDocument, CompiledSection};
@@ -221,6 +221,14 @@ fn runs_xml(runs: &[Run]) -> String {
         }
         if run.style.strike {
             rpr.push_str("<w:strike/>");
+        }
+        if run.style.underline {
+            rpr.push_str("<w:u w:val=\"single\"/>");
+        }
+        match run.style.script {
+            Script::Normal => {}
+            Script::Super => rpr.push_str("<w:vertAlign w:val=\"superscript\"/>"),
+            Script::Sub => rpr.push_str("<w:vertAlign w:val=\"subscript\"/>"),
         }
         push_text_run(&mut out, &rpr, &run.text);
     }

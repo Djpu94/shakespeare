@@ -10,6 +10,7 @@ import { useStatsStoreApi } from "../../stats/statsStore";
 import { DocumentAutosaver } from "../autosave";
 import { countWords } from "../../../lib/words";
 import { useEditorServices } from "../editorContext";
+import { useDocView } from "../docView";
 import { trackedSave } from "../editLedger";
 import { useEditorStoreApi, type PaneId } from "../editorStore";
 import {
@@ -147,7 +148,7 @@ function LoadedScrivenings({
       extensions: createExtensions({
         typewriter: () => {
           const s = ui.getState();
-          return s.focusMode && s.typewriter;
+          return s.focusMode ? s.typewriter : useDocView.getState().typewriter;
         },
         scrivenings: {
           documents: documents.map(({ nodeId, body }) => ({ nodeId, body })),

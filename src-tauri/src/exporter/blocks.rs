@@ -1,8 +1,11 @@
 //! Markdown del editor → bloques sencillos (párrafo, título, cita, lista,
 //! código, línea) con tramos de estilo. Es el modelo que pintan DOCX y PDF;
-//! HTML y Markdown no lo necesitan. El HTML crudo del texto se trata como texto.
+//! HTML y Markdown no lo necesitan. El HTML crudo del texto se trata como texto,
+//! salvo las etiquetas que escribe el editor (`<u>`, `<sup>` y `<sub>`).
 
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+
+use crate::domain::annotations::expand_footnotes;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RunStyle {
@@ -10,6 +13,25 @@ pub struct RunStyle {
     pub italic: bool,
     pub strike: bool,
     pub code: bool,
+    pub underline: bool,
+    pub script: Script,
+}
+
+/// Altura del texto respecto a la línea.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Script {
+    #[default]
+    Normal,
+    Super,
+    Sub,
+}
+
+/// Etiquetas HTML en línea que escribe el editor; Markdown no tiene equivalente.
+pub fn is_editor_tag(html: &str) -> bool {
+    matches!(
+        html,
+        "<u>" | "</u>" | "<sup>" | "</sup>" | "<sub>" | "</sub>"
+    )
 }
 
 /// Tramo de texto con un estilo. Un `"\n"` es un salto de línea forzado.
@@ -47,7 +69,7 @@ impl Block {
 }
 
 pub fn markdown_options() -> Options {
-    Options::ENABLE_STRIKETHROUGH
+    Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
 }
 
 pub fn heading_number(level: HeadingLevel) -> u8 {
@@ -64,7 +86,8 @@ pub fn heading_number(level: HeadingLevel) -> u8 {
 /// `heading_base`: nivel del título de la sección; un `#` del texto pasa a `base + 1`.
 pub fn parse_blocks(markdown: &str, heading_base: u8) -> Vec<Block> {
     let mut builder = Builder::default();
-    for event in Parser::new_ext(markdown, markdown_options()) {
+    let markdown = expand_footnotes(markdown);
+    for event in Parser::new_ext(&markdown, markdown_options()) {
         builder.event(event, heading_base);
     }
     builder.flush();
@@ -79,6 +102,8 @@ struct Builder {
     bold: u32,
     italic: u32,
     strike: u32,
+    underline: u32,
+    script: Script,
     quote_depth: u32,
     /// Por cada lista abierta, el próximo número (`None` = viñetas).
     lists: Vec<Option<u64>>,
@@ -109,6 +134,19 @@ impl Builder {
                     ..self.style
                 };
                 self.push(&text, style);
+            }
+            Event::InlineHtml(tag) if is_editor_tag(&tag) => {
+                match &*tag {
+                    "<u>" => self.underline += 1,
+                    "</u>" => self.underline = self.underline.saturating_sub(1),
+                    "<sup>" => self.script = Script::Super,
+                    "<sub>" => self.script = Script::Sub,
+                    _ => self.script = Script::Normal,
+                }
+                self.restyle();
+            }
+            Event::TaskListMarker(done) => {
+                self.push(if done { "[x] " } else { "[ ] " }, self.style);
             }
             Event::Html(text) | Event::InlineHtml(text) => self.push(&text, self.style),
             Event::SoftBreak => self.push(" ", self.style),
@@ -225,6 +263,8 @@ impl Builder {
             italic: self.italic > 0,
             strike: self.strike > 0,
             code: false,
+            underline: self.underline > 0,
+            script: self.script,
         };
     }
 
@@ -336,6 +376,21 @@ mod tests {
                 (BlockKind::Code, "b".into()),
             ]
         );
+    }
+
+    #[test]
+    fn editor_tags_tasks_and_footnotes() {
+        let blocks = parse_blocks(
+            "<u>Sub</u> x<sup>2</sup>^[Nota.]\n\n- [x] hecha\n- [ ] por hacer",
+            1,
+        );
+        assert!(blocks[0].runs[0].style.underline);
+        assert_eq!(blocks[0].runs[1].text, " x");
+        assert_eq!(blocks[0].runs[2].style.script, Script::Super);
+        assert_eq!(blocks[1].plain_text(), "[x] hecha");
+        assert_eq!(blocks[2].plain_text(), "[ ] por hacer");
+        assert_eq!(blocks[3].plain_text(), "1 Nota.");
+        assert_eq!(blocks[3].kind, BlockKind::Paragraph);
     }
 
     #[test]

@@ -18,7 +18,7 @@ use pdf_writer::types::{CidFontType, FontFlags, SystemInfo, UnicodeCmap};
 use pdf_writer::{Content, Finish, Name, Pdf, Rect, Ref, Str, TextStr};
 use ttf_parser::{Face, GlyphId};
 
-use super::blocks::{parse_blocks, BlockKind, Run, RunStyle};
+use super::blocks::{parse_blocks, BlockKind, Run, RunStyle, Script};
 use super::config::Alignment;
 use super::error::CompileError;
 use super::layout::{Break, CompiledDocument, CompiledSection};
@@ -148,6 +148,42 @@ impl Fonts {
 
 // ----------------------------------------------------------- Maquetación
 
+/// Lo que no cambia la fuente: rayas y altura del texto.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Deco {
+    strike: bool,
+    underline: bool,
+    script: Script,
+}
+
+impl Deco {
+    fn of(style: RunStyle) -> Self {
+        Self {
+            strike: style.strike,
+            underline: style.underline,
+            script: style.script,
+        }
+    }
+
+    /// Cuerpo de letra: super y subíndices van más pequeños.
+    fn size(self, base: f32) -> f32 {
+        if self.script == Script::Normal {
+            base
+        } else {
+            base * 0.65
+        }
+    }
+
+    /// Desplazamiento de la línea base.
+    fn rise(self, base: f32) -> f32 {
+        match self.script {
+            Script::Normal => 0.0,
+            Script::Super => base * 0.33,
+            Script::Sub => base * -0.12,
+        }
+    }
+}
+
 /// Texto colocado en una página (coordenadas PDF: origen abajo a la izquierda).
 struct Placed {
     font: usize,
@@ -155,8 +191,7 @@ struct Placed {
     x: f32,
     y: f32,
     text: String,
-    /// Raya de tachado sobre el texto.
-    strike: bool,
+    deco: Deco,
 }
 
 #[derive(Default)]
@@ -164,18 +199,18 @@ struct Page {
     items: Vec<Placed>,
 }
 
-/// Tramo de entrada: fuente, tachado y texto (`"\n"` = salto forzado).
+/// Tramo de entrada: fuente, decoración y texto (`"\n"` = salto forzado).
 #[derive(Clone, Copy)]
 struct Span<'a> {
     font: usize,
-    strike: bool,
+    deco: Deco,
     text: &'a str,
 }
 
 fn span(font: usize, text: &str) -> Span<'_> {
     Span {
         font,
-        strike: false,
+        deco: Deco::default(),
         text,
     }
 }
@@ -199,7 +234,7 @@ struct ParaStyle {
 /// Trozo de palabra con un solo estilo.
 struct Piece {
     font: usize,
-    strike: bool,
+    deco: Deco,
     text: String,
 }
 
@@ -277,7 +312,7 @@ impl<'f> Layout<'f> {
                 tokens.push(Token::Word(std::mem::take(word)));
             }
         };
-        for &Span { font, strike, text } in runs {
+        for &Span { font, deco, text } in runs {
             if text == "\n" {
                 flush(&mut word, &mut tokens);
                 tokens.push(Token::Newline);
@@ -292,12 +327,10 @@ impl<'f> Layout<'f> {
                     continue;
                 }
                 match word.last_mut() {
-                    Some(piece) if piece.font == font && piece.strike == strike => {
-                        piece.text.push(c)
-                    }
+                    Some(piece) if piece.font == font && piece.deco == deco => piece.text.push(c),
                     _ => word.push(Piece {
                         font,
-                        strike,
+                        deco,
                         text: c.to_string(),
                     }),
                 }
@@ -309,7 +342,7 @@ impl<'f> Layout<'f> {
 
     fn word_width(&self, word: &[Piece], size: f32) -> f32 {
         word.iter()
-            .map(|p| self.fonts.width(p.font, &p.text, size))
+            .map(|p| self.fonts.width(p.font, &p.text, p.deco.size(size)))
             .sum()
     }
 
@@ -320,16 +353,18 @@ impl<'f> Layout<'f> {
         let mut width = 0.0;
         for piece in word {
             for c in piece.text.chars() {
-                let w = self.fonts.width(piece.font, &c.to_string(), size);
+                let w = self
+                    .fonts
+                    .width(piece.font, &c.to_string(), piece.deco.size(size));
                 if width + w > max && !current.is_empty() {
                     out.push(std::mem::take(&mut current));
                     width = 0.0;
                 }
                 match current.last_mut() {
-                    Some(p) if p.font == piece.font && p.strike == piece.strike => p.text.push(c),
+                    Some(p) if p.font == piece.font && p.deco == piece.deco => p.text.push(c),
                     _ => current.push(Piece {
                         font: piece.font,
-                        strike: piece.strike,
+                        deco: piece.deco,
                         text: c.to_string(),
                     }),
                 }
@@ -446,14 +481,15 @@ impl<'f> Layout<'f> {
             for (word, width) in line.words.into_iter().zip(widths) {
                 let mut px = x;
                 for piece in word {
-                    let w = self.fonts.width(piece.font, &piece.text, style.size);
+                    let size = piece.deco.size(style.size);
+                    let w = self.fonts.width(piece.font, &piece.text, size);
                     page.items.push(Placed {
                         font: piece.font,
-                        size: style.size,
+                        size,
                         x: px,
-                        y: baseline,
+                        y: baseline + piece.deco.rise(style.size),
                         text: piece.text,
-                        strike: piece.strike,
+                        deco: piece.deco,
                     });
                     px += w;
                 }
@@ -539,7 +575,7 @@ fn styled_runs(runs: &[Run]) -> Vec<Span<'_>> {
     runs.iter()
         .map(|r| Span {
             font: font_index(r.style),
-            strike: r.style.strike,
+            deco: Deco::of(r.style),
             text: r.text.as_str(),
         })
         .collect()
@@ -635,7 +671,7 @@ fn layout_document(doc: &CompiledDocument, fonts: &Fonts) -> Vec<Page> {
             x: (width - w) / 2.0,
             y,
             text,
-            strike: false,
+            deco: Deco::default(),
         });
     }
     layout.pages
@@ -691,7 +727,7 @@ fn layout_section(
                             italic: !r.style.italic,
                             ..r.style
                         }),
-                        strike: r.style.strike,
+                        deco: Deco::of(r.style),
                         text: r.text.as_str(),
                     })
                     .collect();
@@ -725,7 +761,7 @@ fn layout_section(
                         x,
                         y: baseline,
                         text: marker.clone(),
-                        strike: false,
+                        deco: Deco::default(),
                     });
                 }
                 after_break = true;
@@ -796,11 +832,16 @@ pub fn render_pdf(doc: &CompiledDocument) -> Result<(Vec<u8>, Vec<char>), Compil
         }
         content.end_text();
         // Tachados: una raya fina a media altura de la x.
-        for item in page.items.iter().filter(|i| i.strike) {
+        // Subrayados: la misma raya, bajo la línea base.
+        for item in &page.items {
             let w = fonts.width(item.font, &item.text, item.size);
-            content
-                .rect(item.x, item.y + item.size * 0.25, w, item.size * 0.05)
-                .fill_nonzero();
+            for (on, rise) in [(item.deco.strike, 0.25), (item.deco.underline, -0.14)] {
+                if on {
+                    content
+                        .rect(item.x, item.y + item.size * rise, w, item.size * 0.05)
+                        .fill_nonzero();
+                }
+            }
         }
         page_ids.push(alloc());
         page_fonts.push(used);
@@ -986,7 +1027,8 @@ mod tests {
     #[test]
     fn missing_glyphs_are_reported_and_copy_as_question_marks() {
         let mut doc = sample_doc();
-        doc.sections[1].body = "Máscaras 🎭 y ~~tachado~~.\n\n```\n\tsangría\n```".into();
+        doc.sections[1].body =
+            "Máscaras 🎭 y ~~tachado~~ <u>raya</u> m<sup>2</sup>.\n\n```\n\tsangría\n```".into();
         let (bytes, missing) = render_pdf(&doc).unwrap();
         assert_eq!(missing, ['🎭']);
         // El glifo de sustitución se copia como «?» (U+003F), no como el emoji.
@@ -996,7 +1038,13 @@ mod tests {
         let fonts = Fonts::load().unwrap();
         let pages = layout_document(&doc, &fonts);
         let items: Vec<&Placed> = pages.iter().flat_map(|p| &p.items).collect();
-        assert!(items.iter().any(|i| i.strike && i.text == "tachado"));
+        assert!(items.iter().any(|i| i.deco.strike && i.text == "tachado"));
+        assert!(items.iter().any(|i| i.deco.underline && i.text == "raya"));
+        let base = items.iter().find(|i| i.text == "m").unwrap();
+        let sup = items
+            .iter()
+            .find(|i| i.text == "2" && i.deco.script == Script::Super);
+        assert!(sup.is_some_and(|s| s.y > base.y && s.size < base.size));
         let code = items.iter().find(|i| i.text.ends_with("sangría")).unwrap();
         assert!(
             code.text.starts_with("\u{a0}\u{a0}\u{a0}\u{a0}"),

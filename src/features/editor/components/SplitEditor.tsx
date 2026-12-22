@@ -37,8 +37,8 @@ export function SplitEditor() {
     <div
       style={style}
       data-focus-mode={focusMode || undefined}
-      data-indent={view.indent || undefined}
-      data-typewriter={(focusMode && typewriter) || undefined}
+      data-indent={view.indent === "none" ? undefined : view.indent}
+      data-typewriter={(focusMode ? typewriter : view.typewriter) || undefined}
       className={`editor-area relative flex h-full min-h-0 ${focusMode ? "pb-9" : ""} ${vertical ? "flex-row" : "flex-col"}`}
     >
       <div style={paneStyle("primary")} hidden={hidden("primary")} className="min-h-0 min-w-0">

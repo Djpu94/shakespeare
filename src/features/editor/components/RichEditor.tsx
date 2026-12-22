@@ -98,7 +98,7 @@ function LoadedEditor({ document, showToolbar }: { document: DocumentContent; sh
       extensions: createExtensions({
         typewriter: () => {
           const s = ui.getState();
-          return s.focusMode && s.typewriter;
+          return s.focusMode ? s.typewriter : useDocView.getState().typewriter;
         },
         tracking: { ledger, nodeId },
       }),
