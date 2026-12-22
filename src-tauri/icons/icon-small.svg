@@ -1,0 +1,8 @@
+<!-- Variante de icon.svg para 32 px o menos: S lisa y más grande. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="#f7f3ea" stroke="#d9cdb5" stroke-width="32"/>
+  <g transform="translate(62 62) scale(9)" fill="none" stroke="#1f4d3a">
+    <path d="M71 27C66 14 32 12 31 33C30 53 71 47 70 69C69 90 34 89 28 74" stroke-width="13"/>
+    <path d="M73 15V31M26 70V86" stroke-width="7" stroke-linecap="round"/>
+  </g>
+</svg>
