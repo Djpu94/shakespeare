@@ -31,7 +31,6 @@ import {
   Expand,
   Focus,
   History,
-  Image,
   IndentDecrease,
   IndentIncrease,
   Italic,
@@ -62,7 +61,6 @@ import {
   Strikethrough,
   Subscript,
   Superscript,
-  Table,
   Tag,
   TextCursorInput,
   ToggleLeft,
@@ -638,8 +636,6 @@ function InsertTab({ editor }: EditorProps) {
         </div>
       </Group>
       <Group title="Elementos">
-        <Tile label="Imagen" icon={Image} soon />
-        <Tile label="Tabla" icon={Table} soon />
         <Tile label={"Nota\u00a0al pie"} title="Nota al pie en el cursor; al compilar va al final del texto" icon={TextCursorInput} onClick={() => addAnnotation(editor, "footnote")} />
       </Group>
       <Group title="Metadatos">
