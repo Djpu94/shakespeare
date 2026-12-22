@@ -3,6 +3,7 @@ import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { Transform } from "@tiptap/pm/transform";
 import type { EditorView, NodeView } from "@tiptap/pm/view";
+import { formatNumber } from "../../stats/statsModel";
 
 /**
  * Scrivenings: varios documentos del binder en un único ProseMirror.
@@ -254,7 +255,7 @@ export const ScriveningsDocument = Node.create({
 });
 
 /** Formato de número compartido por cabeceras y paneles. */
-export const formatWords = (n: number) => `${n.toLocaleString("es")} ${n === 1 ? "palabra" : "palabras"}`;
+export const formatWords = (n: number) => `${formatNumber(n)} ${n === 1 ? "palabra" : "palabras"}`;
 
 export const ScriveningsSegment = Node.create<ScriveningsOptions>({
   name: SEGMENT,

@@ -186,10 +186,10 @@ export function OpenProjectDialog({ onClose, onCreate }: { onClose(): void; onCr
       onClose={onClose}
       width="max-w-[76rem]"
       className="h-[min(46rem,calc(100vh-3rem))]"
-      bodyClassName="flex min-h-0"
+      bodyClassName="flex min-h-0 max-md:flex-col"
       labelledBy="open-project-title"
       header={
-        <header className="flex items-center gap-3 border-b border-line px-5 py-3">
+        <header className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
           <h2 id="open-project-title" className="dlg-title mr-2 shrink-0">
             Abrir proyecto
           </h2>
@@ -232,7 +232,7 @@ export function OpenProjectDialog({ onClose, onCreate }: { onClose(): void; onCr
               ))
             )}
           </nav>
-          <label className="field flex h-9 w-64 shrink-0 items-center gap-2">
+          <label className="field flex h-9 w-full items-center gap-2 max-sm:order-last sm:w-64 sm:shrink-0">
             <Search className="size-4 shrink-0 text-ink-muted" aria-hidden />
             <input
               value={query}
@@ -248,7 +248,7 @@ export function OpenProjectDialog({ onClose, onCreate }: { onClose(): void; onCr
         </header>
       }
     >
-      <aside aria-label="Lugares" className="w-52 shrink-0 overflow-y-auto border-r border-line bg-panel px-2.5 py-3">
+      <aside aria-label="Lugares" className="hidden w-52 shrink-0 overflow-y-auto border-r border-line bg-panel px-2.5 py-3 md:block">
         <p className="section-label px-2 pb-1.5">Favoritos</p>
         {places.map((p) => (
           <PlaceButton key={p.path} place={p} active={current !== null && samePath(current, p.path)} onClick={() => go(p.path)} />
@@ -264,7 +264,7 @@ export function OpenProjectDialog({ onClose, onCreate }: { onClose(): void; onCr
         ))}
       </aside>
 
-      <section aria-labelledby="open-project-folder" className="flex min-w-0 flex-1 flex-col bg-card">
+      <section aria-labelledby="open-project-folder" className="flex min-h-0 min-w-0 flex-1 flex-col bg-card">
         <div className="flex items-baseline gap-3 px-5 pt-4 pb-2.5">
           <h3 id="open-project-folder" className="truncate font-serif text-xl font-semibold">
             {title}
@@ -273,13 +273,13 @@ export function OpenProjectDialog({ onClose, onCreate }: { onClose(): void; onCr
             {counts.projects} {counts.projects === 1 ? "proyecto" : "proyectos"}
             {current !== RECENTS && ` · ${counts.folders} ${counts.folders === 1 ? "carpeta" : "carpetas"}`}
           </span>
-          <span className="ml-auto shrink-0 rounded-full bg-surface-1 px-2.5 py-0.5 text-[11.5px] text-ink-muted">Solo se pueden abrir proyectos</span>
+          <span className="ml-auto hidden shrink-0 rounded-full bg-surface-1 lg:block px-2.5 py-0.5 text-[11.5px] text-ink-muted">Solo se pueden abrir proyectos</span>
         </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_8.5rem_6rem_9rem] border-y border-line bg-panel px-5 py-2 text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">
+        <div className="grid grid-cols-[minmax(0,1fr)_7rem] md:grid-cols-[minmax(0,1fr)_8.5rem_6rem_9rem] border-y border-line bg-panel px-5 py-2 text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">
           <span>Nombre</span>
           <span>Modificado</span>
-          <span className="text-right">Palabras</span>
-          <span className="pl-5">Tipo</span>
+          <span className="hidden text-right md:block">Palabras</span>
+          <span className="hidden pl-5 md:block">Tipo</span>
         </div>
         <div
           ref={listRef}
@@ -313,7 +313,7 @@ export function OpenProjectDialog({ onClose, onCreate }: { onClose(): void; onCr
                 data-path={e.path}
                 onClick={() => setSelected(e.path)}
                 onDoubleClick={() => activate(e)}
-                className={`grid h-11 cursor-default grid-cols-[minmax(0,1fr)_8.5rem_6rem_9rem] items-center border-b border-line-soft px-5 text-[13.5px] ${
+                className={`grid h-11 cursor-default grid-cols-[minmax(0,1fr)_7rem] md:grid-cols-[minmax(0,1fr)_8.5rem_6rem_9rem] items-center border-b border-line-soft px-5 text-[13.5px] ${
                   isSel ? "bg-accent-soft shadow-[inset_3px_0_0_var(--color-accent)]" : "hover:bg-panel"
                 } ${e.kind === "file" ? "text-ink-faint" : ""}`}
               >
@@ -335,8 +335,8 @@ export function OpenProjectDialog({ onClose, onCreate }: { onClose(): void; onCr
                   </span>
                 </span>
                 <span className="text-[12.5px] text-ink-muted">{formatModified(p && p !== "error" ? p.updatedAt : e.modified)}</span>
-                <span className="text-right text-[12.5px] text-ink-muted tabular-nums">{p && p !== "error" ? nf.format(p.words) : "—"}</span>
-                <span className="truncate pl-5 text-[12.5px] text-ink-muted">
+                <span className="hidden text-right text-[12.5px] text-ink-muted tabular-nums md:block">{p && p !== "error" ? nf.format(p.words) : "—"}</span>
+                <span className="hidden truncate pl-5 text-[12.5px] md:block text-ink-muted">
                   {e.kind === "project" ? (p === "error" ? "No disponible" : recent ? kindLabel(recent.kind) : "Proyecto") : e.kind === "folder" ? "Carpeta" : fileTypeLabel(e.name)}
                 </span>
               </div>
@@ -345,7 +345,7 @@ export function OpenProjectDialog({ onClose, onCreate }: { onClose(): void; onCr
           {listing?.truncated && <p className="px-5 py-3 text-xs text-ink-muted">Hay más elementos; usa la búsqueda para encontrarlos.</p>}
         </div>
         <footer className="flex items-center gap-3 border-t border-line bg-panel px-5 py-2.5 text-xs text-ink-muted">
-          <span className="min-w-0 flex-1 truncate">Doble clic en una carpeta para entrar; en un proyecto, para abrirlo. Retroceso sube un nivel.</span>
+          <span className="min-w-0 flex-1 truncate max-md:hidden">Doble clic en una carpeta para entrar; en un proyecto, para abrirlo. Retroceso sube un nivel.</span>
           <button
             type="button"
             className="btn btn-sm btn-ghost"
@@ -359,7 +359,7 @@ export function OpenProjectDialog({ onClose, onCreate }: { onClose(): void; onCr
         </footer>
       </section>
 
-      <aside aria-label="Vista previa" className="flex w-[20rem] shrink-0 flex-col border-l border-line bg-panel">
+      <aside aria-label="Vista previa" className="flex max-h-[45%] shrink-0 flex-col border-line bg-panel max-md:border-t md:max-h-none md:w-[20rem] md:border-l">
         <div className="min-h-0 flex-1 overflow-y-auto p-5">
           <p className="section-label">Vista previa</p>
           {!selectedEntry || selectedEntry.kind !== "project" ? (
@@ -470,7 +470,7 @@ function Preview({ peek, kind }: { peek: ProjectPeek; kind?: Parameters<typeof k
             [peek.plots, "tramas"],
           ] as const
         ).map(([n, label]) => (
-          <div key={label} className="rounded-[10px] bg-card px-2.5 py-2 text-center">
+          <div key={label} className="rounded-lg bg-card px-2.5 py-2 text-center">
             <dd className="font-serif text-xl font-semibold tabular-nums">{n}</dd>
             <dt className="text-[11px] text-ink-muted">{label}</dt>
           </div>

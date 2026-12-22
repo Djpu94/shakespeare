@@ -14,6 +14,8 @@ export interface RecentProject {
   pinned?: boolean;
   /** La última vez que se intentó abrir, la carpeta no estaba. */
   missing?: boolean;
+  /** Guardado en «Archivo»: no sale en la lista principal. */
+  archived?: boolean;
 }
 
 export const PROJECT_KINDS: readonly { value: ProjectKind; label: string; plural: string }[] = [
@@ -107,7 +109,7 @@ export function rememberProject(
 
 export function updateRecent(
   path: string,
-  patch: Partial<Pick<RecentProject, "pinned" | "missing" | "kind">>,
+  patch: Partial<Pick<RecentProject, "pinned" | "missing" | "kind" | "archived">>,
   store: StorageLike | null = storage(),
 ): RecentProject[] {
   const out = loadRecents(store).map((r) => (samePath(r.path, path) ? { ...r, ...patch } : r));
@@ -145,13 +147,4 @@ export function formatOpenedAt(at: number, now = Date.now()): string {
   if (days === 1) return `Ayer, ${hm}`;
   if (days < 7) return `Hace ${days} días`;
   return d.toLocaleDateString("es-ES", { day: "numeric", month: "short", year: today.getFullYear() === d.getFullYear() ? undefined : "numeric" });
-}
-
-/** Saludo según la hora local. */
-export function greeting(now = new Date()): string {
-  const h = now.getHours();
-  if (h < 6) return "Buenas noches";
-  if (h < 13) return "Buenos días";
-  if (h < 21) return "Buenas tardes";
-  return "Buenas noches";
 }

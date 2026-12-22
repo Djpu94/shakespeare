@@ -2,6 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
 
+function fit(el: HTMLTextAreaElement) {
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight}px`;
+}
+
 /**
  * Título del documento sobre el texto (Newsreader 34 px, tablero p00). Se
  * edita en el sitio: Intro o salir del campo renombra el nodo del binder.
@@ -16,11 +21,22 @@ export function DocumentTitle({ nodeId }: { nodeId: string }) {
 
   // Crece con el texto: los títulos largos se parten en varias líneas.
   useLayoutEffect(() => {
-    const el = area.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
+    if (area.current) fit(area.current);
   }, [draft]);
+
+  // Y con el ancho: al estrechar la hoja, o al mostrarse tras medirse oculto.
+  useEffect(() => {
+    const el = area.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let width = 0;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fit(el);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!editing) setDraft(stored);

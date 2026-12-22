@@ -5,6 +5,7 @@ import type { SnapshotMeta } from "../../../types/backend";
 import { useShell } from "../../shell/shellStore";
 import { formatSnapshotDate } from "../diffView";
 import { useSnapshots, useSnapshotStoreApi } from "../snapshotStore";
+import { formatNumber } from "../../stats/statsModel";
 
 /** Instantáneas del documento: tomar una, compararla con el borrador o restaurarla. */
 export function SnapshotPanel({ nodeId, currentWords }: { nodeId: string; currentWords: number | undefined }) {
@@ -53,8 +54,8 @@ export function SnapshotPanel({ nodeId, currentWords }: { nodeId: string; curren
       {(error || notice) && (
         <p
           role={error ? "alert" : "status"}
-          className={`flex items-start gap-2 rounded-[10px] border px-3 py-2 text-xs ${
-            error ? "border-danger-line bg-danger-tint text-danger-ink" : "border-accent-line bg-[#F2F7F3] text-accent-strong"
+          className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
+            error ? "border-danger-line bg-danger-tint text-danger-ink" : "border-accent-line bg-accent-soft text-accent-strong"
           }`}
         >
           <span className="flex-1">{error?.message ?? notice}</span>
@@ -106,7 +107,7 @@ function SnapshotItem({
   const delta = currentWords === undefined ? null : currentWords - snapshot.wordCount;
 
   return (
-    <li className="group rounded-[10px] border border-line bg-surface-0 px-3 py-2 hover:border-line-strong">
+    <li className="group rounded-lg border border-line bg-surface-0 px-3 py-2 hover:border-line-strong">
       <div className="flex items-center gap-1.5">
         {snapshot.kind === "safety" && (
           <ShieldCheck aria-label="Copia de seguridad automática" className="size-3.5 shrink-0 text-warn-ink" />
@@ -115,14 +116,14 @@ function SnapshotItem({
       </div>
       <div className="mt-0.5 flex items-center gap-1 text-xs text-ink-muted">
         {snapshot.label && <span className="truncate">{date} ·</span>}
-        <span className="shrink-0">{snapshot.wordCount.toLocaleString("es")} palabras</span>
+        <span className="shrink-0">{formatNumber(snapshot.wordCount)} palabras</span>
         {delta !== null && delta !== 0 && (
           <span
             title="Diferencia con el borrador actual"
             className={`shrink-0 ${delta > 0 ? "text-accent-strong" : "text-danger-ink"}`}
           >
             ({delta > 0 ? "+" : "−"}
-            {Math.abs(delta).toLocaleString("es")} ahora)
+            {formatNumber(Math.abs(delta))} ahora)
           </span>
         )}
         <span className="flex-1" />

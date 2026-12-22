@@ -4,6 +4,8 @@ import { useId, useState, type ReactNode } from "react";
 import type {
   BinderSnapshot,
   CompileConfig,
+  CompilePreviewEntry,
+  ExportFormat,
   PageSize,
   SectionLayout,
   Separator,
@@ -20,7 +22,7 @@ import {
   updateLayout,
 } from "../compileModel";
 
-const INPUT = "field h-9 bg-white text-[13px] font-normal text-ink disabled:opacity-50";
+const INPUT = "field h-9 bg-surface-0 text-[13px] font-normal text-ink disabled:opacity-50";
 
 export interface OptionsProps {
   config: CompileConfig;
@@ -28,17 +30,19 @@ export interface OptionsProps {
   binder: BinderSnapshot | null;
   selectedLayout: string;
   onSelectLayout(id: string): void;
+  /** Lo que la vista previa deja fuera. */
+  excluded: readonly CompilePreviewEntry[];
 }
 
 /** Panel izquierdo del diálogo: todo lo que se puede configurar. */
 export function CompileOptions(props: OptionsProps) {
   return (
-    <div className="flex flex-col gap-6 p-5">
+    <div className="flex flex-col px-5 pb-5">
       <FormatPicker {...props} />
       <ScopePicker {...props} />
-      <FilterPicker {...props} />
       <LayoutEditor {...props} />
       <DocumentForm {...props} />
+      <FilterPicker {...props} />
     </div>
   );
 }
@@ -46,8 +50,8 @@ export function CompileOptions(props: OptionsProps) {
 function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h3 id={id} className="section-label">
+    <section aria-labelledby={id} className="flex flex-col gap-2 border-b border-line py-4 last:border-b-0">
+      <h3 id={id} className="section-label !text-ink">
         {title}
       </h3>
       {hint && <p className="-mt-1 text-xs text-ink-muted">{hint}</p>}
@@ -58,7 +62,7 @@ function Group({ title, hint, children }: { title: string; hint?: string; childr
 
 function Field({ label, children, inline = false }: { label: string; children: ReactNode; inline?: boolean }) {
   return (
-    <label className={inline ? "flex items-center gap-2 text-sm" : "flex flex-col gap-1 text-xs text-ink-muted"}>
+    <label className={inline ? "flex items-center gap-2 text-[13px]" : "flex flex-col gap-1 text-xs text-ink-muted"}>
       {inline ? children : <span>{label}</span>}
       {inline ? <span>{label}</span> : children}
     </label>
@@ -68,7 +72,7 @@ function Field({ label, children, inline = false }: { label: string; children: R
 function Check({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange(v: boolean): void; disabled?: boolean }) {
   return (
     <Field label={label} inline>
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="accent-[var(--color-accent)]" />
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="size-3.5 accent-[var(--color-accent)]" />
     </Field>
   );
 }
@@ -77,29 +81,19 @@ function Check({ label, checked, onChange, disabled }: { label: string; checked:
 
 function FormatPicker({ config, onChange }: OptionsProps) {
   return (
-    <Group title="Formato">
-      <div role="radiogroup" aria-label="Formato de salida" className="grid grid-cols-4 gap-2">
-        {FORMATS.map((format) => {
-          const active = config.format === format;
-          return (
-            <button
-              key={format}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              title={FORMAT_INFO[format].hint}
-              onClick={() => onChange({ ...config, format })}
-              className={`h-12 rounded-xl border text-[13px] font-semibold transition-colors ${
-                active
-                  ? "border-accent bg-accent-soft text-accent-strong shadow-[inset_0_0_0_1px_var(--color-accent)]"
-                  : "border-line bg-card text-ink-soft hover:border-line-strong hover:text-ink"
-              }`}
-            >
-              {format === "docx" ? "DOCX" : format === "markdown" ? "MD" : FORMAT_INFO[format].label}
-            </button>
-          );
-        })}
-      </div>
+    <Group title="Formato de salida">
+      <select
+        aria-label="Formato de salida"
+        className={INPUT}
+        value={config.format}
+        onChange={(e) => onChange({ ...config, format: e.target.value as ExportFormat })}
+      >
+        {FORMATS.map((format) => (
+          <option key={format} value={format}>
+            {FORMAT_INFO[format].label}
+          </option>
+        ))}
+      </select>
       <p className="text-xs text-ink-muted">{FORMAT_INFO[config.format].hint}.</p>
     </Group>
   );
@@ -114,7 +108,7 @@ function ScopePicker({ config, onChange, binder }: OptionsProps) {
   const value = scope.type === "manuscript" ? "manuscript" : scope.type === "folder" ? `folder:${scope.nodeId}` : `collection:${scope.collectionId}`;
 
   return (
-    <Group title="Alcance">
+    <Group title="Alcance del documento">
       <select
         aria-label="Qué compilar"
         className={INPUT}
@@ -130,7 +124,7 @@ function ScopePicker({ config, onChange, binder }: OptionsProps) {
           onChange({ ...config, scope: next });
         }}
       >
-        <option value="manuscript">Todo el manuscrito</option>
+        <option value="manuscript">Manuscrito completo</option>
         {targets.length > 0 && (
           <optgroup label="Carpeta o capítulo">
             {targets.map((t) => (
@@ -157,7 +151,7 @@ function ScopePicker({ config, onChange, binder }: OptionsProps) {
 
 // ---------------------------------------------------------------- Filtros
 
-function FilterPicker({ config, onChange, binder }: OptionsProps) {
+function FilterPicker({ config, onChange, binder, excluded }: OptionsProps) {
   const filter = config.filter;
   const statuses = binder?.taxonomy.statuses ?? [];
   const setFilter = (patch: Partial<CompileConfig["filter"]>) => onChange({ ...config, filter: { ...filter, ...patch } });
@@ -165,7 +159,7 @@ function FilterPicker({ config, onChange, binder }: OptionsProps) {
     setFilter({ statusIds: filter.statusIds.includes(id) ? filter.statusIds.filter((s) => s !== id) : [...filter.statusIds, id] });
 
   return (
-    <Group title="Filtros">
+    <Group title="Filtros y exclusiones">
       <Check
         label="Respetar «Incluir en la compilación»"
         checked={filter.respectIncludeInCompile}
@@ -200,6 +194,14 @@ function FilterPicker({ config, onChange, binder }: OptionsProps) {
           )}
         </>
       )}
+      {excluded.length > 0 && (
+        <div className="text-xs">
+          <p className="font-medium">Elementos excluidos</p>
+          <p className="mt-0.5 line-clamp-2 text-ink-muted" title={excluded.map((e) => e.title).join("\n")}>
+            {excluded.length} {excluded.length === 1 ? "excluido" : "excluidos"} ({excluded.map((e) => e.title).join(", ")})
+          </p>
+        </div>
+      )}
     </Group>
   );
 }
@@ -212,7 +214,7 @@ function LayoutEditor({ config, onChange, selectedLayout, onSelectLayout }: Opti
   const set = (patch: Partial<SectionLayout>) => onChange(updateLayout(config, layout.id, patch));
 
   return (
-    <Group title="Section Layouts" hint="Cómo se formatea cada tipo de sección.">
+    <Group title="Section Layouts (estructura de secciones)" hint="Cómo se formatea cada tipo de sección.">
       <div className="grid grid-cols-2 gap-2">
         {SECTION_TYPES.map(({ type, label }) => (
           <Field key={type} label={label}>

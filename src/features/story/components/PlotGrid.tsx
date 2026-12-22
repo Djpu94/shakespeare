@@ -1,10 +1,24 @@
-import { AlertTriangle, ArrowDown, ArrowUp, ExternalLink, Info, Plus, Table2, X } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ChartColumn,
+  CirclePlus,
+  ClipboardCopy,
+  ExternalLink,
+  Filter,
+  Info,
+  Plus,
+  X,
+} from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 
 import type { BinderNodeMeta, PlotCell, PlotLine } from "../../../types/backend";
 import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
-import { NodeIcon } from "../../binder/components/NodeIcon";
+import { sceneTrail, splitTitle } from "../../binder/sceneLabel";
+import { useShell } from "../../shell/shellStore";
 import { formatNumber } from "../../stats/statsModel";
+import { useStatsStoreApi } from "../../stats/statsStore";
 import {
   cellKey,
   emptyCell,
@@ -15,6 +29,7 @@ import {
   plotRows,
   roleInfo,
   rowsAfterMove,
+  solidTone,
   type PlotGridAlert,
 } from "../plotGridModel";
 import { characterIds, labelOf, PLOT_CATEGORIES, titleOf } from "../storyModel";
@@ -22,7 +37,7 @@ import { escaletaOf, plotCellsOf, plotLinesOf, useStory, useStoryStoreApi } from
 import { BeatTag } from "./BeatTag";
 import { PlotCellEditor } from "./PlotCellEditor";
 import { newPlotLineInput, PlotLineForm } from "./PlotLineForm";
-import { EmptyState, initialsOf, PrimaryButton, ViewHeader } from "./storyFields";
+import { EmptyState, ViewHeader } from "./storyFields";
 
 /** Columna de la cabecera de fila (título de la escena). */
 const HEADER_COL = -1;
@@ -52,9 +67,21 @@ export function PlotGrid() {
   const escaleta = useStory(escaletaOf);
   const selectedLineId = useStory((s) => s.selectedLineId);
 
-  const rows = useMemo(() => plotRows(index), [index]);
+  const statuses = useBinder((s) => s.snapshot?.taxonomy.statuses);
+  const sheets = useStory((s) => s.story?.characters);
+  const stats = useStatsStoreApi();
+  const [castId, setCastId] = useState("");
+
+  const allRows = useMemo(() => plotRows(index), [index]);
   const cellMap = useMemo(() => indexCells(cells), [cells]);
-  const alerts = useMemo(() => plotGridAlerts(lines, cellMap, rows, index), [lines, cellMap, rows, index]);
+  const alerts = useMemo(() => plotGridAlerts(lines, cellMap, allRows, index), [lines, cellMap, allRows, index]);
+  // Filtro por personaje: escenas de su ficha o donde alguna celda lo nombra.
+  const rows = useMemo(() => {
+    if (!castId) return allRows;
+    const own = new Set(sheets?.find((c) => c.nodeId === castId)?.sceneIds);
+    for (const cell of cells) if (cell.characterIds.includes(castId)) own.add(cell.nodeId);
+    return allRows.filter((id) => own.has(id));
+  }, [allRows, castId, sheets, cells]);
   const { byLine, idleRows, gapCells } = useMemo(() => groupAlerts(alerts), [alerts]);
   const beatOf = useMemo(() => {
     const map = new Map<string, RowBeat>();
@@ -70,9 +97,12 @@ export function PlotGrid() {
   const movable = useMemo(
     () =>
       new Map(
-        rows.map((id) => [id, { up: rowsAfterMove(index, rows, id, -1), down: rowsAfterMove(index, rows, id, 1) }]),
+        allRows.map((id) => [
+          id,
+          { up: rowsAfterMove(index, allRows, id, -1), down: rowsAfterMove(index, allRows, id, 1) },
+        ]),
       ),
-    [index, rows],
+    [index, allRows],
   );
   const characters = useMemo(() => characterIds(index).map((id) => ({ id, title: titleOf(index, id) })), [index]);
 
@@ -101,6 +131,7 @@ export function PlotGrid() {
   // Salto desde la escaleta: se lleva la fila a la vista, se resalta y recibe el foco.
   useEffect(() => {
     if (focus?.kind !== "row") return;
+    setCastId("");
     setFlashRow(focus.id);
     focusAt({ row: focus.id, col: HEADER_COL });
     const timer = setTimeout(() => setFlashRow(null), FLASH_MS);
@@ -224,6 +255,7 @@ export function PlotGrid() {
       }
       return;
     }
+    setCastId("");
     const col = alert.lineId ? lines.findIndex((l) => l.id === alert.lineId) : HEADER_COL;
     focusAt({ row: alert.nodeId, col });
   };
@@ -233,42 +265,89 @@ export function PlotGrid() {
     if (id) setPanel("line");
   };
 
+  /** La matriz como tabla para pegarla en Excel, Sheets o un documento. */
+  const copyMatrix = async () => {
+    const clean = (text: string) => text.replace(/\s+/g, " ").trim();
+    const table = [
+      ["Escena", ...lines.map((l) => l.title)],
+      ...rows.map((id) => [
+        titleOf(index, id),
+        ...lines.map((l) => {
+          const cell = cellMap.get(cellKey(id, l.id));
+          return isActive(cell) ? `${roleInfo(cell.role).label} (${cell.intensity}/${MAX_INTENSITY}) ${cell.summary}` : "";
+        }),
+      ]),
+    ];
+    const { notify } = useShell.getState();
+    try {
+      await navigator.clipboard.writeText(table.map((row) => row.map(clean).join("\t")).join("\n"));
+      notify({ tone: "success", title: "Matriz copiada", body: "Pégala en una hoja de cálculo o en un documento." });
+    } catch {
+      notify({ tone: "alert", title: "No se pudo copiar la matriz" });
+    }
+  };
+
   const editingLine = editing ? lines[editing.pos.col] : undefined;
   const editingCell = editing ? cellAt(editing.pos) : undefined;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <ViewHeader
-        title="Plot Grid"
-        icon={Table2}
-        subtitle={`${rows.length} ${rows.length === 1 ? "escena" : "escenas"} × ${lines.length} ${lines.length === 1 ? "trama" : "tramas"}`}
+        title="Matriz de Escenas (filas) × Tramas (columnas)"
+        subtitle={`${rows.length} ${rows.length === 1 ? "escena" : "escenas"}${castId ? ` con ${titleOf(index, castId)}` : ""} • ${lines.length} ${lines.length === 1 ? "trama" : "tramas"} • ${alerts.length} ${alerts.length === 1 ? "alerta" : "alertas"} de coherencia`}
       >
+        <button type="button" className="act" onClick={() => void create()}>
+          <CirclePlus className="size-4" aria-hidden /> Añadir trama
+        </button>
+        <label className="act">
+          <Filter className="size-4" aria-hidden />
+          <select aria-label="Filtrar por personaje" value={castId} onChange={(e) => setCastId(e.target.value)}>
+            <option value="">Filtrar por personaje</option>
+            {characters.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="act" disabled={lines.length === 0} onClick={() => void copyMatrix()}>
+          <ClipboardCopy className="size-4" aria-hidden /> Copiar matriz
+        </button>
+        <button type="button" className="act" onClick={() => stats.getState().setPanelOpen(true)}>
+          <ChartColumn className="size-4" aria-hidden /> Ver estadísticas
+        </button>
         <button
           type="button"
           aria-pressed={panel === "alerts"}
           onClick={() => setPanel(panel === "alerts" ? null : "alerts")}
-          className={`btn ${warnings > 0 ? "border-warn-line text-warn-ink" : "text-ink-muted"} ${
-            panel === "alerts" ? (warnings > 0 ? "bg-warn-soft" : "bg-surface-2") : ""
-          }`}
+          className="act"
         >
-          <AlertTriangle className="size-3.5" aria-hidden />
-          Alertas ({alerts.length})
+          <AlertTriangle className={`size-4 ${warnings > 0 ? "!text-warn-ink" : ""}`} aria-hidden /> Alertas ({alerts.length})
         </button>
-        <PrimaryButton icon={Plus} onClick={() => void create()}>
-          Nueva trama
-        </PrimaryButton>
       </ViewHeader>
+      {lines.length > 0 && (
+        <ul aria-label="Tramas" className="flex shrink-0 flex-wrap gap-x-5 gap-y-1 bg-canvas px-5 pt-2.5 text-xs text-ink-soft">
+          {lines.map((line) => (
+            <li key={line.id} className="flex items-center gap-1.5">
+              <span aria-hidden className="size-2 rounded-full" style={{ background: line.color ?? "var(--color-accent)" }} />
+              {line.title} <span className="text-ink-muted">({labelOf(PLOT_CATEGORIES, line.category)})</span>
+            </li>
+          ))}
+        </ul>
+      )}
 
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
-          <div ref={scroller} className="relative min-h-0 flex-1 overflow-auto">
+          <div ref={scroller} className="relative m-3 mt-2.5 min-h-0 flex-1 overflow-auto rounded-lg border border-line bg-canvas">
             {lines.length === 0 ? (
               <EmptyState>
                 Crea una trama (la principal, una subtrama, el arco de un personaje…) para seguir cómo participa en cada
                 escena.
               </EmptyState>
             ) : rows.length === 0 ? (
-              <EmptyState>El manuscrito aún no tiene escenas.</EmptyState>
+              <EmptyState>
+                {castId ? `Ninguna escena nombra a ${titleOf(index, castId)}.` : "El manuscrito aún no tiene escenas."}
+              </EmptyState>
             ) : (
               <table
                 role="grid"
@@ -276,20 +355,21 @@ export function PlotGrid() {
                 aria-rowcount={rows.length + 1}
                 aria-colcount={lines.length + 1}
                 onKeyDown={onKeyDown}
-                className="border-separate border-spacing-0 bg-surface-0 text-[12.5px]"
+                className="w-full border-separate border-spacing-0 text-[12.5px]"
               >
                 <thead>
                   <tr>
                     <th
                       scope="col"
-                      className="sticky top-0 left-0 z-30 h-[58px] w-72 min-w-72 border-r border-b border-line bg-canvas px-3.5 text-left align-middle"
+                      className="sticky top-0 left-0 z-30 h-14 w-60 min-w-44 border-r border-b border-line bg-surface-1 px-3.5 text-left align-middle max-sm:w-44"
                     >
-                      <span className="section-label">Escena</span>
+                      <span className="section-label">Escena / Capítulo</span>
                     </th>
-                    {lines.map((line) => (
+                    {lines.map((line, i) => (
                       <ColumnHeader
                         key={line.id}
                         line={line}
+                        letter={LETTERS[i] ?? String(i + 1)}
                         alerts={byLine.get(line.id) ?? NO_ALERTS}
                         selected={showLine && line.id === selectedLine?.id}
                         onSelect={() => {
@@ -302,13 +382,14 @@ export function PlotGrid() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((id, i) => {
+                  {rows.map((id) => {
                     const node = index.nodes[id]!;
                     return (
                       <GridRow
                         key={id}
                         node={node}
-                        position={i + 1}
+                        trail={sceneTrail(index, id)}
+                        status={statuses?.find((t) => t.id === node.statusId)?.name}
                         words={totals[id] ?? 0}
                         beat={beatOf.get(id)}
                         flash={flashRow === id}
@@ -354,7 +435,7 @@ export function PlotGrid() {
             )}
           </div>
           {lines.length > 0 && rows.length > 0 && (
-            <footer className="flex h-8 shrink-0 items-center gap-2.5 overflow-hidden border-t border-line bg-surface-1 px-4 text-[11.5px] text-ink-muted">
+            <footer className="hidden h-7 shrink-0 items-center gap-2 overflow-hidden px-4 pb-2 text-[11px] whitespace-nowrap text-ink-muted lg:flex">
               <Kbd>↑↓←→</Kbd> moverse <Kbd>Intro</Kbd> editar <Kbd>Espacio</Kbd> marcar <Kbd>1–5</Kbd> intensidad
               <Kbd>Supr</Kbd> vaciar <Kbd>Alt+↑↓</Kbd> mover escena
             </footer>
@@ -365,7 +446,8 @@ export function PlotGrid() {
         {showLine && selectedLine && (
           <aside
             aria-label="Detalle de la trama"
-            className="flex w-[22rem] shrink-0 flex-col border-l border-line bg-panel"
+            data-side="right"
+            className="side-panel flex w-[21rem] flex-col border-l border-line bg-surface-1"
           >
             <PanelHeader title="Trama" closeLabel="Cerrar detalle de la trama" onClose={() => setPanel(null)} />
             <div className="min-h-0 flex-1 overflow-y-auto">
@@ -408,7 +490,7 @@ function Kbd({ children }: { children: string }) {
 function PanelHeader({ title, closeLabel, onClose }: { title: string; closeLabel: string; onClose(): void }) {
   return (
     <header className="flex h-12 shrink-0 items-center px-4 pt-1">
-      <span className="serif-title flex-1 text-base">{title}</span>
+      <span className="flex-1 text-sm font-semibold">{title}</span>
       <button
         type="button"
         aria-label={closeLabel}
@@ -421,51 +503,48 @@ function PanelHeader({ title, closeLabel, onClose }: { title: string; closeLabel
   );
 }
 
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+/** Cabecera de trama: fondo liso de su color, oscurecido lo justo para leer el texto blanco. */
 function ColumnHeader({
   line,
+  letter,
   alerts,
   selected,
   onSelect,
 }: {
   line: PlotLine;
+  letter: string;
   alerts: readonly PlotGridAlert[];
   selected: boolean;
   onSelect(): void;
 }) {
-  const color = line.color ?? "var(--color-accent)";
   const warnings = alerts.filter((a) => a.severity === "warning");
   return (
-    <th
-      scope="col"
-      className={`sticky top-0 z-20 h-[58px] w-56 min-w-56 border-r border-b border-line p-0 text-left align-middle ${
-        warnings.length > 0 ? "bg-warn-soft" : "bg-canvas"
-      }`}
-    >
+    <th scope="col" className="sticky top-0 z-20 h-14 w-56 min-w-56 border-r border-b border-line p-0 text-left align-middle" style={{ background: solidTone(line.color) }}>
       <button
         type="button"
         aria-pressed={selected}
         aria-label={`Trama ${line.title}`}
         title={alerts.length > 0 ? alerts.map((a) => a.message).join("\n") : "Ver y editar la trama"}
         onClick={onSelect}
-        className={`flex w-full items-start gap-2 px-3.5 py-2 text-left transition-colors hover:bg-surface-2/50 ${
-          selected ? "shadow-[inset_0_-2px_0_var(--color-accent)]" : ""
+        className={`flex h-full w-full cursor-pointer items-center gap-2 px-3.5 text-left text-white transition-colors hover:bg-white/10 ${
+          selected ? "shadow-[inset_0_-4px_0_rgb(255_255_255/0.75)]" : ""
         }`}
       >
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-[7px] truncate text-[13px] font-semibold text-ink">
-            <span aria-hidden className="size-2.5 shrink-0 rounded-[3px]" style={{ background: color }} />
-            <span className="truncate">{line.title}</span>
+          <span className="block truncate text-[11px] font-medium tracking-[0.05em] uppercase">
+            {line.category === "main" ? "Trama principal" : `Trama ${letter}`}:
           </span>
-          <span className="block truncate text-[11.5px] font-normal text-ink-muted">
-            {labelOf(PLOT_CATEGORIES, line.category)}
-          </span>
-          {warnings.length > 0 && (
-            <span className="mt-0.5 flex items-center gap-1 text-[11.5px] font-medium text-warn-ink">
-              <AlertTriangle className="size-3 shrink-0" aria-hidden />
-              {warnings.length === 1 ? "1 alerta" : `${warnings.length} alertas`}
-            </span>
-          )}
+          <span className="block truncate text-[14.5px] font-semibold">{line.title}</span>
         </span>
+        {warnings.length > 0 && (
+          <span className="flex shrink-0 items-center gap-1 rounded-[5px] bg-black/25 px-1.5 py-0.5 text-[11px]">
+            <AlertTriangle className="size-3" aria-hidden />
+            {warnings.length}
+            <span className="sr-only">{warnings.length === 1 ? "alerta" : "alertas"}</span>
+          </span>
+        )}
       </button>
     </th>
   );
@@ -473,7 +552,8 @@ function ColumnHeader({
 
 interface GridRowProps {
   node: BinderNodeMeta;
-  position: number;
+  trail: string;
+  status: string | undefined;
   words: number;
   beat: RowBeat | undefined;
   /** Recién llegada desde la escaleta. */
@@ -510,7 +590,6 @@ const FLASH_MS = 2400;
  */
 const GridRow = memo(function GridRow(props: GridRowProps) {
   const { node, lines, cells, gaps, tabCol, activeCol, idle } = props;
-  const chapter = node.kind === "chapter";
   const headerPos = `${node.id}|${HEADER_COL}`;
   return (
     <tr data-flash={props.flash || undefined}>
@@ -519,54 +598,48 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
         data-pos={headerPos}
         tabIndex={tabCol === HEADER_COL ? 0 : -1}
         onFocus={() => props.onFocusCell(HEADER_COL)}
-        className={`group/row sticky left-0 z-10 w-72 min-w-72 scroll-mt-16 scroll-ml-0 border-r border-b border-line-soft px-3.5 py-2.5 text-left align-top font-normal outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset ${
+        className={`group/row sticky left-0 z-10 w-60 max-w-60 min-w-44 scroll-mt-16 scroll-ml-0 border-r border-b border-line px-3.5 py-3 text-left align-middle font-normal outline-none transition-shadow max-sm:w-44 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset ${
           props.flash
             ? "bg-accent-soft shadow-[inset_3px_0_0_var(--color-accent)]"
             : idle
               ? "bg-warn-tint shadow-[inset_3px_0_0_var(--color-warn)]"
-              : chapter
-                ? "bg-panel"
-                : "bg-surface-0"
+              : "bg-canvas"
         }`}
       >
-        <div className="flex items-start gap-2">
-          <span className="mt-0.5 w-6 shrink-0 text-right text-[11px] tabular-nums text-ink-muted">
-            {props.position}
-          </span>
-          <NodeIcon node={node} />
-          <span className={`min-w-0 flex-1 truncate ${chapter ? "font-semibold" : ""}`} title={node.title}>
-            {node.title}
-          </span>
-          <span className="flex shrink-0 opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">
-            <RowButton label={`Subir «${node.title}»`} disabled={!props.canUp} onClick={() => props.onMove(-1)}>
-              <ArrowUp className="size-3.5" />
-            </RowButton>
-            <RowButton label={`Bajar «${node.title}»`} disabled={!props.canDown} onClick={() => props.onMove(1)}>
-              <ArrowDown className="size-3.5" />
-            </RowButton>
-            <RowButton label={`Abrir «${node.title}»`} onClick={props.onOpen}>
-              <ExternalLink className="size-3.5" />
-            </RowButton>
-          </span>
-        </div>
-        <div className="ml-8 mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
-          {props.beat && (
-            <button
-              type="button"
-              tabIndex={-1}
-              title="Ver el beat en la escaleta"
-              aria-label={`Ver el beat «${props.beat.label}» en la escaleta`}
-              onClick={() => props.onBeat(props.beat!.id)}
-              className="rounded-full hover:ring-1 hover:ring-accent/60"
-            >
-              <BeatTag tag={props.beat.label} />
-            </button>
-          )}
-          <span className="tabular-nums">{formatNumber(props.words)} pal.</span>
-        </div>
+        <p className="truncate pr-16 text-xs text-ink-muted">{props.trail || "Manuscrito"}</p>
+        <p className="line-clamp-2 font-serif text-[17px] leading-snug font-medium" title={node.title}>
+          {splitTitle(node.title).name}
+        </p>
+        <p className="text-xs text-ink-muted tabular-nums">
+          {props.status && `${props.status} • `}
+          {formatNumber(props.words)} palabras
+        </p>
+        <span className="absolute top-2 right-2 flex opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">
+          <RowButton label={`Subir «${node.title}»`} disabled={!props.canUp} onClick={() => props.onMove(-1)}>
+            <ArrowUp className="size-3.5" />
+          </RowButton>
+          <RowButton label={`Bajar «${node.title}»`} disabled={!props.canDown} onClick={() => props.onMove(1)}>
+            <ArrowDown className="size-3.5" />
+          </RowButton>
+          <RowButton label={`Abrir «${node.title}»`} onClick={props.onOpen}>
+            <ExternalLink className="size-3.5" />
+          </RowButton>
+        </span>
+        {props.beat && (
+          <button
+            type="button"
+            tabIndex={-1}
+            title="Ver el beat en la escaleta"
+            aria-label={`Ver el beat «${props.beat.label}» en la escaleta`}
+            onClick={() => props.onBeat(props.beat!.id)}
+            className="mt-1.5 flex max-w-full cursor-pointer rounded-[5px] hover:ring-1 hover:ring-accent/60"
+          >
+            <BeatTag tag={props.beat.label} />
+          </button>
+        )}
         {idle && (
-          <p className="ml-8 mt-1 flex items-center gap-1 text-[11px] text-warn-ink">
-            <AlertTriangle className="size-3" aria-hidden /> Escena sin avance de trama
+          <p className="mt-1.5 flex items-center gap-1 text-[11px] text-warn-ink">
+            <AlertTriangle className="size-3 shrink-0" aria-hidden /> Escena sin avance de trama
           </p>
         )}
       </th>
@@ -595,7 +668,8 @@ const GridRow = memo(function GridRow(props: GridRowProps) {
 function sameRow(a: GridRowProps, b: GridRowProps): boolean {
   if (
     a.node !== b.node ||
-    a.position !== b.position ||
+    a.trail !== b.trail ||
+    a.status !== b.status ||
     a.words !== b.words ||
     a.beat?.id !== b.beat?.id ||
     a.beat?.label !== b.beat?.label ||
@@ -675,9 +749,9 @@ function GridCell({
   onFocus(): void;
   onEdit(): void;
 }) {
-  const color = line.color ?? "#3F6B58";
   const role = cell ? roleInfo(cell.role) : null;
   const present = isActive(cell);
+  const cast = cell?.characterIds.map((id) => names.nodes[id]?.title.split(" ")[0]).filter(Boolean).join(", ");
   const label = cell
     ? `«${line.title}» en «${sceneTitle}»: ${role!.label}${present ? `, intensidad ${cell.intensity}` : ""}${cell.summary ? `. ${cell.summary}` : ""}`
     : `«${line.title}» en «${sceneTitle}»: vacía`;
@@ -692,75 +766,49 @@ function GridCell({
       onFocus={onFocus}
       onDoubleClick={onEdit}
       title={inGap ? "Hueco: la trama lleva demasiadas escenas sin aparecer" : undefined}
-      className={`group/cell h-[5.75rem] w-56 min-w-56 scroll-mt-16 scroll-ml-72 border-r border-b border-line-soft px-3 py-2.5 align-top outline-none ${
-        active ? "relative z-[1] shadow-[inset_0_0_0_2px_var(--color-accent)]" : ""
-      } ${inGap && !present ? "bg-warn-tint" : "bg-surface-0 hover:bg-card"}`}
+      className="group/cell h-28 w-56 min-w-56 scroll-mt-16 scroll-ml-60 cursor-pointer border-r border-b border-line p-2.5 align-top outline-none"
     >
       {cell ? (
-        <div className={`flex h-full flex-col gap-1.5 ${present ? "" : "rounded-lg border border-dashed border-line-strong px-2 py-1.5"}`}>
-          <div className="flex items-center gap-1.5">
-            <span
-              className={`chip h-[22px] px-[9px] text-[11.5px] font-semibold ${present ? "" : role!.pill}`}
-              style={
-                present
-                  ? {
-                      background: `color-mix(in srgb, ${color} 16%, #fffcf6)`,
-                      color: `color-mix(in srgb, ${color} 72%, #2a251f)`,
-                    }
-                  : undefined
-              }
-            >
-              {role!.label}
-            </span>
-          </div>
-          {cell.summary && (
-            <p className={`line-clamp-2 text-[12.5px] leading-[1.4] ${present ? "text-ink" : "text-ink-muted italic"}`}>
-              {cell.summary}
+        <div
+          className={`flex h-full flex-col gap-1.5 rounded-lg border px-3 py-2.5 ${
+            active ? "ring-2 ring-focus" : ""
+          } ${present ? "border-line bg-card shadow-[var(--shadow-card)]" : "border-dashed border-line-strong bg-surface-1/60"}`}
+        >
+          <p className={`line-clamp-4 text-[12.5px] leading-[1.4] ${present ? "" : "text-ink-muted italic"}`}>
+            {cell.summary || role!.label}
+          </p>
+          {present && (
+            <p className="text-[11.5px] leading-normal text-ink-muted">
+              <span title={`${role!.label} • intensidad ${cell.intensity} de ${MAX_INTENSITY}`}>
+                Intensidad:{" "}
+                <span aria-hidden className="inline-flex gap-[2px]">
+                  {Array.from({ length: MAX_INTENSITY }, (_, i) => (
+                    <span key={i} className={`size-2 rounded-full border border-ink-muted ${i < cell.intensity ? "bg-ink-muted" : ""}`} />
+                  ))}
+                </span>
+              </span>
+              {cast && ` | ${cast}`}
             </p>
           )}
-          {present && <IntensityMeter value={cell.intensity} color={color} />}
-          {cell.characterIds.length > 0 && (
-            <div className="mt-auto flex -space-x-1">
-              {cell.characterIds.slice(0, 4).map((id) => (
-                <span
-                  key={id}
-                  title={names.nodes[id]?.title}
-                  className="grid size-[18px] place-items-center rounded-full bg-surface-1 text-[8px] font-bold text-ink-soft ring-2 ring-surface-0"
-                >
-                  {initialsOf(names.nodes[id]?.title ?? "?")}
-                </span>
-              ))}
-              {cell.characterIds.length > 4 && (
-                <span className="pl-1.5 text-[10px] text-ink-muted">+{cell.characterIds.length - 4}</span>
-              )}
-            </div>
-          )}
+          {present && cell.summary && <p className="mt-auto text-[11px] text-ink-faint">{role!.label}</p>}
         </div>
       ) : (
-        <div aria-hidden className="grid h-full place-items-center text-lg text-[#C9BDAA]">
-          {active ? <Plus className="size-4 text-accent" /> : (
-            <>
-              <span className="group-hover/cell:hidden">·</span>
-              <Plus className="hidden size-4 text-ink-muted group-hover/cell:block" />
-            </>
+        <div
+          aria-hidden
+          className={`grid h-full place-items-center rounded-lg border border-dashed ${
+            active ? "ring-2 ring-focus" : ""
+          } ${inGap ? "border-warn bg-warn-tint text-warn-ink" : "border-line-strong bg-surface-1/70 text-ink-muted"}`}
+        >
+          {inGap ? (
+            <span className="flex items-center gap-1.5 text-[11px]">
+              <AlertTriangle className="size-3" /> Hueco en la trama
+            </span>
+          ) : (
+            <Plus className={`size-4 ${active ? "" : "opacity-0 group-hover/cell:opacity-100"}`} />
           )}
         </div>
       )}
     </td>
-  );
-}
-
-function IntensityMeter({ value, color }: { value: number; color: string }) {
-  return (
-    <span aria-hidden className="mt-auto flex gap-[3px]" title={`Intensidad ${value} / ${MAX_INTENSITY}`}>
-      {Array.from({ length: MAX_INTENSITY }, (_, i) => (
-        <span
-          key={i}
-          className="size-[7px] rounded-full"
-          style={i < value ? { background: color } : { boxShadow: `inset 0 0 0 1.25px ${color}`, opacity: 0.55 }}
-        />
-      ))}
-    </span>
   );
 }
 
@@ -774,10 +822,10 @@ function AlertsPanel({
   onClose(): void;
 }) {
   return (
-    <aside aria-label="Alertas de coherencia" className="flex w-[300px] shrink-0 flex-col border-l border-line bg-panel">
+    <aside aria-label="Alertas de coherencia" data-side="right" className="side-panel flex w-[300px] flex-col border-l border-line bg-surface-1">
       <PanelHeader title={`Alertas (${alerts.length})`} closeLabel="Cerrar alertas" onClose={onClose} />
       {alerts.length === 0 ? (
-        <p className="m-4 rounded-xl border border-accent-line bg-[#F2F7F3] p-4 text-[13px] leading-relaxed text-accent-strong">
+        <p className="m-4 rounded-lg border border-accent-line bg-accent-soft p-4 text-[13px] leading-relaxed text-accent-strong">
           Todo en orden: ninguna trama se pierde y cada escena avanza alguna.
         </p>
       ) : (
@@ -787,14 +835,14 @@ function AlertsPanel({
               <button
                 type="button"
                 onClick={() => onJump(alert)}
-                className={`flex w-full items-start gap-2.5 rounded-xl border px-3.5 py-3 text-left text-[13px] leading-snug transition-colors ${
+                className={`flex w-full items-start gap-2.5 rounded-lg border px-3.5 py-3 text-left text-[13px] leading-snug transition-colors ${
                   alert.severity === "warning"
                     ? "border-warn-line bg-warn-tint hover:bg-warn-soft"
                     : "border-line bg-surface-0 hover:border-line-strong"
                 }`}
               >
                 {alert.severity === "warning" ? (
-                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#9A5F0E]" aria-hidden />
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn-ink" aria-hidden />
                 ) : (
                   <Info className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
                 )}

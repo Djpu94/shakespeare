@@ -20,7 +20,7 @@ export function StoryWorkspace() {
           {error.message}
         </p>
       )}
-      <div className="min-h-0 flex-1">
+      <div className="@container/view min-h-0 flex-1">
         {!loaded ? (
           <p className="flex items-center gap-2 p-8 text-sm text-ink-muted">
             <BookOpenText className="size-4 animate-pulse" aria-hidden /> Cargando la biblia del proyecto…

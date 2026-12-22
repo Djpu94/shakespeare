@@ -1,5 +1,6 @@
 import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 
+import { docViewStyle, useDocView } from "../docView";
 import { useEditorStoreApi, useEditorUi, type PaneId } from "../editorStore";
 import { EditorPane } from "./EditorPane";
 import { FocusModeBar } from "./FocusModeBar";
@@ -22,7 +23,8 @@ export function SplitEditor() {
   const typewriter = useEditorUi((s) => s.typewriter);
 
   const vertical = orientation === "vertical";
-  const style = { "--editor-width": focusMode ? `${focusWidth}px` : "46rem" } as CSSProperties;
+  const view = useDocView();
+  const style = { ...docViewStyle(view), "--editor-width": `${focusWidth}px` } as CSSProperties;
 
   const paneStyle = (pane: PaneId): CSSProperties => {
     if (!isSplit || focusMode) return { flex: "1 1 0%" };
@@ -35,8 +37,9 @@ export function SplitEditor() {
     <div
       style={style}
       data-focus-mode={focusMode || undefined}
+      data-indent={view.indent || undefined}
       data-typewriter={(focusMode && typewriter) || undefined}
-      className={`editor-area relative flex h-full min-h-0 ${vertical ? "flex-row" : "flex-col"}`}
+      className={`editor-area relative flex h-full min-h-0 ${focusMode ? "pb-9" : ""} ${vertical ? "flex-row" : "flex-col"}`}
     >
       <div style={paneStyle("primary")} hidden={hidden("primary")} className="min-h-0 min-w-0">
         <EditorPane pane="primary" />

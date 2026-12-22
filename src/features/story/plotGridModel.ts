@@ -261,3 +261,20 @@ export function rowsAfterMove(index: BinderIndex, rows: readonly string[], id: s
   visit(ROOT_KEY);
   return out;
 }
+
+/** Contraste mínimo del texto blanco sobre la cabecera de una trama (texto grande, WCAG AA). */
+const MIN_CONTRAST = 3;
+
+/** El color de una trama oscurecido lo justo para que se lea texto blanco encima. */
+export function solidTone(color: string | null): string {
+  const hex = /^#([0-9a-f]{6})$/i.exec(color ?? "")?.[1];
+  if (!hex) return "#1f4d3a";
+  let rgb = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const luminance = () =>
+    rgb
+      .map((v) => v / 255)
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+  while (1.05 / (luminance() + 0.05) < MIN_CONTRAST) rgb = rgb.map((v) => v * 0.97);
+  return `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+}

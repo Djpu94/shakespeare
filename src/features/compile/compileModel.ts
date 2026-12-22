@@ -10,10 +10,10 @@ import type {
 import { indexTree, isInTrash } from "../binder/binderModel";
 
 export const FORMAT_INFO: Record<ExportFormat, { label: string; extensions: string[]; hint: string }> = {
-  markdown: { label: "Markdown", extensions: ["md"], hint: "Texto plano con marcas; ideal para Pandoc o control de versiones" },
-  html: { label: "HTML", extensions: ["html"], hint: "Página autónoma con tipografía cuidada; se imprime bien desde el navegador" },
-  docx: { label: "Word (DOCX)", extensions: ["docx"], hint: "Para editoriales y correctores; estilos editables en Word o LibreOffice" },
-  pdf: { label: "PDF", extensions: ["pdf"], hint: "Maquetado con fuente incrustada, numeración de páginas y portada" },
+  markdown: { label: "Markdown (.md)", extensions: ["md"], hint: "Texto plano con marcas; ideal para Pandoc o control de versiones" },
+  html: { label: "Página web (.html)", extensions: ["html"], hint: "Página autónoma con tipografía cuidada; se imprime bien desde el navegador" },
+  docx: { label: "Documento de Word (.docx)", extensions: ["docx"], hint: "Para editoriales y correctores; estilos editables en Word o LibreOffice" },
+  pdf: { label: "PDF (.pdf)", extensions: ["pdf"], hint: "Maquetado con fuente incrustada, numeración de páginas y portada" },
 };
 
 export const FORMATS: ExportFormat[] = ["docx", "pdf", "html", "markdown"];

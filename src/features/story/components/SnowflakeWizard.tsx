@@ -26,8 +26,8 @@ export function SnowflakeWizard() {
   const go = (to: number) => story.getState().updateSnowflake({ step: to });
 
   return (
-    <div className="flex h-full min-h-0">
-      <nav aria-label="Pasos del Snowflake" className="flex w-[250px] shrink-0 flex-col gap-1 border-r border-line bg-surface-1 px-3 py-5">
+    <div className="flex h-full min-h-0 flex-col @min-[46rem]/view:flex-row">
+      <nav aria-label="Pasos del Snowflake" className="flex shrink-0 flex-col gap-1 border-b border-line bg-surface-1 px-3 py-3 @min-[46rem]/view:w-[250px] @min-[46rem]/view:border-r @min-[46rem]/view:border-b-0 @min-[46rem]/view:py-5">
         <p className="serif-title mx-2.5 flex items-center gap-2 text-lg">
           <Snowflake className="size-4 text-accent" aria-hidden /> Método Snowflake
         </p>
@@ -37,18 +37,18 @@ export function SnowflakeWizard() {
         <div className="mx-2.5 mt-1.5 mb-3 h-1.5 overflow-hidden rounded-full bg-line" aria-hidden>
           <div className="h-full rounded-full bg-accent" style={{ width: `${((step - 1) / (SNOWFLAKE_STEPS.length - 1)) * 100}%` }} />
         </div>
-        <ol className="flex flex-col gap-1">
+        <ol className="no-scrollbar flex gap-1 overflow-x-auto @min-[46rem]/view:flex-col">
           {SNOWFLAKE_STEPS.map((s) => {
             const current = s.step === step;
             const done = s.step < step;
             return (
-              <li key={s.step}>
+              <li key={s.step} className="shrink-0">
                 <button
                   type="button"
                   aria-label={`${s.step}. ${s.title}`}
                   aria-current={current ? "step" : undefined}
                   onClick={() => go(s.step)}
-                  className={`flex min-h-10 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[13px] transition-colors ${
+                  className={`flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors ${
                     current ? "bg-surface-0 font-semibold text-ink" : done ? "text-ink hover:bg-surface-2/70" : "text-ink-muted hover:bg-surface-2/70"
                   }`}
                 >
@@ -59,7 +59,7 @@ export function SnowflakeWizard() {
                         ? "bg-accent-soft text-accent-strong shadow-[inset_0_0_0_1.5px_var(--color-accent)]"
                         : done
                           ? "bg-accent text-white"
-                          : "border-[1.5px] border-[#C9BDAA] text-ink-muted"
+                          : "border-[1.5px] border-line-strong text-ink-muted"
                     }`}
                   >
                     {done ? "✓" : s.step}
@@ -72,7 +72,7 @@ export function SnowflakeWizard() {
         </ol>
       </nav>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <section aria-label={`Paso ${step}: ${info.title}`} className="mx-auto max-w-3xl space-y-4 px-8 py-7">
+        <section aria-label={`Paso ${step}: ${info.title}`} className="mx-auto max-w-3xl space-y-4 px-5 py-5 @min-[46rem]/view:px-8 @min-[46rem]/view:py-7">
           <header>
             <h2 className="serif-title text-[1.625rem] leading-tight">{info.title}</h2>
             <p className="mt-1.5 text-[13.5px] leading-normal text-ink-muted">{info.hint}</p>
@@ -128,7 +128,7 @@ function ParagraphStep({ snowflake }: { snowflake: SnowflakeState }) {
   return (
     <div className="space-y-3">
       {snowflake.premise && (
-        <blockquote className="rounded-xl border border-dashed border-line-strong bg-panel px-3.5 py-3 font-serif text-base leading-normal text-[#3b342c] italic">
+        <blockquote className="rounded-xl border border-dashed border-line-strong bg-panel px-3.5 py-3 font-serif text-base leading-normal text-ink-soft italic">
           «{snowflake.premise}»
         </blockquote>
       )}
@@ -255,7 +255,7 @@ function ScenesStep({ snowflake }: { snowflake: SnowflakeState }) {
                   value={scene.title}
                   placeholder={`Escena ${n + 1}`}
                   onChange={(e) => update(scene.id, { title: e.target.value })}
-                  className="min-w-0 flex-1 rounded-md bg-transparent px-1.5 font-serif text-base font-semibold outline-none hover:bg-surface-1 focus:bg-white focus:ring-2 focus:ring-accent-soft focus:outline-1 focus:outline-accent"
+                  className="min-w-0 flex-1 rounded-md bg-transparent px-1.5 font-serif text-base font-semibold outline-none hover:bg-surface-1 focus:bg-surface-0 focus:ring-2 focus:ring-accent-soft focus:outline-1 focus:outline-accent"
                 />
                 {generated ? (
                   <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] text-accent-strong" title="Creada en el binder">
@@ -313,7 +313,7 @@ function ScenesStep({ snowflake }: { snowflake: SnowflakeState }) {
         </button>
       </div>
 
-      <section aria-label="Volcar al proyecto" className="space-y-3 rounded-[14px] border border-accent-line bg-[#F2F7F3] px-4 py-3.5">
+      <section aria-label="Volcar al proyecto" className="space-y-3 rounded-lg border border-accent-line bg-accent-soft px-4 py-3.5">
         <h3 className="serif-title text-base">Volcar al proyecto</h3>
         <div className="flex flex-wrap items-end gap-2">
           <div className="space-y-1">
@@ -324,7 +324,7 @@ function ScenesStep({ snowflake }: { snowflake: SnowflakeState }) {
               id={parentSelect}
               value={parentId}
               onChange={(e) => setParentId(e.target.value)}
-              className="field h-9 bg-white text-[13px]"
+              className="field h-9 bg-surface-0 text-[13px]"
             >
               {containers.map((id, i) => (
                 <option key={id} value={i === 0 ? "" : id}>

@@ -13,6 +13,7 @@ import {
 } from "../scrivenings/segments";
 import type { EditLedger } from "../editLedger";
 import { EditTracking } from "./editTracking";
+import { FindReplace } from "./findReplace";
 import { TypewriterScroll } from "./typewriterScroll";
 
 export interface ExtensionOptions {
@@ -61,6 +62,7 @@ export function createExtensions({ typewriter, placeholder, scrivenings, trackin
     // Marca el bloque del cursor (`.has-focus`); el modo foco atenúa el resto.
     // En Scrivenings se marcan el segmento y el bloque dentro de él.
     Focus.configure({ className: "has-focus", mode: composite ? "all" : "shallowest" }),
+    FindReplace,
     TypewriterScroll.configure({ isEnabled: typewriter ?? (() => false) }),
     ...(tracking ? [EditTracking.configure(tracking)] : []),
   ];

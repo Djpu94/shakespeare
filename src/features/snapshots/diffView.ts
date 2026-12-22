@@ -37,6 +37,51 @@ export function foldUnchanged(lines: DiffLine[], context = 2, expanded: Readonly
   return rows;
 }
 
+/** Fila de la vista lado a lado: instantánea a la izquierda, borrador a la derecha. */
+export interface DiffPair {
+  left: DiffLine | null;
+  right: DiffLine | null;
+}
+
+/** Empareja lo eliminado con lo añadido en su lugar; lo que no tiene pareja deja hueco. */
+export function pairLines(lines: readonly DiffLine[]): DiffPair[] {
+  const pairs: DiffPair[] = [];
+  let removed: DiffLine[] = [];
+  let added: DiffLine[] = [];
+  const flush = () => {
+    for (let i = 0; i < Math.max(removed.length, added.length); i++) {
+      pairs.push({ left: removed[i] ?? null, right: added[i] ?? null });
+    }
+    removed = [];
+    added = [];
+  };
+  for (const line of lines) {
+    if (line.kind === "removed") removed.push(line);
+    else if (line.kind === "added") added.push(line);
+    else {
+      flush();
+      pairs.push({ left: line, right: line });
+    }
+  }
+  flush();
+  return pairs;
+}
+
+/** Palabras añadidas o eliminadas: solo los tramos cambiados de cada línea. */
+export function changedWords(lines: readonly DiffLine[], kind: "added" | "removed"): number {
+  return lines
+    .filter((line) => line.kind === kind)
+    .map((line) =>
+      line.segments.length > 0
+        ? line.segments
+            .filter((s) => s.changed)
+            .map((s) => s.text)
+            .join(" ")
+        : line.text,
+    )
+    .reduce((n, text) => n + (text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0), 0);
+}
+
 const dateFormat = new Intl.DateTimeFormat("es", { dateStyle: "medium", timeStyle: "short" });
 
 export function formatSnapshotDate(iso: string): string {

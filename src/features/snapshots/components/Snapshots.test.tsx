@@ -12,7 +12,8 @@ import { SplitEditor } from "../../editor/components/SplitEditor";
 import type { DocumentApi } from "../../editor/documentApi";
 import { EditorServicesContext } from "../../editor/editorContext";
 import { createEditorStore, EditorStoreContext } from "../../editor/editorStore";
-import { DocumentInspector, useInspectorTab } from "../../inspector/DocumentInspector";
+import { DocumentInspector } from "../../inspector/DocumentInspector";
+import { useInspectorTab } from "../../inspector/inspectorTab";
 import type { SnapshotApi } from "../snapshotApi";
 import { createSnapshotStore, SnapshotStoreContext } from "../snapshotStore";
 import { SnapshotDiffDialog } from "./SnapshotDiffDialog";
@@ -173,6 +174,10 @@ describe("Instantáneas en el inspector", () => {
 
     const dialog = await screen.findByRole("dialog", { name: /«Primer borrador» frente al borrador actual/ });
     expect(within(dialog).getByText("+2 líneas añadidas")).toBeInTheDocument();
+    // Lado a lado: lo eliminado a la izquierda, y lo que lo sustituye, enfrente.
+    const side = within(dialog).getByRole("table", { name: "Diferencias lado a lado" });
+    expect(within(side).getAllByRole("cell").map((c) => c.dataset.kind)).toEqual(["removed", "added", undefined, "added"]);
+    await user.click(within(dialog).getByRole("button", { name: "Vista unificada" }));
     expect(within(dialog).getByText("−1 línea eliminada")).toBeInTheDocument();
     const rows = within(dialog).getAllByRole("row");
     expect(rows.map((r) => r.dataset.kind)).toEqual(["removed", "added", "added"]);

@@ -22,14 +22,14 @@ export function CollectionSelector() {
   const manual = collections.filter((c) => c.definition.type === "manual");
 
   return (
-    <div className="flex flex-col gap-1.5 border-b border-line px-2.5 pb-2.5">
+    <div className="flex flex-col gap-1.5 px-2.5 pb-1">
       <div className="flex items-center gap-1.5">
-        <Layers aria-hidden className="size-3.5 shrink-0 text-ink-muted" />
+        <Layers aria-hidden className="ml-1.5 size-3.5 shrink-0 text-ink-muted" />
         <select
           aria-label="Colección"
           value={activeId ?? ALL}
           onChange={(e) => void actions.setActiveCollection(e.target.value === ALL ? null : e.target.value)}
-          className="field h-8 min-w-0 flex-1 rounded-lg bg-panel px-2 text-[13px]"
+          className="h-7 min-w-0 flex-1 cursor-pointer rounded-md bg-transparent px-1 text-xs text-ink-soft hover:bg-surface-2"
         >
           <option value={ALL}>Todo el binder</option>
           {collections.map((c) => (

@@ -60,7 +60,7 @@ export function InlineSynopsis({
         }
       }}
       onDragStart={(event) => event.preventDefault()}
-      className={`block w-full resize-none rounded-md bg-transparent outline-none placeholder:text-ink-faint placeholder:italic focus:bg-white focus:ring-2 focus:ring-accent-soft focus:outline-1 focus:outline-accent ${className}`}
+      className={`block w-full resize-none rounded-md bg-transparent outline-none placeholder:text-ink-faint placeholder:italic focus:bg-surface-0 focus:ring-2 focus:ring-accent-soft focus:outline-1 focus:outline-accent ${className}`}
     />
   );
 }
@@ -116,7 +116,7 @@ export function TargetInput({
           event.currentTarget.blur();
         }
       }}
-      className={`w-full rounded-md bg-transparent px-1.5 text-right tabular-nums outline-none placeholder:text-ink-faint hover:bg-surface-2/70 focus:bg-white focus:ring-2 focus:ring-accent-soft focus:outline-1 focus:outline-accent ${className}`}
+      className={`w-full rounded-md bg-transparent px-1.5 text-right tabular-nums outline-none placeholder:text-ink-faint hover:bg-surface-2/70 focus:bg-surface-0 focus:ring-2 focus:ring-accent-soft focus:outline-1 focus:outline-accent ${className}`}
     />
   );
 }
@@ -124,7 +124,7 @@ export function TargetInput({
 /** Punto de color + nombre (etiqueta, estado o palabra clave). */
 export function TaxonomyChip({ item, onRemove }: { item: TaxonomyItem; onRemove?: () => void }) {
   return (
-    <span className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full bg-surface-1 px-2.5 text-xs leading-4 font-medium text-[#3b342c]">
+    <span className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-[5px] border border-line bg-surface-0 px-2 text-xs leading-4 font-medium text-ink-soft">
       <span
         aria-hidden
         className="size-2 shrink-0 rounded-full"
@@ -141,6 +141,19 @@ export function TaxonomyChip({ item, onRemove }: { item: TaxonomyItem; onRemove?
           ×
         </button>
       )}
+    </span>
+  );
+}
+
+/** Estado de un documento, teñido con el color del estado («Borrador» en ámbar…). */
+export function StatusChip({ item, className = "" }: { item: TaxonomyItem; className?: string }) {
+  const color = item.color ?? "var(--color-ink-muted)";
+  return (
+    <span
+      className={`chip h-[22px] shrink-0 px-2 ${className}`}
+      style={{ color: `color-mix(in srgb, ${color} 58%, #1b1813)`, background: `color-mix(in srgb, ${color} 26%, #fffdf8)` }}
+    >
+      {item.name}
     </span>
   );
 }

@@ -50,6 +50,7 @@ interface ProjectState {
   /** Guarda lo pendiente y vuelve al lanzador. */
   closeProject(): Promise<void>;
   togglePinned(path: string): void;
+  toggleArchived(path: string): void;
   forget(path: string): void;
   dismissError(): void;
 }
@@ -151,6 +152,11 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
     togglePinned: (path) => {
       const entry = get().recents.find((r) => r.path === path);
       set({ recents: updateRecent(path, { pinned: !entry?.pinned }) });
+    },
+
+    toggleArchived: (path) => {
+      const entry = get().recents.find((r) => r.path === path);
+      set({ recents: updateRecent(path, { archived: !entry?.archived, pinned: false }) });
     },
 
     forget: (path) => set({ recents: forgetProject(path) }),

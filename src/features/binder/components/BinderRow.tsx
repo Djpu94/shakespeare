@@ -5,6 +5,7 @@ import type { BinderNodeMeta, TaxonomyItem } from "../../../types/backend";
 import type { DropPosition } from "../binderModel";
 import { NameInput } from "./NameInput";
 import { NodeIcon } from "./NodeIcon";
+import { formatNumber } from "../../stats/statsModel";
 
 export interface BinderRowProps {
   node: BinderNodeMeta;
@@ -64,11 +65,11 @@ export function BinderRow(props: BinderRowProps) {
       onDrop={props.onDrop}
       onDragEnd={props.onDragEnd}
       className={[
-        "group relative flex h-[30px] cursor-default items-center gap-2 rounded-lg pr-2.5 text-[13px] transition-colors",
+        "group relative flex min-h-[29px] cursor-default items-center gap-2 rounded-md py-1 pr-2 text-[13px] leading-[1.3] transition-colors",
         isRoot && depth === 0 ? "mt-2.5 first:mt-0" : "",
         selected
-          ? "bg-surface-0 font-medium text-ink shadow-[inset_3px_0_0_var(--color-accent)]"
-          : "text-[#3b342c] hover:bg-surface-2/70",
+          ? "bg-card text-ink before:absolute before:inset-y-0 before:-left-2.5 before:w-[3px] before:bg-accent"
+          : "text-ink-soft hover:bg-surface-2/70",
         focused && !selected ? "ring-1 ring-inset ring-line-strong" : "",
         dropIndicator === "inside" ? "bg-accent-soft ring-1 ring-inset ring-accent" : "",
         props.dimmed ? "opacity-50" : "",
@@ -78,7 +79,7 @@ export function BinderRow(props: BinderRowProps) {
       {props.label?.color && (
         <span
           aria-hidden
-          className={`absolute inset-y-[7px] w-[3px] rounded-full ${selected ? "left-[5px]" : "left-0"}`}
+          className={`absolute inset-y-[7px] w-[3px] rounded-full left-[3px]`}
           style={{ backgroundColor: props.label.color }}
         />
       )}
@@ -110,9 +111,9 @@ export function BinderRow(props: BinderRowProps) {
       ) : (
         <span className="flex min-w-0 flex-1 items-baseline gap-2">
           <span
-            className={`truncate ${isRoot ? "text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase group-hover:text-ink" : ""} ${
+            className={`line-clamp-2 [overflow-wrap:anywhere] ${isRoot ? "text-[11px] font-medium tracking-[0.05em] text-ink-soft uppercase group-hover:text-ink" : ""} ${
               isRoot && selected ? "text-ink" : ""
-            } ${container ? "font-semibold" : ""}`}
+            } ${container ? "text-ink" : ""}`}
           >
             {node.title}
           </span>
@@ -124,7 +125,7 @@ export function BinderRow(props: BinderRowProps) {
         <span className="flex shrink-0 items-center gap-2 text-xs text-ink-muted tabular-nums">
           {props.wordCount > 0 && (
             <span title="Palabras" className="hidden group-hover:inline">
-              {props.wordCount.toLocaleString("es")}
+              {formatNumber(props.wordCount)}
             </span>
           )}
           {props.status && (

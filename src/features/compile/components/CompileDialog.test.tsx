@@ -90,7 +90,7 @@ describe("CompileDialog", () => {
     const { api } = setup();
     await screen.findByTitle("Vista previa del documento");
 
-    await userEvent.click(screen.getByRole("radio", { name: "PDF" }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Formato de salida" }), "pdf");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Qué compilar" }), "folder:cap1");
     await userEvent.click(screen.getByRole("button", { name: /Borrador/ }));
 
@@ -123,7 +123,7 @@ describe("CompileDialog", () => {
   it("exporta: guarda lo pendiente, pide la ruta y escribe con el backend", async () => {
     const { api, order } = setup();
     await screen.findByTitle("Vista previa del documento");
-    await userEvent.click(screen.getByRole("button", { name: /Exportar Word/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Compilar y guardar…" }));
 
     expect(await screen.findByText(/Guardado en C:\/Exportaciones\/La novela\.docx/)).toBeInTheDocument();
     expect(order.slice(-3)).toEqual(["flush", "pick:La novela.docx", "run:C:/Exportaciones/La novela.docx"]);
@@ -134,32 +134,26 @@ describe("CompileDialog", () => {
     const { api } = setup();
     await screen.findByTitle("Vista previa del documento");
     api.pickOutput.mockResolvedValueOnce(null);
-    await userEvent.click(screen.getByRole("button", { name: /Exportar/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Compilar y guardar…" }));
     await waitFor(() => expect(api.pickOutput).toHaveBeenCalled());
     expect(api.run).not.toHaveBeenCalled();
 
     api.run.mockRejectedValueOnce({ kind: "invalidOutputPath", message: "ruta de salida no válida: dentro del proyecto" });
-    await userEvent.click(screen.getByRole("button", { name: /Exportar/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Compilar y guardar…" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("dentro del proyecto");
   });
 
   it("los cuatro formatos se pueden elegir y exportar (DOCX y PDF incluidos)", async () => {
     const { api } = setup();
     await screen.findByTitle("Vista previa del documento");
-    for (const [name, format] of [
-      ["DOCX", "docx"],
-      ["PDF", "pdf"],
-      ["HTML", "html"],
-      ["MD", "markdown"],
-    ] as const) {
-      const radio = screen.getByRole("radio", { name });
-      expect(radio).toBeEnabled();
-      await userEvent.click(radio);
-      expect(radio).toHaveAttribute("aria-checked", "true");
+    const select = screen.getByRole("combobox", { name: "Formato de salida" });
+    for (const format of ["pdf", "html", "markdown", "docx"]) {
+      await userEvent.selectOptions(select, format);
+      expect(select).toHaveValue(format);
       await waitFor(() => expect(api.preview).toHaveBeenLastCalledWith(expect.objectContaining({ format })));
     }
-    await userEvent.click(screen.getByRole("radio", { name: "PDF" }));
-    await userEvent.click(screen.getByRole("button", { name: /Exportar PDF/ }));
+    await userEvent.selectOptions(select, "pdf");
+    await userEvent.click(screen.getByRole("button", { name: "Compilar y guardar…" }));
     await waitFor(() => expect(api.run).toHaveBeenCalledWith(expect.objectContaining({ format: "pdf" }), "C:/Exportaciones/La novela.pdf"));
   });
 
@@ -191,7 +185,7 @@ describe("CompileDialog", () => {
             resolve({ path, format: config.format, bytes: 10, sections: 1, wordCount: 3, warnings: ["la fuente del PDF no tiene estos caracteres y se muestran como «?»: 🎭"] });
         }),
     );
-    await userEvent.click(screen.getByRole("button", { name: /Exportar/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Compilar y guardar…" }));
     await waitFor(() => expect(api.run).toHaveBeenCalled());
     for (const close of screen.getAllByRole("button", { name: "Cerrar" })) expect(close).toBeDisabled();
     await act(async () => {

@@ -44,18 +44,18 @@ export function CreateSnapshotDialog() {
         ) : (
           <p className="text-[13.5px] text-ink-soft">Abre un documento en el editor para guardar una versión.</p>
         )}
-        <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-[#3b342c]">
+        <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-ink-soft">
           Nombre
           <input
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             maxLength={120}
             placeholder="Antes de cambiar el punto de vista"
-            className="field h-10 bg-white text-sm font-normal"
+            className="field h-10 bg-surface-0 text-sm font-normal"
           />
         </label>
         {error && (
-          <p role="alert" className="rounded-[10px] border border-danger-line bg-danger-tint px-3 py-2 text-[13px] text-danger-ink">
+          <p role="alert" className="rounded-lg border border-danger-line bg-danger-tint px-3 py-2 text-[13px] text-danger-ink">
             {error.message}
           </p>
         )}

@@ -15,8 +15,10 @@ import { SnapshotDiffDialog } from "./features/snapshots/components/SnapshotDiff
 import { StatsPanel } from "./features/stats/StatsPanel";
 import { useStats, useStatsStoreApi } from "./features/stats/statsStore";
 import { useActivityTracking } from "./features/stats/useActivityTracking";
+import { FocusHeader } from "./features/shell/FocusHeader";
 import { StatusBar } from "./features/shell/StatusBar";
 import { TopBar } from "./features/shell/TopBar";
+import { LEFT_DRAWER, matches, RIGHT_DRAWER, useDrawer } from "./features/shell/useDrawer";
 import { CommandPalette } from "./features/shell/CommandPalette";
 import { ConfirmDialog } from "./features/shell/confirm";
 import { useShell } from "./features/shell/shellStore";
@@ -110,6 +112,23 @@ export function App() {
   // Al cambiar de proyecto se cierran las ventanas emergentes.
   useEffect(() => useShell.getState().close(), [project]);
 
+  // Ventana estrecha: binder e inspector son cajones que no tapan el texto al abrir.
+  useDrawer(LEFT_DRAWER, () => useShell.getState().binderOpen, (open) => useShell.setState({ binderOpen: open }));
+  useDrawer(RIGHT_DRAWER, () => editor.getState().inspectorOpen, (open) => editor.setState({ inspectorOpen: open }));
+
+  // Elegir algo en el binder lo enseña: sale de las estadísticas y cierra el cajón.
+  useEffect(
+    () =>
+      binder.subscribe((state, prev) => {
+        if (state.selectedIds === prev.selectedIds || state.selectedIds.length === 0) return;
+        if (stats.getState().panelOpen) stats.getState().setPanelOpen(false);
+        const [only] = state.selectedIds;
+        const leaf = state.selectedIds.length === 1 && childrenOf(state.index, only!).length === 0;
+        if (leaf && matches(LEFT_DRAWER)) useShell.setState({ binderOpen: false });
+      }),
+    [binder, stats],
+  );
+
   if (!project)
     return (
       <>
@@ -118,6 +137,7 @@ export function App() {
       </>
     );
 
+  const showStats = statsOpen && !focusMode;
   // En modo foco la interfaz se oculta pero no se desmonta: el editor conserva
   // cursor e historial, y el binder su estado.
   return (
@@ -125,24 +145,28 @@ export function App() {
     <SnapshotStoreContext.Provider value={snapshots}>
       <ProjectShortcuts />
       <div className="flex h-full flex-col overflow-hidden" data-focus-mode={focusMode || undefined} data-reading={readingTheme === "light" ? undefined : readingTheme}>
-        {!focusMode && <TopBar title={project.meta.title} path={project.path} />}
-        <div className="flex min-h-0 flex-1">
-          <aside hidden={focusMode || !binderOpen} aria-label="Binder" className="w-[280px] shrink-0 border-r border-line bg-surface-1">
+        {focusMode ? <FocusHeader /> : <TopBar title={project.meta.title} path={project.path} />}
+        <div className="relative flex min-h-0 flex-1">
+          <aside hidden={focusMode || !binderOpen} aria-label="Binder" data-side="left" className="side-panel w-[272px] border-r border-line bg-surface-1">
             <BinderTree key={project.path} />
           </aside>
           {/* El editor no se desmonta al cambiar de sección: conserva cursor e historial. */}
-          <main hidden={currentSection !== "writing"} className="min-w-0 flex-1 bg-surface-0">
+          <main hidden={currentSection !== "writing" || showStats} className="min-w-0 flex-1 bg-surface-0">
             <SplitEditor />
           </main>
-          {currentSection !== "writing" && (
-            <main className="min-w-0 flex-1 bg-surface-0">
+          {currentSection !== "writing" && !showStats && (
+            <main className="min-w-0 flex-1 bg-canvas">
               <StoryWorkspace />
             </main>
           )}
-          {inspectorOpen && !focusMode && currentSection === "writing" && <DocumentInspector />}
-          {statsOpen && !focusMode && <StatsPanel />}
+          {showStats && (
+            <main className="min-w-0 flex-1 bg-canvas">
+              <StatsPanel />
+            </main>
+          )}
+          {inspectorOpen && !focusMode && !showStats && currentSection === "writing" && <DocumentInspector />}
         </div>
-        <StatusBar />
+        {!focusMode && <StatusBar />}
       </div>
       <SnapshotDiffDialog />
       {dialog === "compile" && (

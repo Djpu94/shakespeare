@@ -1,18 +1,32 @@
-import { Camera, ChevronDown, Keyboard, LogOut, PanelLeft, PanelRight, Search, Target } from "lucide-react";
+import {
+  Camera,
+  ChartColumn,
+  ChevronDown,
+  Download,
+  Focus,
+  Keyboard,
+  LogOut,
+  PanelLeft,
+  PanelRight,
+  Search,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useEditorStoreApi, useEditorUi } from "../editor/editorStore";
 import { useProjectStore } from "../project/projectStore";
 import { useStats, useStatsStoreApi } from "../stats/statsStore";
 import { useStory } from "../story/storyStore";
+import { Brand } from "./Brand";
 import { useShell } from "./shellStore";
 import { MOD_KEY } from "./shortcuts";
 import { ViewSwitcher } from "./ViewSwitcher";
 import { READING_THEMES, useReadingTheme } from "./readingTheme";
 
 /**
- * Cabecera (56 px, tablero p00): binder, proyecto, selector de vistas,
- * búsqueda rápida y acciones (snapshot, objetivos, inspector, compilar).
+ * Cabecera (láminas 1 y 3): marca, proyecto, vistas y herramientas, cada una
+ * con su icono sobre la etiqueta. Al estrecharse la ventana desaparecen primero
+ * las etiquetas y luego el nombre; los iconos se quedan siempre.
  */
 export function TopBar({ title, path }: { title: string; path: string }) {
   const ui = useEditorStoreApi();
@@ -20,83 +34,108 @@ export function TopBar({ title, path }: { title: string; path: string }) {
   const statsOpen = useStats((s) => s.panelOpen);
   const inspectorOpen = useEditorUi((s) => s.inspectorOpen);
   const hasDocument = useEditorUi((s) => Boolean(s.panes[s.activePane]));
-  const writing = useStory((s) => s.section === "writing");
+  const writing = useStory((s) => s.section === "writing") && !statsOpen;
   const binderOpen = useShell((s) => s.binderOpen);
   const { open, toggleBinder } = useShell.getState();
 
   return (
-    <header className="@container/top flex h-14 shrink-0 items-center gap-3 border-b border-line bg-canvas px-4">
+    <header className="@container/top flex h-[60px] shrink-0 items-center gap-2 border-b border-line bg-canvas px-3 @min-[80rem]/top:gap-3">
       <button
         type="button"
-        className="btn btn-icon"
+        className="btn btn-ghost btn-icon shrink-0"
         aria-label={binderOpen ? "Ocultar binder" : "Mostrar binder"}
         aria-pressed={binderOpen}
         title={`${binderOpen ? "Ocultar" : "Mostrar"} binder (${MOD_KEY}+Alt+B)`}
         onClick={toggleBinder}
       >
-        <PanelLeft className="size-[18px] text-ink-muted" aria-hidden />
+        <PanelLeft className="size-[18px]" aria-hidden />
       </button>
+      <span className="hidden @min-[34rem]/top:flex">
+        <Brand wordmarkClass="hidden @min-[79rem]/top:inline" />
+      </span>
+      <span aria-hidden className="hidden h-7 w-px shrink-0 bg-line @min-[34rem]/top:block" />
       <ProjectMenu title={title} path={path} />
 
-      <div className="flex min-w-0 flex-1 justify-center">
+      <div className="no-scrollbar flex min-w-24 flex-1 overflow-x-auto">
         <ViewSwitcher />
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
-        <button
-          type="button"
-          onClick={() => open("palette")}
-          className="btn w-auto justify-start text-ink-muted @min-[100rem]/top:w-[13.5rem]"
-          title={`Buscar o ir a… (${MOD_KEY}+K)`}
-        >
-          <Search className="size-4" aria-hidden />
-          <span className="hidden @min-[100rem]/top:inline">Buscar o ir a…</span>
-          <span className="ml-auto hidden text-xs @min-[100rem]/top:inline">{MOD_KEY} K</span>
-        </button>
-        {writing && (
-          <button
-            type="button"
-            className="btn"
-            disabled={!hasDocument}
-            onClick={() => open("snapshot")}
-            title={`Guardar una versión del documento (${MOD_KEY}+Alt+S)`}
-          >
-            <Camera className="size-4 text-ink-muted" aria-hidden />
-            <span className="hidden @min-[76rem]/top:inline">Snapshot</span>
-          </button>
-        )}
-        <button
-          type="button"
-          aria-pressed={statsOpen}
-          aria-label="Objetivos"
-          title="Objetivos y estadísticas"
-          onClick={() => stats.getState().setPanelOpen(!statsOpen)}
-          className={`btn btn-icon ${statsOpen ? "border-accent-line bg-accent-soft text-accent-strong" : "text-ink-muted"}`}
-        >
-          <Target className="size-[18px]" aria-hidden />
-        </button>
-        {writing && (
-          <button
-            type="button"
-            aria-pressed={inspectorOpen}
-            aria-label="Inspector y instantáneas"
-            title="Inspector y instantáneas"
-            onClick={() => ui.getState().setInspectorOpen(!inspectorOpen)}
-            className={`btn btn-icon ${inspectorOpen ? "border-accent-line bg-accent-soft text-accent-strong" : "text-ink-muted"}`}
-          >
-            <PanelRight className="size-[18px]" aria-hidden />
-          </button>
-        )}
-        <button
-          type="button"
-          className="btn btn-primary"
+      <div role="group" aria-label="Herramientas" className="flex shrink-0 items-center gap-0.5 border-l border-line pl-2">
+        <Tool
+          label="Modo Foco"
+          title="Escribir sin distracciones (Ctrl+Mayús+F)"
+          icon={Focus}
+          disabled={!writing || !hasDocument}
+          onClick={() => ui.getState().setFocusMode(true)}
+          className="hidden @min-[52rem]/top:flex"
+        />
+        <Tool
+          label="Snapshot"
+          title={`Guardar una versión del documento (${MOD_KEY}+Alt+S)`}
+          icon={Camera}
+          disabled={!writing || !hasDocument}
+          onClick={() => open("snapshot")}
+          className="hidden @min-[52rem]/top:flex"
+        />
+        <Tool
+          label="Inspector"
+          title="Metadatos, sinopsis, tramas, personajes e instantáneas"
+          icon={PanelRight}
+          pressed={writing && inspectorOpen}
+          disabled={!writing}
+          onClick={() => ui.getState().setInspectorOpen(!inspectorOpen)}
+        />
+        <Tool
+          label="Compilar"
           title="Compilar y exportar el manuscrito (Markdown, HTML, DOCX, PDF)"
+          icon={Download}
           onClick={() => open("compile")}
-        >
-          Compilar
-        </button>
+        />
+        <Tool
+          label="Estadísticas"
+          title="Objetivos y estadísticas"
+          icon={ChartColumn}
+          pressed={statsOpen}
+          onClick={() => stats.getState().setPanelOpen(!statsOpen)}
+        />
+        <Tool label="Buscar" title={`Buscar o ir a… (${MOD_KEY}+K)`} icon={Search} onClick={() => open("palette")} />
       </div>
     </header>
+  );
+}
+
+function Tool({
+  label,
+  title,
+  icon: Icon,
+  pressed,
+  disabled,
+  onClick,
+  className = "",
+}: {
+  label: string;
+  title: string;
+  icon: LucideIcon;
+  pressed?: boolean;
+  disabled?: boolean;
+  onClick(): void;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={label}
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={onClick}
+      className={`tool ${className}`}
+    >
+      <Icon className="size-[18px]" strokeWidth={1.7} aria-hidden />
+      <span aria-hidden className="hidden @min-[70rem]/top:inline">
+        {label}
+      </span>
+    </button>
   );
 }
 
@@ -120,16 +159,16 @@ function ProjectMenu({ title, path }: { title: string; path: string }) {
   }, [open]);
 
   return (
-    <div ref={root} className="relative min-w-0 shrink">
+    <div ref={root} className="relative min-w-24 shrink">
       <button
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         title={path}
         onClick={() => setOpen(!open)}
-        className="flex h-9 max-w-[16rem] min-w-0 items-center gap-1.5 rounded-[10px] px-2 hover:bg-surface-1"
+        className="flex h-9 max-w-[13rem] min-w-0 items-center gap-1.5 rounded-lg px-2 hover:bg-surface-1"
       >
-        <span className="serif-title truncate text-[17px]">{title}</span>
+        <span className="serif-title truncate text-[16px]">{title}</span>
         <ChevronDown className="size-4 shrink-0 text-ink-muted" aria-hidden />
       </button>
       {open && (
@@ -175,7 +214,7 @@ function ReadingThemePicker() {
             role="radio"
             aria-checked={theme === t.value}
             onClick={() => setTheme(t.value)}
-            className={`flex flex-col items-start gap-1 rounded-[10px] border px-2 py-1.5 text-left ${
+            className={`flex flex-col items-start gap-1 rounded-lg border px-2 py-1.5 text-left ${
               theme === t.value ? "border-accent shadow-[0_0_0_2px_var(--color-accent-soft)]" : "border-line hover:border-line-strong"
             }`}
             style={{ background: t.paper, color: t.ink }}

@@ -3,6 +3,7 @@ import { BubbleMenu } from "@tiptap/react/menus";
 import { Bold, Heading2, Italic, Link2, Quote, Strikethrough } from "lucide-react";
 
 import { IconButton } from "./IconButton";
+import { toggleLink } from "./link";
 
 /**
  * Barra flotante sobre el texto seleccionado (también en modo foco, donde la
@@ -22,20 +23,11 @@ export function SelectionBubble({ editor }: { editor: Editor }) {
   });
   const chain = () => editor.chain().focus();
 
-  const toggleLink = () => {
-    if (state.link) {
-      chain().extendMarkRange("link").unsetLink().run();
-      return;
-    }
-    const href = window.prompt("Dirección del enlace")?.trim();
-    if (href) chain().extendMarkRange("link").setLink({ href }).run();
-  };
-
   return (
     <BubbleMenu
       editor={editor}
       options={{ placement: "top", offset: 8 }}
-      className="z-40 flex items-center gap-0.5 rounded-[10px] bg-night p-1 shadow-[0_8px_24px_rgb(60_40_20/0.22)]"
+      className="selection-bubble z-40 flex items-center gap-0.5 rounded-lg bg-night p-1 shadow-[0_8px_24px_rgb(60_40_20/0.22)]"
     >
       <div role="toolbar" aria-label="Formato de la selección" className="flex items-center gap-0.5">
         <IconButton tone="dark" keepFocus label="Negrita" pressed={state.bold} onClick={() => chain().toggleBold().run()}>
@@ -47,10 +39,10 @@ export function SelectionBubble({ editor }: { editor: Editor }) {
         <IconButton tone="dark" keepFocus label="Tachado" pressed={state.strike} onClick={() => chain().toggleStrike().run()}>
           <Strikethrough className="size-4" />
         </IconButton>
-        <IconButton tone="dark" keepFocus label={state.link ? "Quitar enlace" : "Enlace"} pressed={state.link} onClick={toggleLink}>
+        <IconButton tone="dark" keepFocus label={state.link ? "Quitar enlace" : "Enlace"} pressed={state.link} onClick={() => toggleLink(editor)}>
           <Link2 className="size-4" />
         </IconButton>
-        <span aria-hidden className="mx-1 h-5 w-px bg-[#5e554b]" />
+        <span aria-hidden className="mx-1 h-5 w-px bg-white/25" />
         <IconButton tone="dark" keepFocus label="Cita" pressed={state.blockquote} onClick={() => chain().toggleBlockquote().run()}>
           <Quote className="size-4" />
         </IconButton>

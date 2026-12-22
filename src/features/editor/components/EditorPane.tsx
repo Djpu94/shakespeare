@@ -18,8 +18,8 @@ import {
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 
-import { useBinder } from "../../binder/binderStore";
-import { NodeIcon } from "../../binder/components/NodeIcon";
+import { ancestorsOf } from "../../binder/binderModel";
+import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
 import { Corkboard } from "../../views/components/Corkboard";
 import { Outliner } from "../../views/components/Outliner";
 import { autosaveRegistry, type SaveState } from "../autosave";
@@ -29,6 +29,7 @@ import { FirstSceneState, useManuscriptHasScenes } from "./FirstSceneState";
 import { IconButton } from "./IconButton";
 import { RichEditor } from "./RichEditor";
 import { ScriveningsEditor } from "./ScriveningsEditor";
+import { formatNumber } from "../../stats/statsModel";
 
 export function EditorPane({ pane }: { pane: PaneId }) {
   const ui = useEditorStoreApi();
@@ -58,26 +59,23 @@ export function EditorPane({ pane }: { pane: PaneId }) {
     >
       {!focusMode && (
         <header
-          className={`flex h-[42px] shrink-0 items-center gap-2 border-b px-3.5 text-[13px] ${
+          className={`flex h-9 shrink-0 items-center gap-2 border-b px-3.5 text-[12.5px] ${
             isSplit && isActive
-              ? "border-line bg-surface-0 shadow-[inset_0_-2px_0_var(--color-accent)]"
+              ? "border-line bg-canvas shadow-[inset_0_-2px_0_var(--color-accent)]"
               : isSplit
                 ? "border-line bg-panel"
-                : "border-line-soft bg-surface-0"
+                : "border-line bg-canvas"
           }`}
         >
           {group && (scrivenings || board) ? (
             <GroupTitle group={group} />
           ) : node ? (
-            <>
-              <NodeIcon node={node} />
-              <span className="truncate font-semibold">{node.title}</span>
-              {nodeId && <SaveIndicator nodeId={nodeId} />}
-            </>
+            <Trail id={node.id} />
           ) : (
             <span className="text-ink-muted">{isSplit ? label : "Sin documento"}</span>
           )}
           <span className="flex-1" />
+          {node && nodeId && !scrivenings && !board && <SaveIndicator nodeId={nodeId} />}
           {group?.mode === "single" && <GroupNavigator pane={pane} group={group} current={nodeId} />}
           {group && !board && <ViewModeToggle pane={pane} mode={group.mode} />}
           {!isSplit && (
@@ -149,7 +147,7 @@ const MODES: { mode: ViewMode; label: string; short: string; icon: typeof FileTe
 function ViewModeToggle({ pane, mode }: { pane: PaneId; mode: ViewMode }) {
   const ui = useEditorStoreApi();
   return (
-    <div role="group" aria-label="Modo de vista" className="seg seg-sm shrink-0">
+    <div role="group" aria-label="Modo de vista" className="flex shrink-0 gap-0.5 rounded-md bg-surface-1 p-0.5">
       {MODES.map(({ mode: value, label, short, icon: Icon }) => (
         <button
           key={value}
@@ -158,10 +156,10 @@ function ViewModeToggle({ pane, mode }: { pane: PaneId; mode: ViewMode }) {
           aria-label={label}
           aria-pressed={mode === value}
           onClick={() => ui.getState().setViewMode(pane, value)}
-          className="seg-tab"
+          className="flex h-6 cursor-pointer items-center gap-1.5 rounded px-2 text-xs text-ink-muted hover:text-ink aria-pressed:bg-surface-0 aria-pressed:text-accent aria-pressed:shadow-(--shadow-tab)"
         >
           <Icon className="size-3.5" aria-hidden />
-          <span aria-hidden className="hidden 2xl:inline">
+          <span aria-hidden className="hidden @5xl:inline">
             {short}
           </span>
         </button>
@@ -213,20 +211,21 @@ function GroupTitle({ group }: { group: DocumentGroup }) {
   return (
     <>
       <Icon className="size-4 shrink-0 text-accent" aria-hidden />
-      <span className="truncate font-serif text-[15px] font-semibold">{source?.title ?? "Selección"}</span>
+      {source ? <Trail id={source.id} /> : <span className="font-semibold">Selección</span>}
+      <span className="flex-1" />
       <span
         role="status"
         title={SAVE_LABELS[worst]}
         className={`flex shrink-0 items-center gap-1 text-xs ${worst === "error" ? "text-danger-ink" : "text-ink-muted"}`}
       >
         <SaveIcon status={worst} />
-        <span>{SAVE_LABELS[worst]}</span>
-        <span>
-          · {count} {count === 1 ? "documento" : "documentos"} · {formatWords(words)}
+        <span className={worst === "saved" ? "sr-only" : ""}>{SAVE_LABELS[worst]}</span>
+        <span className="hidden tabular-nums @xl:inline">
+          {count} {count === 1 ? "documento" : "documentos"} · {formatWords(words)}
         </span>
       </span>
       {group.mode === "scrivenings" && (
-        <span className="hidden shrink-0 items-center gap-1 text-xs text-ink-muted xl:flex" title="Dividir la escena en el cursor">
+        <span className="hidden shrink-0 items-center gap-1 text-xs text-ink-muted @4xl:flex" title="Dividir la escena en el cursor">
           <Scissors className="size-3.5" aria-hidden /> Ctrl+K
         </span>
       )}
@@ -272,27 +271,54 @@ const SAVE_LABELS: Record<SaveState["status"], string> = {
   error: "Error al guardar",
 };
 
+/** Guardado, palabras y estado del documento, a la derecha de la ruta. */
 function SaveIndicator({ nodeId }: { nodeId: string }) {
   const save = useEditorUi((s) => s.saveStates[nodeId]);
   const words = useBinder((s) => s.snapshot?.wordCounts[nodeId]);
-  const target = useBinder((s) => s.index.nodes[nodeId]?.targetWords ?? null);
+  const statusId = useBinder((s) => s.index.nodes[nodeId]?.statusId);
+  const status = useBinder((s) => s.snapshot?.taxonomy.statuses.find((t) => t.id === statusId)?.name);
   if (!save) return null;
 
   return (
     <span
       role="status"
       title={save.error?.message ?? SAVE_LABELS[save.status]}
-      className={`flex shrink-0 items-center gap-1 text-xs ${save.status === "error" ? "text-danger-ink" : "text-ink-muted"}`}
+      className={`flex shrink-0 items-center gap-1 text-xs tabular-nums ${save.status === "error" ? "text-danger-ink" : "text-ink-muted"}`}
     >
       <SaveIcon status={save.status} />
-      <span>{SAVE_LABELS[save.status]}</span>
-      {words !== undefined && (
-        <span>
-          · {words.toLocaleString("es")}
-          {target ? ` / ${target.toLocaleString("es")} palabras (${Math.round((words / target) * 100)} %)` : " palabras"}
-        </span>
-      )}
+      <span className={save.status === "saved" ? "sr-only" : ""}>{SAVE_LABELS[save.status]}</span>
+      <span className="hidden @md:inline">
+        {words !== undefined && `${formatNumber(words)} ${words === 1 ? "palabra" : "palabras"}`}
+        {status && ` • ${status}`}
+      </span>
     </span>
+  );
+}
+
+/** Ruta en el binder: «Acto I › Capítulo 1 › Escena 1». Cada tramo abre su carpeta. */
+function Trail({ id }: { id: string }) {
+  const binder = useBinderStoreApi();
+  const index = useBinder((s) => s.index);
+  // La raíz («Manuscrito») sobra: el binder ya la enseña.
+  const parents = ancestorsOf(index, id).filter((a) => index.nodes[a]?.role == null);
+  return (
+    <nav aria-label="Ubicación" className="flex min-w-0 items-center gap-1.5">
+      {parents.map((a) => (
+        <span key={a} className="hidden min-w-0 shrink items-center gap-1.5 @lg:flex">
+          <button
+            type="button"
+            onClick={() => binder.getState().select(a, "replace", [a])}
+            className="max-w-40 cursor-pointer truncate text-ink-muted hover:text-ink hover:underline"
+          >
+            {index.nodes[a]!.title}
+          </button>
+          <ChevronRight className="size-3 shrink-0 text-ink-faint" aria-hidden />
+        </span>
+      ))}
+      <span aria-current="location" className="truncate font-semibold">
+        {index.nodes[id]?.title}
+      </span>
+    </nav>
   );
 }
 
@@ -347,7 +373,7 @@ function EmptyState({ title, body }: { title: string; body: string }) {
   return (
     <div className="grid h-full place-items-center px-6">
       <div className="flex max-w-sm flex-col items-center gap-3 text-center">
-        <span className="grid size-[72px] place-items-center rounded-[22px] bg-surface-1 text-ink-muted">
+        <span className="grid size-[72px] place-items-center rounded-2xl bg-surface-1 text-ink-muted">
           <PenLine className="size-7" aria-hidden strokeWidth={1.6} />
         </span>
         <h2 className="serif-title text-xl">{title}</h2>

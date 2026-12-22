@@ -1,4 +1,4 @@
-import { EditorContent, useEditor } from "@tiptap/react";
+import { useEditor } from "@tiptap/react";
 import { useEffect, useState } from "react";
 
 import { toAppError } from "../../../lib/tauri/call";
@@ -7,14 +7,12 @@ import { useBinderStoreApi } from "../../binder/binderStore";
 import { useStatsStoreApi } from "../../stats/statsStore";
 import { DocumentAutosaver } from "../autosave";
 import { useEditorServices } from "../editorContext";
+import { useDocView } from "../docView";
 import { trackedSave } from "../editLedger";
 import { useEditorStoreApi } from "../editorStore";
 import { createExtensions } from "../tiptap/extensions";
-import { SCROLL_CONTAINER_ATTR } from "../tiptap/typewriterScroll";
-import { EditorToolbar } from "./EditorToolbar";
-import { SelectionBubble } from "./SelectionBubble";
-import { Breadcrumb } from "./Breadcrumb";
 import { DocumentTitle } from "./DocumentTitle";
+import { EditorFrame } from "./EditorFrame";
 import { SynopsisField } from "./SynopsisField";
 
 type LoadState =
@@ -24,7 +22,7 @@ type LoadState =
 
 export interface RichEditorProps {
   nodeId: string;
-  /** Muestra la barra de formato (se oculta en modo foco). */
+  /** Muestra la cinta de formato (se oculta en modo foco). */
   showToolbar?: boolean;
 }
 
@@ -54,7 +52,7 @@ export function RichEditor({ nodeId, showToolbar = true }: RichEditorProps) {
   }, [api, registry, nodeId]);
 
   if (load.status === "loading") {
-    return <p className="editor-column mx-auto px-12 py-10 text-sm text-ink-muted">Abriendo…</p>;
+    return <div className="editor-surface h-full overflow-hidden"><p className="editor-column text-sm text-ink-muted">Abriendo…</p></div>;
   }
   if (load.status === "error") {
     return (
@@ -71,6 +69,7 @@ function LoadedEditor({ document, showToolbar }: { document: DocumentContent; sh
   const ui = useEditorStoreApi();
   const binder = useBinderStoreApi();
   const stats = useStatsStoreApi();
+  const synopsis = useDocView((s) => s.synopsis);
   const { nodeId } = document;
 
   // Uno por montaje. Vive fuera de React: sus cambios no re-renderizan nada
@@ -108,7 +107,7 @@ function LoadedEditor({ document, showToolbar }: { document: DocumentContent; sh
       // TipTap no re-renderiza este componente por cada transacción; la barra
       // de formato se suscribe por su cuenta con `useEditorState`.
       shouldRerenderOnTransaction: false,
-      editorProps: { attributes: { class: "rich-text", spellcheck: "true", lang: "es" } },
+      editorProps: { attributes: { class: "rich-text", lang: "es" } },
       // Solo marca «sucio»: ni serializa ni toca ningún store.
       onUpdate: () => saver.markDirty(),
       onBlur: () => void saver.flush(),
@@ -137,17 +136,9 @@ function LoadedEditor({ document, showToolbar }: { document: DocumentContent; sh
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      {showToolbar && <EditorToolbar editor={editor} />}
-      <div {...{ [SCROLL_CONTAINER_ATTR]: "" }} className="editor-scroll editor-surface min-h-0 flex-1 overflow-y-auto">
-        <div className="editor-column mx-auto w-full px-12 pt-8 pb-16">
-          <Breadcrumb nodeId={nodeId} />
-          <SynopsisField nodeId={nodeId} />
-          <DocumentTitle nodeId={nodeId} />
-          <EditorContent editor={editor} />
-          <SelectionBubble editor={editor} />
-        </div>
-      </div>
-    </div>
+    <EditorFrame editor={editor} showToolbar={showToolbar}>
+      {synopsis && <SynopsisField nodeId={nodeId} />}
+      <DocumentTitle nodeId={nodeId} />
+    </EditorFrame>
   );
 }

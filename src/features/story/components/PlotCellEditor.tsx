@@ -125,7 +125,7 @@ export function PlotCellEditor({
           value={draft.summary}
           placeholder="Qué avanza esta trama aquí, en una o dos líneas"
           onChange={(e) => setDraft((d) => ({ ...d, summary: e.target.value }))}
-          className="field resize-none bg-white py-2 text-[13px] leading-relaxed"
+          className="field resize-none bg-surface-0 py-2 text-[13px] leading-relaxed"
         />
       </div>
 

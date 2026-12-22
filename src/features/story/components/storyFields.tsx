@@ -6,7 +6,7 @@ import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
 import { useStoryStoreApi } from "../storyStore";
 import { manuscriptScenes, titleOf } from "../storyModel";
 
-const inputClass = "field bg-white text-[13.5px] leading-normal";
+const inputClass = "field bg-surface-0 text-[13.5px] leading-normal";
 
 /** Campo de texto de varias líneas con su etiqueta. */
 export function TextField({
@@ -108,7 +108,7 @@ export function NodeNameInput({ nodeId, label }: { nodeId: string; label: string
           requestAnimationFrame(() => e.currentTarget.blur());
         }
       }}
-      className="w-full rounded-lg bg-transparent px-1.5 font-serif text-[1.875rem] leading-tight font-semibold tracking-[-0.01em] text-ink outline-none hover:bg-surface-1 focus:bg-white focus:ring-2 focus:ring-accent-soft focus:outline-1 focus:outline-accent"
+      className="w-full rounded-lg bg-transparent px-1.5 font-serif text-[1.875rem] leading-tight font-semibold tracking-[-0.01em] text-ink outline-none hover:bg-surface-1 focus:bg-surface-0 focus:ring-2 focus:ring-accent-soft focus:outline-1 focus:outline-accent"
     />
   );
 }
@@ -138,7 +138,7 @@ export function Chip({ children, color, onRemove, removeLabel }: {
   removeLabel?: string;
 }) {
   return (
-    <span className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full bg-surface-1 pr-1 pl-2.5 text-xs font-medium text-[#3b342c]">
+    <span className="inline-flex h-6 max-w-full items-center gap-1.5 rounded-[5px] border border-line bg-surface-0 pr-1 pl-2 text-xs font-medium text-ink-soft">
       {color !== undefined && (
         <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: color ?? "var(--color-ink-muted)" }} />
       )}
@@ -246,30 +246,15 @@ export function PlotToggles({
   );
 }
 
-/** Cabecera de una vista de la historia: título, resumen y acciones. */
-export function ViewHeader({
-  title,
-  subtitle,
-  icon: Icon,
-  children,
-}: {
-  title: string;
-  subtitle?: ReactNode;
-  icon?: LucideIcon;
-  children?: ReactNode;
-}) {
+/** Cabecera de una vista (láminas 4 y 5): título, resumen y acciones con icono verde. */
+export function ViewHeader({ title, subtitle, children }: { title: ReactNode; subtitle?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3.5 gap-y-1 border-b border-line bg-surface-1 px-5 py-2">
-      {Icon && (
-        <span aria-hidden className="grid size-9 place-items-center rounded-[10px] bg-accent-soft text-accent">
-          <Icon className="size-[18px]" />
-        </span>
-      )}
-      <div className="min-w-0 flex-1">
-        <h2 className="serif-title truncate text-lg leading-tight">{title}</h2>
-        {subtitle && <p className="truncate text-xs text-ink-muted">{subtitle}</p>}
+    <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-line bg-canvas px-5 py-2">
+      <div className="min-w-0 flex-1 basis-60">
+        <h2 className="text-base leading-tight font-semibold">{title}</h2>
+        {subtitle && <p className="mt-0.5 truncate text-xs text-ink-muted">{subtitle}</p>}
       </div>
-      {children && <div className="flex items-center gap-2">{children}</div>}
+      {children && <div className="-mr-2 flex flex-wrap items-center">{children}</div>}
     </header>
   );
 }
@@ -302,7 +287,7 @@ export function PrimaryButton({
 /** Lista lateral de una vista (personajes, mundo). */
 export function SideList({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <nav aria-label={title} className="flex w-[260px] shrink-0 flex-col border-r border-line bg-surface-1">
+    <nav aria-label={title} className="flex max-h-[38%] w-full shrink-0 flex-col border-b border-line bg-surface-1 @min-[46rem]/view:max-h-none @min-[46rem]/view:w-[236px] @min-[46rem]/view:border-r @min-[46rem]/view:border-b-0">
       <header className="flex h-12 shrink-0 items-center gap-2 px-4 pt-2">
         <span className="section-label flex-1">{title}</span>
         {action}
@@ -326,10 +311,10 @@ export function SideItem({
       type="button"
       aria-current={selected ? "true" : undefined}
       onClick={onSelect}
-      className={`relative flex min-h-11 w-full items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-left text-[13.5px] transition-colors ${
+      className={`relative flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-colors ${
         selected
-          ? "bg-surface-0 font-semibold text-ink shadow-[inset_3px_0_0_var(--color-accent)]"
-          : "text-[#3b342c] hover:bg-surface-2/70"
+          ? "bg-card font-semibold text-ink before:absolute before:inset-y-0 before:-left-2.5 before:w-[3px] before:bg-accent"
+          : "text-ink-soft hover:bg-surface-2/70"
       }`}
     >
       {children}
@@ -387,7 +372,7 @@ export function Avatar({ name, className = "" }: { name: string; className?: str
 
 export function EmptyState({ children }: { children: ReactNode }) {
   return (
-    <p className="m-6 rounded-2xl border border-dashed border-line-strong bg-surface-0/60 p-8 text-center text-[13.5px] leading-relaxed text-ink-muted">
+    <p className="m-6 rounded-lg border border-dashed border-line-strong bg-surface-0/60 p-8 text-center text-[13.5px] leading-relaxed text-ink-muted">
       {children}
     </p>
   );

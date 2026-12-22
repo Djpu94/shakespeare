@@ -10,7 +10,7 @@ import { manuscriptScenes, PLOT_CATEGORIES, plotInput, titleOf } from "../storyM
 import { plotCellsOf, useStory, useStoryStoreApi } from "../storyStore";
 import { SelectField, TextField } from "./storyFields";
 
-const DEFAULT_COLORS = ["#B5603A", "#3F6B8A", "#6B5A9A", "#C98A2B", "#3F6B58", "#B34A6A"];
+const DEFAULT_COLORS = ["#B5603A", "#3F6B8A", "#6B5A9A", "#C98A2B", "#1F4D3A", "#B34A6A"];
 
 /** Datos de una trama nueva (la primera es la principal). */
 export function newPlotLineInput(existing: number): PlotLineInput {
@@ -72,7 +72,7 @@ export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boo
             onChange={(e) => setDraft({ ...draft, title: e.target.value })}
             onBlur={() => (draft.title.trim() ? commit() : setDraft({ ...draft, title: line.title }))}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-            className="w-full rounded-lg bg-transparent px-1.5 font-serif text-xl font-semibold outline-none hover:bg-surface-1 focus:bg-white focus:ring-2 focus:ring-accent-soft focus:outline-1 focus:outline-accent"
+            className="w-full rounded-lg bg-transparent px-1.5 font-serif text-xl font-semibold outline-none hover:bg-surface-1 focus:bg-surface-0 focus:ring-2 focus:ring-accent-soft focus:outline-1 focus:outline-accent"
           />
         </div>
         <label htmlFor={colorId} className="sr-only">
@@ -133,7 +133,7 @@ export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boo
             id={resolutionId}
             value={draft.resolutionNodeId ?? ""}
             onChange={(e) => commit({ ...draft, resolutionNodeId: e.target.value || null })}
-            className="field bg-white text-[13px]"
+            className="field bg-surface-0 text-[13px]"
           >
             <option value="">Sin fijar</option>
             {scenes.map((id) => (
@@ -145,7 +145,7 @@ export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boo
         </div>
         <div className="space-y-1">
           <span className="section-label block">Hueco máximo (escenas)</span>
-          <div className="field flex items-center bg-white px-1.5">
+          <div className="field flex items-center bg-surface-0 px-1.5">
             <TargetInput
               label="Hueco máximo entre apariciones"
               value={draft.maxGapScenes}
@@ -209,7 +209,7 @@ export function PlotLineForm({ line, first, last }: { line: PlotLine; first: boo
         {alerts.length > 0 && (
           <ul aria-label="Avisos" className="space-y-1">
             {alerts.map((alert) => (
-              <li key={alert.id} className="flex items-start gap-2 rounded-[10px] border border-warn-line bg-warn-tint px-3 py-2 text-xs text-warn-ink">
+              <li key={alert.id} className="flex items-start gap-2 rounded-lg border border-warn-line bg-warn-tint px-3 py-2 text-xs text-warn-ink">
                 <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {alert.message}
               </li>
             ))}

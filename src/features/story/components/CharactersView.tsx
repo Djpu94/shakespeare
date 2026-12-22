@@ -45,7 +45,7 @@ export function CharactersView() {
   };
 
   return (
-    <div className="flex h-full min-h-0">
+    <div className="flex h-full min-h-0 flex-col @min-[46rem]/view:flex-row">
       <SideList
         title="Personajes"
         action={
@@ -93,7 +93,7 @@ export function CharacterSheetForm({ nodeId }: { nodeId: string }) {
 
   return (
     <article aria-label="Ficha de personaje" className="mx-auto max-w-4xl space-y-3.5 px-7 py-6">
-      <header className="flex items-center gap-4">
+      <header className="flex flex-wrap items-center gap-4">
         <Avatar name={name} className="size-[76px] rounded-[18px] text-2xl" />
         <div className="min-w-0 flex-1">
           <NodeNameInput nodeId={nodeId} label="Nombre del personaje" />

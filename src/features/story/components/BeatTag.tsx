@@ -13,7 +13,7 @@ export function BeatTag({ tag }: { tag: string }) {
   if (!tag.trim()) return null;
   return (
     <span
-      className={`inline-flex max-w-full items-center truncate rounded-full border px-2 py-px text-[10px] font-semibold uppercase tracking-wide ${TONE_CLASS[beatTone(tag)]}`}
+      className={`inline-flex max-w-full items-center truncate rounded-[5px] border px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide ${TONE_CLASS[beatTone(tag)]}`}
     >
       {tag}
     </span>

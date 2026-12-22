@@ -5,8 +5,12 @@ import { indexTree } from "../binder/binderModel";
 import { node, sampleNodes } from "../binder/testing/fixtures";
 import {
   dayCounts,
+  estimatedFinish,
   formatDuration,
   localIsoDate,
+  milestones,
+  niceMax,
+  pace,
   progress,
   recentDays,
   streaks,
@@ -124,5 +128,23 @@ describe("estadísticas de escritura", () => {
       { statusId: "s1", name: "Borrador", color: "#eab308", documents: 1, words: 100 },
       { statusId: null, name: "Sin estado", color: null, documents: 4, words: 60 },
     ]);
+  });
+});
+
+describe("ritmo, hitos y ejes", () => {
+  it("el ritmo cuenta los días en blanco, pero no los anteriores al primero", () => {
+    expect(pace([day("2026-12-11", 300), day("2026-12-14", 100)], "2026-12-14", 14)).toBe(100);
+    expect(pace([], "2026-12-14", 14)).toBe(0);
+  });
+
+  it("estima la fecha solo si se avanza y falta algo", () => {
+    expect(estimatedFinish(900, 1000, 40, "2026-12-30")).toBe("2027-01-02");
+    expect(estimatedFinish(1000, 1000, 40, "2026-12-30")).toBeNull();
+    expect(estimatedFinish(0, 1000, 0, "2026-12-30")).toBeNull();
+  });
+
+  it("calcula hitos y topes redondos", () => {
+    expect(milestones(600, 1000).map((m) => m.missing)).toEqual([0, 0, 150, 400]);
+    expect([0, 7, 130, 1500, 2100].map(niceMax)).toEqual([1, 10, 200, 2000, 2500]);
   });
 });

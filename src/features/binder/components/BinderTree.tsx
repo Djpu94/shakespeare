@@ -27,15 +27,15 @@ export function BinderTree() {
 
   return (
     <nav aria-label="Binder" className="flex h-full min-h-0 flex-col bg-surface-1 text-ink">
-      <header className="flex items-center gap-2 pt-3 pr-2 pl-3.5">
-        <h2 className="section-label">Binder</h2>
+      <header className="flex h-9 shrink-0 items-center gap-2 border-b border-line pr-1.5 pl-4">
+        <h2 className="text-[13px] font-semibold">Binder</h2>
         <BinderToolbar />
       </header>
       <BinderSearchBar />
       <CollectionSelector />
 
       {error && (
-        <div role="alert" className="mx-2.5 mt-2 flex items-start gap-2 rounded-[10px] border border-danger-line bg-danger-tint px-2.5 py-2 text-xs text-danger-ink">
+        <div role="alert" className="mx-2.5 mt-2 flex items-start gap-2 rounded-lg border border-danger-line bg-danger-tint px-2.5 py-2 text-xs text-danger-ink">
           <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0" />
           <span className="flex-1">{error.message}</span>
           <button
@@ -80,15 +80,15 @@ function BinderFooter() {
     ? topLevel.reduce((sum, id) => sum + (totals[id] ?? 0), 0)
     : manuscript ? (totals[manuscript] ?? 0) : 0;
   const label = selected.length > 1
-    ? `${selected.length} elementos · ${words.toLocaleString("es")} palabras`
+    ? `${selected.length} elementos · ${formatNumber(words)} palabras`
     : selected.length === 1
-      ? `${words.toLocaleString("es")} palabras`
-      : `Manuscrito · ${words.toLocaleString("es")} palabras`;
+      ? `${formatNumber(words)} palabras`
+      : `Manuscrito · ${formatNumber(words)} palabras`;
 
   return (
-    <footer className="space-y-2 px-2.5 pt-1 pb-2.5 text-xs text-ink-muted tabular-nums">
+    <footer className="space-y-1.5 border-t border-line px-4 py-2.5 text-xs text-ink-muted tabular-nums">
       <ManuscriptProgress />
-      <p aria-live="polite" className="px-1">
+      <p aria-live="polite" >
         {label}
       </p>
     </footer>
@@ -108,7 +108,7 @@ function ManuscriptProgress() {
       <button
         type="button"
         onClick={() => stats.getState().setPanelOpen(true)}
-        className="w-full rounded-xl border border-dashed border-line-strong px-3 py-2.5 text-left text-ink-muted hover:border-accent hover:text-accent-strong"
+        className="w-full rounded-lg border border-dashed border-line-strong px-3 py-2.5 text-left text-ink-muted hover:border-accent hover:text-accent-strong"
       >
         Fija un objetivo para el manuscrito
       </button>
@@ -116,12 +116,12 @@ function ManuscriptProgress() {
   }
   const ratio = Math.min(1, words / target);
   return (
-    <section aria-label="Progreso del manuscrito" className="rounded-xl border border-line bg-panel p-3">
+    <section aria-label="Progreso del manuscrito" >
       <div className="flex items-baseline justify-between gap-2">
         <span className="section-label">Progreso manuscrito</span>
         <span className="font-semibold text-ink">{percent(ratio)}</span>
       </div>
-      <p className="mt-1 text-[13px] text-ink">
+      <p className="mt-0.5 text-ink">
         {formatNumber(words)} <span className="text-ink-muted">/ {formatNumber(target)} palabras</span>
       </p>
       <div
@@ -130,7 +130,7 @@ function ManuscriptProgress() {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(ratio * 100)}
-        className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2"
+        className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-3"
       >
         <div className="progress-gradient h-full rounded-full" style={{ width: percent(ratio) }} />
       </div>

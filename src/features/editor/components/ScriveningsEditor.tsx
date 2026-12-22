@@ -1,5 +1,5 @@
 import type { Editor } from "@tiptap/core";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { useEditor } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 
 import { toAppError } from "../../../lib/tauri/call";
@@ -21,9 +21,7 @@ import {
   type SegmentMetaSource,
 } from "../scrivenings/segments";
 import { createExtensions } from "../tiptap/extensions";
-import { SCROLL_CONTAINER_ATTR } from "../tiptap/typewriterScroll";
-import { EditorToolbar } from "./EditorToolbar";
-import { SelectionBubble } from "./SelectionBubble";
+import { EditorFrame } from "./EditorFrame";
 
 type LoadState =
   | { status: "loading" }
@@ -159,7 +157,7 @@ function LoadedScrivenings({
         tracking: { ledger, nodeId: null },
       }),
       shouldRerenderOnTransaction: false,
-      editorProps: { attributes: { class: "rich-text scrivenings", spellcheck: "true", lang: "es" } },
+      editorProps: { attributes: { class: "rich-text scrivenings", lang: "es" } },
       // Solo se marcan «sucios» los documentos que tocó la transacción.
       onUpdate: ({ transaction, appendedTransactions }) => {
         for (const nodeId of touchedByUpdate(transaction, appendedTransactions)) savers.get(nodeId)?.markDirty();
@@ -275,19 +273,16 @@ function LoadedScrivenings({
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      {showToolbar && <EditorToolbar editor={editor} />}
-      {splitError && (
-        <p role="alert" className="shrink-0 border-b border-line px-3 py-1 text-xs text-danger-ink">
-          No se pudo dividir la escena: {splitError}
-        </p>
-      )}
-      <div {...{ [SCROLL_CONTAINER_ATTR]: "" }} className="editor-scroll editor-surface min-h-0 flex-1 overflow-y-auto">
-        <div className="editor-column mx-auto w-full px-12 py-10">
-          <EditorContent editor={editor} />
-          <SelectionBubble editor={editor} />
-        </div>
-      </div>
-    </div>
+    <EditorFrame
+      editor={editor}
+      showToolbar={showToolbar}
+      notice={
+        splitError && (
+          <p role="alert" className="shrink-0 border-b border-line px-3 py-1 text-xs text-danger-ink">
+            No se pudo dividir la escena: {splitError}
+          </p>
+        )
+      }
+    />
   );
 }

@@ -42,7 +42,7 @@ export function WorldView() {
   };
 
   return (
-    <div className="flex h-full min-h-0">
+    <div className="flex h-full min-h-0 flex-col @min-[46rem]/view:flex-row">
       <SideList
         title="Mundo"
         action={
@@ -100,7 +100,7 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
 
   return (
     <article aria-label="Ficha de mundo" className="mx-auto max-w-4xl space-y-3.5 px-7 py-6">
-      <header className="flex items-center gap-2">
+      <header className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
           <NodeNameInput nodeId={nodeId} label="Nombre del elemento" />
         </div>
@@ -145,7 +145,7 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
                     relations: entry.relations.map((r, k) => (k === i ? { ...r, label: e.target.value } : r)),
                   })
                 }
-                className="field h-8 w-48 bg-white px-2.5 text-xs"
+                className="field h-8 w-48 bg-surface-0 px-2.5 text-xs"
               />
               <span className="min-w-0 flex-1 truncate">{titleOf(index, relation.targetId)}</span>
               <button
@@ -173,7 +173,7 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
               relations: [...entry.relations, { targetId: e.target.value, label: "" }],
             })
           }
-          className="field h-8 bg-white text-xs"
+          className="field h-8 bg-surface-0 text-xs"
         >
           <option value="">Añadir relación con…</option>
           {targets.map((id) => (

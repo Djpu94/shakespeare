@@ -21,6 +21,14 @@ export function cardContainer(index: BinderIndex, items: readonly string[]): str
   return valid.length === 1 ? valid[0]! : null;
 }
 
+/** Escenas (documentos sin hijos) que cuelgan de un nodo, en orden de lectura. */
+export function sceneIds(index: BinderIndex, root: string): string[] {
+  return childrenOf(index, root).flatMap((id) => {
+    if (childrenOf(index, id).length > 0) return sceneIds(index, id);
+    return index.nodes[id]?.kind === "folder" ? [] : [id];
+  });
+}
+
 export type ColumnId = "synopsis" | "words" | "target" | "progress" | "label" | "status" | "keywords" | "modified";
 export type SortKey = "title" | ColumnId;
 

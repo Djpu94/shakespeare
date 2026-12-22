@@ -132,6 +132,42 @@ export function recentDays(days: readonly WritingDay[], today: IsoDate, n: numbe
   });
 }
 
+/** Tope «redondo» del eje de una gráfica: 1, 2, 2,5 o 5 por una potencia de diez. */
+export function niceMax(value: number): number {
+  if (value <= 0) return 1;
+  const power = 10 ** Math.floor(Math.log10(value));
+  return [1, 2, 2.5, 5, 10].map((step) => step * power).find((max) => max >= value)!;
+}
+
+/** Palabras netas por día de los últimos `n` días, contando los días en blanco. */
+export function pace(days: readonly WritingDay[], today: IsoDate, n: number): number {
+  const first = days[0]?.date;
+  if (!first) return 0;
+  // Un proyecto recién empezado no se diluye con días en los que aún no existía.
+  const window = recentDays(days, today, n).filter((d) => d.date >= first);
+  return window.reduce((sum, d) => sum + (d.day ? netWords(d.day) : 0), 0) / Math.max(1, window.length);
+}
+
+/** Día en que se llegaría a `target` al ritmo dado; `null` si no avanza o faltan más de diez años. */
+export function estimatedFinish(words: number, target: number, perDay: number, today: IsoDate): IsoDate | null {
+  if (words >= target || perDay <= 0) return null;
+  const days = Math.ceil((target - words) / perDay);
+  return days > 3650 ? null : shiftDate(today, days);
+}
+
+/** Cuartos del objetivo del manuscrito y cuánto falta para cada uno. */
+export function milestones(words: number, target: number): { label: string; at: number; missing: number }[] {
+  return [
+    ["Primer cuarto", 0.25],
+    ["Mitad del manuscrito", 0.5],
+    ["Tres cuartos", 0.75],
+    ["Manuscrito completo", 1],
+  ].map(([label, share]) => {
+    const at = Math.round(target * (share as number));
+    return { label: label as string, at, missing: Math.max(0, at - words) };
+  });
+}
+
 export interface StatusBucket {
   statusId: string | null;
   name: string;
@@ -203,4 +239,5 @@ export function upsertDay(days: readonly WritingDay[], day: WritingDay): Writing
   return next.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-export const formatNumber = (n: number) => n.toLocaleString("es");
+/** Con punto de millar también en cuatro cifras («1.240»), como en las láminas. */
+export const formatNumber = (n: number) => n.toLocaleString("es", { useGrouping: "always" });

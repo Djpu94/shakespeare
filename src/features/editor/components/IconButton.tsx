@@ -26,7 +26,7 @@ export function IconButton({
     tone === "dark"
       ? pressed
         ? "bg-white/15 text-white"
-        : "text-canvas/85 hover:bg-white/10 hover:text-white"
+        : "text-white/85 hover:bg-white/10 hover:text-white"
       : pressed
         ? "bg-accent-soft text-accent-strong"
         : "text-ink-muted hover:bg-surface-2 hover:text-ink";

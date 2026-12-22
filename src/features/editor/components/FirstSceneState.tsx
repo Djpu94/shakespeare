@@ -37,7 +37,7 @@ export function FirstSceneState() {
   return (
     <div className="grid h-full place-items-center px-6">
       <div className="flex max-w-md flex-col items-center gap-3 text-center">
-        <span className="grid size-[72px] place-items-center rounded-[22px] bg-accent-soft text-accent-strong">
+        <span className="grid size-[72px] place-items-center rounded-2xl bg-accent-soft text-accent-strong">
           <Feather className="size-7" aria-hidden strokeWidth={1.6} />
         </span>
         <h2 className="serif-title text-2xl">Tu historia empieza aquí</h2>

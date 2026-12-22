@@ -14,7 +14,7 @@ export function Toasts() {
           <div
             key={t.id}
             role="status"
-            className="pointer-events-auto flex gap-3 rounded-[14px] bg-night px-4 py-3.5 text-[13.5px] leading-snug text-canvas shadow-[0_12px_30px_rgb(60_40_20/0.2)]"
+            className="pointer-events-auto flex gap-3 rounded-lg bg-night px-4 py-3.5 text-[13.5px] leading-snug text-canvas shadow-[0_12px_30px_rgb(60_40_20/0.2)]"
           >
             <span aria-hidden className="mt-1.5 size-2 shrink-0 rounded-full bg-[#d4a15a]" />
             <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -29,7 +29,7 @@ export function Toasts() {
           <div
             key={t.id}
             role="status"
-            className="pointer-events-auto flex items-center gap-3 rounded-[14px] border border-line bg-surface-0 px-4 py-3 text-[13.5px] shadow-[var(--shadow-dlg)]"
+            className="pointer-events-auto flex items-center gap-3 rounded-lg border border-line bg-surface-0 px-4 py-3 text-[13.5px] shadow-[var(--shadow-dlg)]"
           >
             <span
               aria-hidden

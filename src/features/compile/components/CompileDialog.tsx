@@ -1,4 +1,4 @@
-import { CheckCircle2, FileOutput, RotateCcw, X } from "lucide-react";
+import { CheckCircle2, RotateCcw, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import type { AppErrorPayload, CompileConfig, CompilePreview, CompileResult } from "../../../types/backend";
@@ -7,7 +7,6 @@ import { useBinder } from "../../binder/binderStore";
 import { type CompileApi, tauriCompileApi } from "../compileApi";
 import {
   EXCLUSION_LABELS,
-  FORMAT_INFO,
   forgetConfig,
   formatBytes,
   loadStoredConfig,
@@ -16,6 +15,7 @@ import {
   suggestFileName,
 } from "../compileModel";
 import { CompileOptions } from "./CompileOptions";
+import { formatNumber } from "../../stats/statsModel";
 
 const PREVIEW_DELAY_MS = 350;
 
@@ -141,7 +141,7 @@ export function CompileDialog({
 
   return (
     <div
-      className="overlay fixed inset-0 z-50 grid place-items-center p-6"
+      className="overlay fixed inset-0 z-50 grid place-items-center p-3 sm:p-6"
       onMouseDown={() => exporting.status !== "working" && onClose()}
     >
       <div
@@ -157,15 +157,17 @@ export function CompileDialog({
             onClose();
           }
         }}
-        className="dlg flex h-full max-h-[52rem] w-full max-w-6xl flex-col overflow-hidden outline-none"
+        className="dlg flex h-full max-h-[52rem] w-full max-w-[64rem] flex-col overflow-hidden outline-none"
       >
-        <header className="flex items-center gap-3 border-b border-line px-6 py-4">
-          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-accent-soft text-accent-strong">
-            <FileOutput className="size-[18px]" />
-          </span>
-          <h2 id={titleId} className="min-w-0 flex-1 truncate font-serif text-[22px] font-semibold">
-            Compilar manuscrito
-          </h2>
+        <header className="flex items-start gap-3 border-b border-line px-5 py-4">
+          <div className="min-w-0 flex-1">
+            <h2 id={titleId} className="truncate text-lg leading-tight font-semibold">
+              Compilar y exportar manuscrito
+            </h2>
+            <p className="mt-1 text-[13px] text-ink-muted">
+              Prepara el manuscrito para publicación, revisión o impresión en DOCX, PDF, HTML o Markdown
+            </p>
+          </div>
           <button
             type="button"
             aria-label="Cerrar"
@@ -184,18 +186,20 @@ export function CompileDialog({
           </p>
         )}
         {current && (
-          <div className="flex min-h-0 flex-1">
-            <div className="w-[23rem] shrink-0 overflow-y-auto border-r border-line bg-panel">
+          <div className="min-h-0 flex-1 overflow-y-auto min-[860px]:flex min-[860px]:overflow-hidden">
+            <div className="bg-surface-0 min-[860px]:w-1/2 min-[860px]:overflow-y-auto min-[860px]:border-r min-[860px]:border-line">
               <CompileOptions
                 config={current}
                 onChange={update}
                 binder={binder}
                 selectedLayout={selectedLayout}
                 onSelectLayout={setSelectedLayout}
+                excluded={ready?.entries.filter((e) => !e.included) ?? []}
               />
             </div>
-            <div className="flex min-w-0 flex-1 flex-col bg-canvas">
-              <div className="flex items-center gap-3 border-b border-line px-4 py-2.5">
+            <div className="flex min-w-0 flex-1 flex-col bg-canvas px-5 pt-4 pb-5 max-[859px]:h-[34rem] max-[859px]:border-t max-[859px]:border-line">
+              <h3 className="section-label mb-2 !text-ink">Vista previa de compilación</h3>
+              <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <div role="tablist" aria-label="Vista previa" className="seg seg-sm">
                   {(
                     [
@@ -220,10 +224,10 @@ export function CompileDialog({
                   {refreshing && !ready && "Generando vista previa…"}
                   {refreshing && ready && "Actualizando… · "}
                   {ready &&
-                    `${ready.sections.toLocaleString("es")} ${ready.sections === 1 ? "sección" : "secciones"} · ${ready.wordCount.toLocaleString("es")} palabras`}
+                    `${formatNumber(ready.sections)} ${ready.sections === 1 ? "sección" : "secciones"} · ${formatNumber(ready.wordCount)} palabras`}
                 </span>
               </div>
-              <div className="min-h-0 flex-1">
+              <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-surface-1">
                 {preview?.status === "error" && (
                   <p role="alert" className="p-6 text-sm text-danger-ink">
                     {preview.error.message}
@@ -236,7 +240,14 @@ export function CompileDialog({
                 )}
                 {ready && tab === "document" && !empty && (
                   // Sin `allow-scripts`: el HTML generado no tiene scripts y no puede ejecutarlos.
-                  <iframe title="Vista previa del documento" sandbox="" srcDoc={ready.html} className="size-full border-0 bg-canvas" />
+                  <div className="h-full p-4">
+                    <iframe
+                      title="Vista previa del documento"
+                      sandbox=""
+                      srcDoc={ready.html}
+                      className="mx-auto block h-full w-full max-w-[26rem] border border-line bg-white shadow-[0_2px_10px_rgb(60_40_20/0.15)]"
+                    />
+                  </div>
                 )}
                 {ready && tab === "structure" && <StructureList preview={ready} />}
               </div>
@@ -244,16 +255,19 @@ export function CompileDialog({
           </div>
         )}
 
-        <footer className="flex items-center gap-3 border-t border-line bg-panel px-6 py-3.5">
+        <footer className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line bg-surface-0 px-5 py-3.5">
           <button
             type="button"
-            onClick={() => void reset()}
-            disabled={!current || exporting.status === "working"}
-            className="btn btn-sm btn-ghost disabled:opacity-50"
+            disabled={!current || exporting.status === "working" || empty || preview?.status === "error"}
+            onClick={() => void runExport()}
+            className="btn btn-primary disabled:opacity-50"
           >
-            <RotateCcw className="size-3.5" /> Restablecer
+            Compilar y guardar…
           </button>
-          <div aria-live="polite" className="min-w-0 flex-1 truncate text-xs">
+          <button type="button" onClick={onClose} disabled={exporting.status === "working"} className="btn disabled:opacity-50">
+            {exporting.status === "done" ? "Listo" : "Cancelar"}
+          </button>
+          <div aria-live="polite" className="min-w-0 flex-1 basis-52 truncate text-xs">
             {exporting.status === "working" && <span className="text-ink-muted">Compilando…</span>}
             {exporting.status === "error" && (
               <span role="alert" className="text-danger-ink">
@@ -265,7 +279,7 @@ export function CompileDialog({
                 <span className="flex items-center gap-1.5 text-accent-strong" title={exporting.result.path}>
                   <CheckCircle2 className="size-3.5 shrink-0" />
                   <span className="truncate">
-                    Guardado en {exporting.result.path} · {exporting.result.wordCount.toLocaleString("es")} palabras ·{" "}
+                    Guardado en {exporting.result.path} · {formatNumber(exporting.result.wordCount)} palabras ·{" "}
                     {formatBytes(exporting.result.bytes)}
                   </span>
                 </span>
@@ -282,20 +296,11 @@ export function CompileDialog({
           </div>
           <button
             type="button"
-            onClick={onClose}
-            disabled={exporting.status === "working"}
-            className="btn disabled:opacity-50"
+            onClick={() => void reset()}
+            disabled={!current || exporting.status === "working"}
+            className="btn btn-sm btn-ghost disabled:opacity-50"
           >
-            Cerrar
-          </button>
-          <button
-            type="button"
-            disabled={!current || exporting.status === "working" || empty || preview?.status === "error"}
-            onClick={() => void runExport()}
-            className="btn btn-primary disabled:opacity-50"
-          >
-            <FileOutput className="size-4" />
-            Exportar {current ? FORMAT_INFO[current.format].label : ""}…
+            <RotateCcw className="size-3.5" aria-hidden /> Restablecer
           </button>
         </footer>
       </div>
@@ -326,7 +331,7 @@ function StructureList({ preview }: { preview: CompilePreview }) {
                 : ""}
           </span>
           <span className="w-16 shrink-0 text-right text-xs tabular-nums text-ink-muted">
-            {entry.included && entry.textIncluded ? entry.wordCount.toLocaleString("es") : "—"}
+            {entry.included && entry.textIncluded ? formatNumber(entry.wordCount) : "—"}
           </span>
         </li>
       ))}

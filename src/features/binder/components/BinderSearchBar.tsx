@@ -29,17 +29,17 @@ export function BinderSearchBar() {
   const hasQuery = filter.trim() !== "";
 
   return (
-    <div className="flex flex-col gap-2 px-2.5 pt-2 pb-2">
-      <div className="field flex h-9 items-center gap-2 bg-panel px-2.5">
+    <div className="flex flex-col gap-1.5 px-2.5 pt-2 pb-1">
+      <div className="field flex h-8 min-h-0 items-center gap-1.5 pr-1 pl-2.5">
         <Search aria-hidden className="size-[15px] shrink-0 text-ink-muted" />
         <input
           type="search"
           value={filter}
           onChange={(e) => actions.setFilter(e.target.value)}
           onKeyDown={(e) => e.key === "Escape" && actions.setFilter("")}
-          placeholder={searchMode === "title" ? "Filtrar el proyecto" : "Buscar en el texto…"}
+          placeholder={searchMode === "title" ? "Filtrar…" : "Buscar…"}
           aria-label="Buscar en el binder"
-          className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden"
+          className="h-full min-w-0 flex-1 bg-transparent text-xs text-ink outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden"
         />
         {hasQuery && (
           <>
@@ -51,6 +51,21 @@ export function BinderSearchBar() {
             </IconButton>
           </>
         )}
+        <div role="radiogroup" aria-label="Modo de búsqueda" className="flex shrink-0 gap-0.5 rounded-[5px] bg-surface-1 p-0.5">
+          {MODES.map(({ mode, label, hint }) => (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={searchMode === mode}
+              title={hint}
+              onClick={() => actions.setSearchMode(mode)}
+              className="h-5 cursor-pointer rounded px-1.5 text-[11px] text-ink-muted hover:text-ink aria-checked:bg-surface-0 aria-checked:font-medium aria-checked:text-ink aria-checked:shadow-(--shadow-tab)"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {naming && (
@@ -66,22 +81,6 @@ export function BinderSearchBar() {
         />
       )}
 
-      <div role="radiogroup" aria-label="Modo de búsqueda" className="seg seg-sm">
-        {MODES.map(({ mode, label, hint }) => (
-          <button
-            key={mode}
-            type="button"
-            role="radio"
-            aria-checked={searchMode === mode}
-            title={hint}
-            onClick={() => actions.setSearchMode(mode)}
-            data-on={searchMode === mode || undefined}
-            className="seg-tab flex-1"
-          >
-            {label}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }

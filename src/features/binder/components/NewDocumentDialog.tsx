@@ -118,7 +118,7 @@ export function NewDocumentDialog() {
             maxLength={200}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={kind === "scene" ? "La marea alta" : kind === "character" ? "Nombre del personaje" : "Título"}
-            className="field h-10 bg-white text-sm font-normal"
+            className="field h-10 bg-surface-0 text-sm font-normal"
           />
         </label>
         <div className="flex flex-col gap-1.5">
@@ -133,7 +133,7 @@ export function NewDocumentDialog() {
         </div>
         <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-ink-soft">
           Dentro de
-          <select value={parent ?? ""} onChange={(e) => setParent(e.target.value || null)} className="field h-10 bg-white text-sm font-normal">
+          <select value={parent ?? ""} onChange={(e) => setParent(e.target.value || null)} className="field h-10 bg-surface-0 text-sm font-normal">
             {places.map((p) => (
               <option key={p.id} value={p.id}>
                 {"  ".repeat(p.depth)}
@@ -145,7 +145,7 @@ export function NewDocumentDialog() {
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-ink-soft">
             Etiqueta
-            <select value={labelId} onChange={(e) => setLabelId(e.target.value)} className="field h-10 bg-white text-sm font-normal">
+            <select value={labelId} onChange={(e) => setLabelId(e.target.value)} className="field h-10 bg-surface-0 text-sm font-normal">
               <option value="">Sin etiqueta</option>
               {labels.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -156,7 +156,7 @@ export function NewDocumentDialog() {
           </label>
           <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-ink-soft">
             Objetivo
-            <span className="field flex h-10 items-center gap-2 bg-white text-sm font-normal">
+            <span className="field flex h-10 items-center gap-2 bg-surface-0 text-sm font-normal">
               <input
                 type="number"
                 min={0}

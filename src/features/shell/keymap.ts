@@ -49,6 +49,8 @@ export const RESERVED: Readonly<Record<string, string>> = {
   "Mod+N": "Nuevo elemento del binder",
   "Mod+D": "Duplicar en el binder",
   "Mod+E": "Código",
+  "Mod+F": "Buscar en el documento",
+  "Mod+H": "Reemplazar",
   "Mod+W": "Cerrar la ventana",
   "Mod+Q": "Salir",
 };

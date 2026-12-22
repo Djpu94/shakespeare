@@ -129,6 +129,25 @@ export function actMetrics(
   });
 }
 
+/**
+ * Lo que lleva una secuencia: palabras de sus escenas vivas, estimadas y estado
+ * (el más atrasado de sus escenas; `null` si alguna no lo tiene o no hay escenas).
+ */
+export function sequenceMetrics(
+  sequence: SequenceItem,
+  totals: Readonly<Record<string, number>>,
+  index: BinderIndex,
+  statuses: readonly { id: string }[],
+): { words: number; estimated: number; statusId: string | null } {
+  const scenes = linkedIds(sequence.beats).filter((id) => linkStatus(index, id) === "ok");
+  const ranks = scenes.map((id) => statuses.findIndex((s) => s.id === index.nodes[id]?.statusId));
+  return {
+    words: scenes.reduce((n, id) => n + (totals[id] ?? 0), 0),
+    estimated: sequence.beats.reduce((n, b) => n + (b.estimatedWords ?? 0), 0),
+    statusId: statuses[Math.min(...ranks)]?.id ?? null,
+  };
+}
+
 /** Estimado frente al objetivo: `under`/`over` si se desvía más de un 15 %. */
 export function estimateFit(estimated: number, target: number | null): "none" | "under" | "ok" | "over" {
   if (!target || estimated === 0) return "none";

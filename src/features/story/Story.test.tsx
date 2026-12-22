@@ -407,7 +407,7 @@ describe("vistas de la historia", () => {
   it("tramas: crear, marcar apariciones y avisar de huecos", async () => {
     const { open, user, storyApi } = await setup();
     await open("Plot Grid");
-    await open("Nueva trama");
+    await open("Añadir trama");
     await waitFor(() => expect(storyApi.upsertPlotLine).toHaveBeenCalled());
     const plot = await screen.findByRole("article", { name: "Trama" });
     expect(within(plot).getByText("«Trama 1» aún no aparece en ninguna escena.")).toBeInTheDocument();
@@ -588,6 +588,7 @@ describe("vistas de la historia", () => {
     expect(act1).toHaveTextContent(/Estimadas\s*5\.?000/);
 
     const catalyst = screen.getByRole("article", { name: "Catalizador" });
+    await user.click(within(catalyst).getByRole("button", { name: "Editar Catalizador" }));
     await user.type(within(catalyst).getByLabelText("Objetivo"), "Salir del puerto");
     await user.type(within(catalyst).getByLabelText("Conflicto"), "La tormenta");
     await user.selectOptions(within(catalyst).getByRole("combobox", { name: "Punto de vista" }), "aria");

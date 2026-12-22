@@ -29,18 +29,20 @@ interface ColumnDef {
   id: ColumnId;
   title: string;
   width: string;
+  /** Ancho mínimo en rem: la suma fija el de la tabla, igual en cabecera y filas. */
+  min: number;
   align?: "right";
 }
 
 const COLUMNS: ColumnDef[] = [
-  { id: "synopsis", title: "Sinopsis", width: "minmax(12rem, 2fr)" },
-  { id: "words", title: "Palabras", width: "5.5rem", align: "right" },
-  { id: "target", title: "Objetivo", width: "5.5rem", align: "right" },
-  { id: "progress", title: "Progreso", width: "8rem" },
-  { id: "label", title: "Etiqueta", width: "8.5rem" },
-  { id: "status", title: "Estado", width: "8.5rem" },
-  { id: "keywords", title: "Palabras clave", width: "minmax(8rem, 1fr)" },
-  { id: "modified", title: "Modificado", width: "7rem" },
+  { id: "synopsis", title: "Sinopsis", width: "minmax(12rem, 2fr)", min: 12 },
+  { id: "words", title: "Palabras", width: "5.5rem", min: 5.5, align: "right" },
+  { id: "target", title: "Objetivo", width: "5.5rem", min: 5.5, align: "right" },
+  { id: "progress", title: "Progreso", width: "8rem", min: 8 },
+  { id: "label", title: "Etiqueta", width: "8.5rem", min: 8.5 },
+  { id: "status", title: "Estado", width: "8.5rem", min: 8.5 },
+  { id: "keywords", title: "Palabras clave", width: "minmax(8rem, 1fr)", min: 8 },
+  { id: "modified", title: "Modificado", width: "7rem", min: 7 },
 ];
 
 const DEFAULT_COLUMNS: ColumnId[] = ["synopsis", "words", "target", "progress", "label", "status", "keywords"];
@@ -112,7 +114,8 @@ export function Outliner({ pane, items }: { pane: PaneId; items: string[] }) {
   // Sin altura medida (primer pintado, tests) se pinta una ventana razonable.
   const { start, end } = visibleWindow(rows.length, ROW_HEIGHT, scrollTop, viewport || 30 * ROW_HEIGHT);
   const visible = columns.map((id) => COLUMNS.find((c) => c.id === id)!).filter(Boolean);
-  const template = { gridTemplateColumns: `minmax(14rem, 2fr) ${visible.map((c) => c.width).join(" ")}` } as CSSProperties;
+  const template: CSSProperties = { gridTemplateColumns: `minmax(17rem, 2fr) ${visible.map((c) => c.width).join(" ")}` };
+  const minWidth = `${17 + visible.reduce((sum, c) => sum + c.min, 0)}rem`;
 
   const update = (id: string, patch: MetadataPatch) => void binder.getState().updateNodeMetadata([id], patch);
   const toggleSort = (key: SortKey) =>
@@ -154,15 +157,15 @@ export function Outliner({ pane, items }: { pane: PaneId; items: string[] }) {
         onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
         className="min-h-0 flex-1 overflow-auto"
       >
-        <div role="rowgroup" className="sticky top-0 z-10 min-w-max bg-panel">
-          <div role="row" aria-rowindex={1} style={template} className="grid border-b border-line text-[11px] font-semibold tracking-[0.06em] text-ink-muted uppercase">
+        <div role="rowgroup" className="sticky top-0 z-10 bg-surface-1" style={{ minWidth }}>
+          <div role="row" aria-rowindex={1} style={template} className="grid border-b border-line text-[11px] font-medium tracking-[0.04em] text-ink-soft uppercase">
             <HeaderCell sortKey="title" title="Título" sort={sort} onSort={toggleSort} />
             {visible.map((c) => (
               <HeaderCell key={c.id} sortKey={c.id} title={c.title} align={c.align} sort={sort} onSort={toggleSort} />
             ))}
           </div>
         </div>
-        <div role="rowgroup" className="relative min-w-max" style={{ height: rows.length * ROW_HEIGHT }}>
+        <div role="rowgroup" className="relative" style={{ minWidth, height: rows.length * ROW_HEIGHT }}>
           {rows.slice(start, end).map((row, i) => {
             const node = index.nodes[row.id]!;
             const at = start + i;
@@ -243,7 +246,7 @@ function HeaderCell({
       <button
         type="button"
         onClick={() => onSort(sortKey)}
-        className={`flex w-full items-center gap-1 rounded px-1 font-medium hover:text-ink ${
+        className={`flex w-full items-center gap-1 rounded px-1 uppercase hover:text-ink ${
           align === "right" ? "justify-end" : ""
         } ${active ? "text-ink" : ""}`}
       >
@@ -278,7 +281,7 @@ function TitleCell({
   const binder = useBinderStoreApi();
   const [editing, setEditing] = useState(false);
   return (
-    <div role="cell" className="flex min-w-0 items-center gap-1 px-2" style={{ paddingLeft: `${0.5 + depth * 1.1}rem` }}>
+    <div role="cell" className="relative flex min-w-0 items-center gap-1 px-2" style={{ paddingLeft: `${0.5 + depth * 1.1}rem` }}>
       {hasChildren ? (
         <button
           type="button"
@@ -331,7 +334,7 @@ function TitleCell({
             event.stopPropagation();
             setEditing(true);
           }}
-          className="shrink-0 rounded px-1 text-[11px] text-ink-muted opacity-0 hover:bg-surface-2 focus:opacity-100 group-hover:opacity-100"
+          className="absolute right-1 rounded bg-card px-1.5 py-0.5 text-[11px] text-ink-muted opacity-0 shadow-(--shadow-tab) hover:text-ink focus:opacity-100 group-hover:opacity-100"
         >
           Renombrar
         </button>

@@ -1,13 +1,17 @@
-import { Plus } from "lucide-react";
-import { useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { Check, CirclePlus, Filter, LayoutGrid, SlidersHorizontal } from "lucide-react";
+import { useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 
-import type { BinderNodeMeta, TaxonomyItem } from "../../../types/backend";
+import type { BinderNodeMeta, PlotLine, TaxonomyItem } from "../../../types/backend";
 import { childrenOf, DEFAULT_TITLES, defaultChildKind, type DropPosition } from "../../binder/binderModel";
 import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
+import { sceneTrail, splitTitle } from "../../binder/sceneLabel";
 import { useEditorStoreApi, useEditorUi, type PaneId } from "../../editor/editorStore";
 import { formatNumber, percent } from "../../stats/statsModel";
-import { cardContainer, cardIds, metricsOf } from "../viewModel";
-import { InlineSynopsis, ProgressBar, TaxonomyChip, wordsLabel } from "./fields";
+import { allBeats } from "../../story/escaletaModel";
+import { isActive } from "../../story/plotGridModel";
+import { escaletaOf, plotCellsOf, plotLinesOf, useStory } from "../../story/storyStore";
+import { cardContainer, cardIds, metricsOf, sceneIds } from "../viewModel";
+import { InlineSynopsis, StatusChip, TaxonomyChip, wordsLabel } from "./fields";
 import { openNode } from "./openNode";
 import { FirstSceneState, useManuscriptHasScenes } from "../../editor/components/FirstSceneState";
 
@@ -32,8 +36,24 @@ export function Corkboard({ pane, items }: { pane: PaneId; items: string[] }) {
   const dragged = useRef<string | null>(null);
   const board = useRef<HTMLDivElement>(null);
 
-  const cards = cardIds(index, items);
   const container = cardContainer(index, items);
+  const children = cardIds(index, items);
+  // Un acto solo tiene capítulos: de entrada se enseñan sus escenas, como en la lámina.
+  const onlyFolders =
+    container !== null &&
+    index.nodes[container]?.role == null &&
+    children.length > 0 &&
+    children.every((id) => childrenOf(index, id).length > 0);
+  const [deep, setDeep] = useState<boolean | null>(null);
+  const showScenes = deep ?? onlyFolders;
+  const nested = container !== null && children.some((id) => childrenOf(index, id).length > 0);
+  const [compact, setCompact] = useState(false);
+  const [filter, setFilter] = useState("");
+  const all = showScenes && container ? sceneIds(index, container) : children;
+  const cards = filter
+    ? all.filter((id) => index.nodes[id]!.labelId === filter || index.nodes[id]!.statusId === filter)
+    : all;
+  const story = useCardStory();
   const containerNode = container ? index.nodes[container] : undefined;
 
   const select = (id: string) => {
@@ -85,10 +105,13 @@ export function Corkboard({ pane, items }: { pane: PaneId; items: string[] }) {
 
   const addCard = async () => {
     if (!container) return;
-    const kind = defaultChildKind(index, container);
+    // Con las escenas a la vista, la nueva va al final del último capítulo.
+    const last = showScenes ? all.at(-1) : undefined;
+    const parent = (last && index.nodes[last]?.parentId) ?? container;
+    const kind = defaultChildKind(index, parent);
     const created = await binder
       .getState()
-      .insertNode(container, kind, DEFAULT_TITLES[kind], childrenOf(index, container).length);
+      .insertNode(parent, kind, DEFAULT_TITLES[kind], childrenOf(index, parent).length);
     if (created) {
       setSelected(created);
       requestAnimationFrame(() => focusCard(created));
@@ -99,12 +122,75 @@ export function Corkboard({ pane, items }: { pane: PaneId; items: string[] }) {
   const boardTarget = containerNode?.targetWords ?? null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="dot-grid flex h-full min-h-0 flex-col">
+      <header className="flex shrink-0 flex-wrap items-end gap-x-4 gap-y-1 px-6 pt-5 pb-1">
+        <div className="min-w-0 flex-1 basis-64">
+          <h2 className="truncate font-serif text-xl leading-tight tracking-wide uppercase">
+            {containerNode?.title ?? "Selección"}
+          </h2>
+          <p className="mt-1 text-[13px] text-ink-muted tabular-nums">
+            {wordsLabel(boardWords, null)} • {cards.length} {cards.length === 1 ? "tarjeta" : "tarjetas"}
+            {boardTarget ? ` • ${percent(boardWords / boardTarget)} del objetivo` : ""}
+          </p>
+        </div>
+        <div className="-mr-2 flex flex-wrap items-center">
+          {container && !firstScene && (
+            <button type="button" className="act" onClick={() => void addCard()}>
+              <CirclePlus className="size-4" aria-hidden /> Nueva tarjeta
+            </button>
+          )}
+          {nested && (
+            <label className="act">
+              <SlidersHorizontal className="size-4" aria-hidden /> Mostrar:
+              <select
+                aria-label="Qué tarjetas mostrar"
+                value={showScenes ? "scenes" : "children"}
+                onChange={(e) => setDeep(e.target.value === "scenes")}
+              >
+                <option value="scenes">Escenas</option>
+                <option value="children">Carpetas</option>
+              </select>
+            </label>
+          )}
+          <label className="act">
+            <Filter className="size-4" aria-hidden />
+            <select aria-label="Filtrar tarjetas" value={filter} onChange={(e) => setFilter(e.target.value)}>
+              <option value="">Filtrar por etiqueta</option>
+              <optgroup label="Etiqueta">
+                {(taxonomy?.labels ?? []).map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Estado">
+                {(taxonomy?.statuses ?? []).map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          </label>
+          <label className="act">
+            <LayoutGrid className="size-4" aria-hidden /> Vista:
+            <select
+              aria-label="Tamaño de las tarjetas"
+              value={compact ? "compact" : "grid"}
+              onChange={(e) => setCompact(e.target.value === "compact")}
+            >
+              <option value="grid">Cuadrícula</option>
+              <option value="compact">Compacta</option>
+            </select>
+          </label>
+        </div>
+      </header>
       <div
         ref={board}
         role="list"
         aria-label="Corkboard"
-        className="corkboard dot-grid grid min-h-0 flex-1 auto-rows-min content-start gap-[18px] overflow-y-auto p-6"
+        data-compact={compact || undefined}
+        className="corkboard grid min-h-0 flex-1 auto-rows-min content-start gap-5 overflow-y-auto px-6 pt-4 pb-6"
         onDragEnd={() => {
           dragged.current = null;
           setDrop(null);
@@ -116,7 +202,11 @@ export function Corkboard({ pane, items }: { pane: PaneId; items: string[] }) {
             <Card
               key={id}
               node={node}
-              number={at + 1}
+              trail={sceneTrail(index, id)}
+              plots={story.plotsOf(id)}
+              cast={story.castOf(id).map((c) => index.nodes[c]?.title.split(" ")[0] ?? "").filter(Boolean)}
+              linked={story.linked.has(id)}
+              compact={compact}
               words={totals[id] ?? 0}
               labels={taxonomy?.labels ?? []}
               statuses={taxonomy?.statuses ?? []}
@@ -148,10 +238,11 @@ export function Corkboard({ pane, items }: { pane: PaneId; items: string[] }) {
           <button
             type="button"
             onClick={() => void addCard()}
-            className="grid min-h-44 place-items-center rounded-[14px] border-[1.5px] border-dashed border-[#C9BDAA] bg-transparent text-[13px] font-medium text-ink-muted transition-colors hover:border-accent hover:bg-surface-0/50 hover:text-accent-strong"
+            className="flex min-h-44 cursor-pointer flex-col items-start justify-start gap-2 rounded-lg border-[1.5px] border-dashed border-line-strong bg-canvas/60 p-4 text-left transition-colors hover:border-accent hover:bg-surface-0/70"
           >
-            <span className="flex items-center gap-1.5">
-              <Plus className="size-4" aria-hidden /> Nueva tarjeta
+            <span className="font-serif text-[19px] font-medium">+ Nueva tarjeta…</span>
+            <span className="text-[13px] leading-normal text-ink-muted">
+              Crea una escena aquí para escribir su sinopsis y asignarle tramas.
             </span>
           </button>
         )}
@@ -161,22 +252,37 @@ export function Corkboard({ pane, items }: { pane: PaneId; items: string[] }) {
           </div>
         )}
       </div>
-      <footer className="flex h-8 shrink-0 items-center gap-3 border-t border-line bg-surface-1 px-4 text-xs text-ink-muted tabular-nums">
-        <span>
-          {cards.length} {cards.length === 1 ? "tarjeta" : "tarjetas"}
-        </span>
-        <span>· {wordsLabel(boardWords, boardTarget)}</span>
-        {boardTarget ? <span>· {percent(boardWords / boardTarget)}</span> : null}
-        <span className="flex-1" />
-        <span className="hidden sm:inline">Arrastra o usa Alt+flechas para reordenar · Intro abre</span>
-      </footer>
+      <p className="hidden shrink-0 px-6 pb-2 text-right text-[11.5px] text-ink-muted sm:block">
+        Arrastra o usa Alt+flechas para reordenar • Intro abre
+      </p>
     </div>
   );
 }
 
+/** Tramas, personajes y beats de cada escena (Plot Grid, fichas y escaleta). */
+function useCardStory() {
+  const lines = useStory(plotLinesOf);
+  const cells = useStory(plotCellsOf);
+  const escaleta = useStory(escaletaOf);
+  const characters = useStory((s) => s.story?.characters);
+  return useMemo(() => {
+    const linked = new Set(escaleta ? allBeats(escaleta).flatMap((b) => b.linkedNodeIds) : []);
+    return {
+      linked,
+      plotsOf: (id: string) =>
+        lines.filter((line) => cells.some((c) => c.nodeId === id && c.lineId === line.id && isActive(c))),
+      castOf: (id: string) => (characters ?? []).filter((c) => c.sceneIds.includes(id)).map((c) => c.nodeId),
+    };
+  }, [lines, cells, escaleta, characters]);
+}
+
 function Card({
   node,
-  number,
+  trail,
+  plots,
+  cast,
+  linked,
+  compact,
   words,
   labels,
   statuses,
@@ -191,7 +297,13 @@ function Card({
   onDrop,
 }: {
   node: BinderNodeMeta;
-  number: number;
+  /** «Acto I • Cap. 1 • Escena 1». */
+  trail: string;
+  plots: readonly PlotLine[];
+  cast: readonly string[];
+  /** Algún beat de la escaleta la desarrolla. */
+  linked: boolean;
+  compact: boolean;
   words: number;
   labels: readonly TaxonomyItem[];
   statuses: readonly TaxonomyItem[];
@@ -209,7 +321,6 @@ function Card({
   const status = statuses.find((s) => s.id === node.statusId);
   const tags = keywords.filter((k) => node.keywordIds.includes(k.id));
   const { target, ratio } = metricsOf(node, { [node.id]: words });
-  const accent = status?.color ?? label?.color ?? null;
 
   return (
     <article
@@ -231,51 +342,62 @@ function Card({
       onDragStart={onDragStart}
       onDragOver={onDragOver}
       onDrop={onDrop}
-      className={`corkboard-card group relative flex min-h-44 cursor-grab flex-col overflow-hidden rounded-[14px] border bg-card shadow-[0_1px_2px_rgb(60_40_20/0.08),0_4px_12px_rgb(60_40_20/0.06)] outline-none transition-[box-shadow,border-color,transform] hover:-translate-y-px hover:shadow-[0_2px_4px_rgb(60_40_20/0.1),0_10px_24px_rgb(60_40_20/0.1)] focus-visible:ring-2 focus-visible:ring-accent active:cursor-grabbing ${
-        selected ? "border-accent ring-2 ring-accent-soft" : "border-line"
-      }`}
+      className={`corkboard-card relative flex cursor-grab flex-col gap-1.5 rounded-lg border bg-card p-4 shadow-[var(--shadow-card)] outline-none transition-[box-shadow,border-color] hover:shadow-[0_2px_4px_rgb(60_40_20/0.1),0_8px_20px_rgb(60_40_20/0.1)] active:cursor-grabbing ${
+        compact ? "" : "min-h-44"
+      } ${selected ? "border-accent ring-3 ring-accent/25" : "border-line"}`}
     >
-      {/* El estado (o la etiqueta) da color a la tarjeta, como las chinchetas. */}
-      <span aria-hidden className="h-1 shrink-0" style={{ background: accent ?? "var(--color-line-strong)" }} />
-      <header className="flex items-start gap-2 px-4 pt-3">
-        <span className="mt-[3px] shrink-0 text-xs text-ink-muted tabular-nums">{number}</span>
-        <h3 className="min-w-0 flex-1 font-serif text-[17px] leading-snug font-semibold">
-          <span className="line-clamp-2">{node.title}</span>
-        </h3>
-        {status && <StatusPill item={status} />}
-      </header>
-      <InlineSynopsis nodeId={node.id} className="mx-2.5 min-h-12 flex-1 px-1.5 py-1.5 text-[13px] leading-normal text-ink-soft" />
-      {tags.length > 0 && (
-        <ul aria-label="Palabras clave" className="flex flex-wrap gap-1.5 px-4 pb-2">
-          {tags.map((k) => (
-            <li key={k.id} className="rounded-full bg-surface-1 px-2 py-0.5 text-[11px] font-medium text-ink-soft">
-              #{k.name}
-            </li>
-          ))}
-        </ul>
-      )}
-      <footer className="flex items-center gap-2 border-t border-line-soft px-4 py-2 text-[11.5px] text-ink-muted">
-        <span className="shrink-0 tabular-nums">{target ? `${formatNumber(words)} / ${formatNumber(target)}` : wordsLabel(words, null)}</span>
-        {ratio !== null ? (
-          <ProgressBar ratio={ratio} label={`Progreso de ${node.title}`} className="flex-1" />
-        ) : (
-          <span className="flex-1" />
+      {trail && <p className="truncate text-xs text-ink-muted">{trail}</p>}
+      <h3 className="line-clamp-2 font-serif text-[19px] leading-snug font-medium">{splitTitle(node.title).name}</h3>
+      <p className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-muted tabular-nums">
+        <span>{wordsLabel(words, null)}</span>
+        {status && (
+          <>
+            <span aria-hidden>•</span>
+            <StatusChip item={status} />
+          </>
         )}
-        {label && <TaxonomyChip item={label} />}
-      </footer>
+        {ratio !== null && target && (
+          <span title={`Objetivo: ${formatNumber(target)} palabras`} className="ml-auto text-xs">
+            {percent(ratio)}
+          </span>
+        )}
+      </p>
+      {!compact && (
+        <>
+          <InlineSynopsis
+            nodeId={node.id}
+            className="field-sizing-content -mx-1.5 max-h-40 min-h-14 !w-[calc(100%+0.75rem)] flex-1 px-1.5 py-1 text-[13px] leading-[1.4]"
+          />
+          <div className="flex flex-wrap items-center gap-1.5">
+            {plots.map((line) => (
+              <span
+                key={line.id}
+                className="chip h-[22px] max-w-full"
+                style={{ background: `color-mix(in srgb, ${line.color ?? "var(--color-accent)"} 16%, #fffdf8)` }}
+              >
+                <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: line.color ?? "var(--color-accent)" }} />
+                <span className="truncate">{line.title}</span>
+              </span>
+            ))}
+            {cast.length > 0 && (
+              <span className="chip h-[22px] max-w-full border border-line bg-surface-0">
+                <span className="truncate">Pers: {cast.join(", ")}</span>
+              </span>
+            )}
+            {label && <TaxonomyChip item={label} />}
+            {tags.map((k) => (
+              <span key={k.id} className="text-[11px] text-ink-muted">
+                #{k.name}
+              </span>
+            ))}
+          </div>
+          {linked && (
+            <p className="flex items-center justify-end gap-1.5 text-[11.5px] text-ink-muted" title="Un beat de la escaleta desarrolla esta escena">
+              <Check className="size-3.5 text-accent" aria-hidden /> Enlazado a la escaleta
+            </p>
+          )}
+        </>
+      )}
     </article>
-  );
-}
-
-/** Estado de la escena, como píldora del color del estado. */
-function StatusPill({ item }: { item: TaxonomyItem }) {
-  const color = item.color ?? "var(--color-ink-muted)";
-  return (
-    <span
-      className="mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold"
-      style={{ color: `color-mix(in srgb, ${color} 70%, #2a251f)`, background: `color-mix(in srgb, ${color} 16%, #fffcf6)` }}
-    >
-      {item.name}
-    </span>
   );
 }

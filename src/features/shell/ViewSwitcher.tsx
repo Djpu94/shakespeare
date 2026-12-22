@@ -13,6 +13,7 @@ import {
 import { childrenOf } from "../binder/binderModel";
 import { useBinderStoreApi } from "../binder/binderStore";
 import { useEditorStoreApi, useEditorUi } from "../editor/editorStore";
+import { useStats, useStatsStoreApi } from "../stats/statsStore";
 import { useStory, useStoryStoreApi, type StorySection } from "../story/storyStore";
 import { comboLabels, comboOf } from "./keymap";
 
@@ -60,8 +61,11 @@ export function useShowView(): (view: MainView) => void {
   const story = useStoryStoreApi();
   const editor = useEditorStoreApi();
   const binder = useBinderStoreApi();
+  const stats = useStatsStoreApi();
 
   return (view: MainView) => {
+    // El tablero de estadísticas ocupa la zona principal: elegir una vista lo cierra.
+    if (stats.getState().panelOpen) stats.getState().setPanelOpen(false);
     if (view !== "editor" && view !== "corkboard" && view !== "outliner") {
       story.getState().setSection(view);
       return;
@@ -90,16 +94,35 @@ export function useShowView(): (view: MainView) => void {
   };
 }
 
-/** Selector de vistas de la cabecera: una pista segmentada con las dos familias separadas. */
-export function ViewSwitcher({ compact = false }: { compact?: boolean }) {
-  const active = useMainView();
+/** Selector de vistas de la cabecera: icono sobre etiqueta, con las dos familias separadas. */
+export function ViewSwitcher() {
+  const view = useMainView();
+  const statsOpen = useStats((s) => s.panelOpen);
   const show = useShowView();
+  // Con el tablero de estadísticas a la vista no hay ninguna vista actual.
+  const active = statsOpen ? null : view;
 
   return (
-    <nav aria-label="Vistas" className="seg">
-      <Tabs items={STRUCTURE} active={active} onSelect={show} compact={compact} />
-      <span aria-hidden className="mx-1 h-4 w-px bg-line-strong" />
-      <Tabs items={BIBLE} active={active} onSelect={show} compact={compact} />
+    <nav aria-label="Vistas" className="mx-auto flex min-w-0 items-center gap-0.5 @max-[50rem]/top:w-full">
+      {/* Donde no caben los ocho iconos, una lista. */}
+      <select
+        aria-label="Vista"
+        value={active ?? ""}
+        onChange={(e) => show(e.target.value as MainView)}
+        className="field h-9 min-h-0 w-full max-w-44 min-w-0 px-2 text-[13px] @min-[50rem]/top:hidden"
+      >
+        {active === null && <option value="">Vistas</option>}
+        {ALL_VIEWS.map((v) => (
+          <option key={v.id} value={v.id}>
+            {v.label}
+          </option>
+        ))}
+      </select>
+      <div className="hidden items-center gap-0.5 @min-[50rem]/top:flex">
+        <Tabs items={STRUCTURE} active={active} onSelect={show} />
+        <span aria-hidden className="mx-1 h-7 w-px shrink-0 bg-line" />
+        <Tabs items={BIBLE} active={active} onSelect={show} />
+      </div>
     </nav>
   );
 }
@@ -108,30 +131,27 @@ function Tabs({
   items,
   active,
   onSelect,
-  compact,
 }: {
   items: readonly ViewItem[];
-  active: MainView;
+  active: MainView | null;
   onSelect(view: MainView): void;
-  compact: boolean;
 }) {
   return (
     <>
       {items.map(({ id, label, icon: Icon, hint }) => {
-        const current = active === id;
         const n = ALL_VIEWS.findIndex((v) => v.id === id) + 1;
         return (
           <button
             key={id}
             type="button"
-            title={`${hint} (${comboLabels(comboOf(`view-${id}`) ?? `Mod+${n}`).join("+")})`}
+            title={`${label}: ${hint} (${comboLabels(comboOf(`view-${id}`) ?? `Mod+${n}`).join("+")})`}
             aria-label={label}
-            aria-current={current ? "page" : undefined}
+            aria-current={active === id ? "page" : undefined}
             onClick={() => onSelect(id)}
-            className={`seg-tab ${compact ? "px-2.5" : "px-3"}`}
+            className="tool"
           >
-            <Icon className={`size-[15px] ${current ? "text-accent" : ""}`} aria-hidden />
-            <span aria-hidden className={compact ? "hidden" : "hidden @min-[88rem]/top:inline"}>
+            <Icon className="size-[18px]" strokeWidth={1.7} aria-hidden />
+            <span aria-hidden className="hidden @min-[70rem]/top:inline">
               {label}
             </span>
           </button>

@@ -27,7 +27,7 @@ const STRUCTURES: { value: EscaletaTemplate; title: string; hint: string; summar
     title: "Save the Cat · 15 beats",
     hint: "Ritmo muy marcado: catalizador, punto medio, todo está perdido…",
     summary: "Save the Cat · 3 actos, 15 beats",
-    bars: [...Array<[number, string]>(4).fill([1, "#B5603A"]), ...Array<[number, string]>(7).fill([1, "#3F6B8A"]), ...Array<[number, string]>(4).fill([1, "#3F6B58"])],
+    bars: [...Array<[number, string]>(4).fill([1, "#B5603A"]), ...Array<[number, string]>(7).fill([1, "#3F6B8A"]), ...Array<[number, string]>(4).fill([1, "#1F4D3A"])],
   },
   {
     value: "heros_journey",
@@ -116,7 +116,7 @@ export function NewProjectWizard({ onClose }: { onClose(): void }) {
             <span
               aria-current={i === step ? "step" : undefined}
               className={`inline-grid size-[26px] place-items-center rounded-full text-xs font-bold ${
-                i < step ? "bg-accent-soft text-accent-strong" : i === step ? "bg-accent text-white" : "border-[1.5px] border-[#C9BDAA] text-ink-muted"
+                i < step ? "bg-accent-soft text-accent-strong" : i === step ? "bg-accent text-white" : "border-[1.5px] border-line-strong text-ink-muted"
               }`}
             >
               {i < step ? <Check className="size-3.5" aria-hidden /> : i + 1}
@@ -171,7 +171,7 @@ export function NewProjectWizard({ onClose }: { onClose(): void }) {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="La travesía del Ocre"
-              className="field h-[42px] bg-white text-sm font-normal"
+              className="field h-[42px] bg-surface-0 text-sm font-normal"
             />
           </Field>
           <Field as="div" label="Dónde guardarlo" hint="Es una carpeta normal: puedes copiarla o respaldarla cuando quieras.">
@@ -188,7 +188,7 @@ export function NewProjectWizard({ onClose }: { onClose(): void }) {
             </div>
           </Field>
           <fieldset className="flex flex-col gap-1.5">
-            <legend className="mb-1.5 text-[13px] font-semibold text-[#3b342c]">¿Qué vas a escribir?</legend>
+            <legend className="mb-1.5 text-[13px] font-semibold text-ink-soft">¿Qué vas a escribir?</legend>
             <div className="grid grid-cols-2 gap-2.5">
               {KINDS.map((k) => {
                 const on = kind === k.value;
@@ -199,11 +199,11 @@ export function NewProjectWizard({ onClose }: { onClose(): void }) {
                     role="radio"
                     aria-checked={on}
                     onClick={() => pickKind(k.value)}
-                    className={`flex items-start gap-3 rounded-[14px] p-3.5 text-left transition-colors ${
-                      on ? "border-[1.5px] border-accent bg-[#F2F7F3]" : "border border-line bg-white hover:border-line-strong"
+                    className={`flex items-start gap-3 rounded-lg p-3.5 text-left transition-colors ${
+                      on ? "border-[1.5px] border-accent bg-accent-soft" : "border border-line bg-surface-0 hover:border-line-strong"
                     }`}
                   >
-                    <span className={`grid size-9 shrink-0 place-items-center rounded-[10px] ${k.tone}`}>{k.icon}</span>
+                    <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${k.tone}`}>{k.icon}</span>
                     <span>
                       <b className="block text-sm font-semibold">{k.title}</b>
                       <span className="text-[12.5px] leading-snug text-ink-muted">{k.hint}</span>
@@ -219,7 +219,7 @@ export function NewProjectWizard({ onClose }: { onClose(): void }) {
               onChange={(e) => setPremise(e.target.value)}
               rows={2}
               placeholder="Intriga marítima sobre las rutas comerciales del Ocre."
-              className="field resize-none bg-white text-sm font-normal"
+              className="field resize-none bg-surface-0 text-sm font-normal"
             />
           </Field>
           {error && <ErrorNote message={error.message} />}
@@ -244,8 +244,8 @@ export function NewProjectWizard({ onClose }: { onClose(): void }) {
                     setTemplate(s.value);
                     setTouchedTemplate(true);
                   }}
-                  className={`flex items-center gap-4 rounded-[14px] px-4 py-3.5 text-left transition-colors ${
-                    on ? "border-[1.5px] border-accent bg-[#F2F7F3]" : "border border-line bg-white hover:border-line-strong"
+                  className={`flex items-center gap-4 rounded-lg px-4 py-3.5 text-left transition-colors ${
+                    on ? "border-[1.5px] border-accent bg-accent-soft" : "border border-line bg-surface-0 hover:border-line-strong"
                   }`}
                 >
                   <span className="min-w-0 flex-1">
@@ -255,9 +255,9 @@ export function NewProjectWizard({ onClose }: { onClose(): void }) {
                     </b>
                     <span className="text-[12.5px] text-ink-muted">{s.hint}</span>
                   </span>
-                  <span aria-hidden className="flex h-2 w-[180px] shrink-0 gap-[3px]">
+                  <span aria-hidden className="flex h-2 w-[180px] shrink-0 gap-[3px] max-sm:hidden">
                     {s.bars.length === 0 ? (
-                      <i className="h-2 flex-1 rounded-[3px] border-[1.5px] border-dashed border-[#C9BDAA]" />
+                      <i className="h-2 flex-1 rounded-[3px] border-[1.5px] border-dashed border-line-strong" />
                     ) : (
                       s.bars.map(([flex, color], i) => <i key={i} className="h-2 rounded-[3px]" style={{ flex, background: color }} />)
                     )}
@@ -269,7 +269,7 @@ export function NewProjectWizard({ onClose }: { onClose(): void }) {
           <p className="section-label mt-3">Carpetas iniciales del Binder</p>
           <div className="flex flex-wrap gap-2">
             {["Manuscrito", "Personajes", "Mundo", "Investigación", "Papelera"].map((f) => (
-              <span key={f} className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 text-[12.5px] text-ink-soft">
+              <span key={f} className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-0 px-3 py-1.5 text-[12.5px] text-ink-soft">
                 <span className="grid size-4 place-items-center rounded-[4px] bg-accent text-[10px] text-white">✓</span>
                 {f}
               </span>
@@ -281,14 +281,14 @@ export function NewProjectWizard({ onClose }: { onClose(): void }) {
 
       {step === 2 && (
         <div className="flex flex-col gap-4">
-          <dl className="overflow-hidden rounded-[14px] border border-line bg-white">
+          <dl className="overflow-hidden rounded-lg border border-line bg-white">
             <ReviewRow term="Nombre" value={name} onEdit={() => setStep(0)} />
             <ReviewRow term="Tipo" value={kindLabel(kind)} onEdit={() => setStep(0)} />
             <ReviewRow term="Estructura" value={structure.summary} onEdit={() => setStep(1)} />
             {premise.trim() && <ReviewRow term="Premisa" value={premise.trim()} onEdit={() => setStep(0)} />}
             <ReviewRow term="Ubicación" value={`${parentDir ?? ""} › ${name}.skakespeare`} onEdit={() => void chooseFolder()} action="Cambiar" last />
           </dl>
-          <div className="flex flex-col gap-1.5 text-[13px] font-semibold text-[#3b342c]">
+          <div className="flex flex-col gap-1.5 text-[13px] font-semibold text-ink-soft">
             <span>
               Meta de palabras del manuscrito <span className="text-xs font-normal text-ink-muted">Opcional</span>
             </span>
@@ -300,7 +300,7 @@ export function NewProjectWizard({ onClose }: { onClose(): void }) {
                 value={goal ?? ""}
                 onChange={(e) => setGoal(e.target.value === "" ? null : Math.max(0, Number(e.target.value)))}
                 aria-label="Meta de palabras"
-                className="field h-[42px] w-40 bg-white text-sm font-medium tabular-nums"
+                className="field h-[42px] w-40 bg-surface-0 text-sm font-medium tabular-nums"
               />
               <span className="font-normal text-ink-muted">
                 {goal ? `palabras · unas ${formatNumber(Math.round(goal / 250))} páginas` : "sin meta"}
@@ -325,7 +325,7 @@ export function NewProjectWizard({ onClose }: { onClose(): void }) {
               })}
             </div>
           </div>
-          <div className="flex items-start gap-3 rounded-[14px] border border-accent-line bg-[#F2F7F3] px-4 py-3.5 text-[13px] leading-normal text-[#2E4A3E]">
+          <div className="flex items-start gap-3 rounded-lg border border-accent-line bg-accent-soft px-4 py-3.5 text-[13px] leading-normal text-[#2E4A3E]">
             <ShieldCheck className="mt-0.5 size-[18px] shrink-0 text-accent" aria-hidden />
             <span>Crearemos una carpeta en tu equipo con tus textos en archivos que cualquier editor puede abrir. Nada sale de tu equipo.</span>
           </div>
@@ -355,7 +355,7 @@ function Field({
   children: ReactNode;
 }) {
   return (
-    <Tag className="flex flex-col gap-1.5 text-[13px] font-semibold text-[#3b342c]">
+    <Tag className="flex flex-col gap-1.5 text-[13px] font-semibold text-ink-soft">
       {label}
       {hint && hintFirst && <span className="-mt-1 text-xs font-normal text-ink-muted">{hint}</span>}
       {children}

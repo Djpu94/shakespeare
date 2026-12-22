@@ -150,7 +150,9 @@ describe("<StatsPanel />", () => {
         </StatsStoreContext.Provider>
       </BinderStoreContext.Provider>,
     );
-    return { backend, user: userEvent.setup() };
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Ajustar objetivos" }));
+    return { backend, user };
   }
 
   it("muestra objetivos, racha, resumen y reparto por estado", async () => {
@@ -190,6 +192,6 @@ describe("<StatsPanel />", () => {
     expect(within(written).getByText("Manuscrito").nextSibling).toHaveTextContent("150");
     expect(within(written).getByText("Notas y Biblia").nextSibling).toHaveTextContent("0");
     const time = screen.getByRole("region", { name: "Tiempo activo" });
-    expect(within(time).getByText("Hoy").nextSibling).toHaveTextContent("10 min");
+    expect(within(time).getByText("10 min")).toBeInTheDocument();
   });
 });
