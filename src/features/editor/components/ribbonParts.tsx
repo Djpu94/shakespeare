@@ -8,9 +8,6 @@ const DISABLED = "disabled:cursor-default disabled:bg-transparent disabled:opaci
 export const TILE = `${HOVER} ${DISABLED} flex h-[76px] w-min min-w-14 flex-col items-center justify-center gap-1.5 px-1.5 text-center text-[11.5px] leading-[1.2] text-ink`;
 const LINE = `${HOVER} ${DISABLED} flex min-h-6 items-center gap-1.5 px-1.5 text-left text-xs leading-[1.25] whitespace-pre text-ink`;
 
-/** Título de las órdenes de la lámina que la aplicación aún no tiene. */
-export const SOON = "aún no disponible";
-
 /** Grupo con su título al pie. Todos crecen por igual: juntos llenan el ancho. */
 export function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -34,15 +31,13 @@ export interface ButtonProps {
   onClick?(): void;
   pressed?: boolean;
   disabled?: boolean;
-  /** Orden que la aplicación aún no tiene. */
-  soon?: boolean;
 }
 
-const button = ({ label, title = label, onClick, pressed, disabled, soon }: ButtonProps) => ({
+const button = ({ label, title = label, onClick, pressed, disabled }: ButtonProps) => ({
   type: "button" as const,
-  title: soon ? `${label}: ${SOON}` : title,
+  title,
   "aria-pressed": pressed,
-  disabled: disabled || soon,
+  disabled,
   // No quita el foco al texto.
   onMouseDown: (e: { preventDefault(): void }) => e.preventDefault(),
   onClick,

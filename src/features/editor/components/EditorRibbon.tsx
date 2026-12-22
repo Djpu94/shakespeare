@@ -7,11 +7,9 @@ import {
   AlignCenter,
   AlignJustify,
   AlignLeft,
-  AppWindow,
   ArrowRight,
   Bold,
   Bookmark,
-  Book,
   CalendarClock,
   CalendarDays,
   Camera,
@@ -114,7 +112,6 @@ export interface RibbonProps {
  * Cinta de opciones al estilo de Word. Lo que se guarda en el `.md` (negrita,
  * estilos, listas…) actúa sobre el texto; fuente, cuerpo, interlineado,
  * alineación y sangría son la vista del manuscrito (`docView.ts`), y así se avisa.
- * Las órdenes con `soon` están en el diseño pero aún no existen: van atenuadas.
  */
 export function EditorRibbon({ editor, onFind }: RibbonProps) {
   const tab = useRibbon((s) => s.tab);
@@ -825,7 +822,6 @@ function ViewTab({ editor }: EditorProps) {
           pressed={isSplit}
           onClick={() => (isSplit ? ui.getState().closeSplit() : ui.getState().openSplit("vertical"))}
         />
-        <Tile label="Nueva ventana" icon={AppWindow} soon />
       </Group>
       <Group title="Presentación">
         <Rows>
@@ -946,7 +942,6 @@ function ReviewTab({ editor, onFind }: RibbonProps) {
         <Rows>
           <Line label="Buscar duplicados" title="Palabras repetidas cerca unas de otras" icon={CopyCheck} onClick={() => setTool("repeats")} />
           <Line label="Analizador de ritmo" title="Largo de las frases" icon={Activity} onClick={() => setTool("rhythm")} />
-          <Line label="Diccionario" icon={Book} soon />
         </Rows>
       </Group>
       {tool && (
