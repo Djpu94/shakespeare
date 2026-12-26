@@ -1,10 +1,13 @@
 //! Comandos IPC de la biblia (personajes y mundo), las tramas y el asistente
 //! Snowflake.
 
+use std::path::Path;
+
 use tauri::State;
 
 use super::binder::with_project;
 use super::state::AppState;
+use crate::application::copy_service::{self, BookSheets, SheetsCopied};
 use crate::application::error::AppResult;
 use crate::application::mention_service::{self, load_mentions, DocumentMentions};
 use crate::application::story_service::{
@@ -17,6 +20,7 @@ use crate::domain::icons::NodeIcon;
 use crate::domain::plot::{PlotCellEdit, PlotLineInput};
 use crate::domain::relations::Relation;
 use crate::domain::snowflake::SnowflakeState;
+use crate::domain::templates::{FieldDef, SheetTemplate};
 use crate::infrastructure::fs_repo::FsProjectRepo;
 
 const STORE: FsProjectRepo = FsProjectRepo;
@@ -109,6 +113,51 @@ pub async fn set_type_icon(
 ) -> AppResult<StoryBible> {
     with_project(state, move |p| {
         service::set_type_icon(&STORE, &mut p.index, &p.root, sheet_type, icon)
+    })
+    .await
+}
+
+/// Fichas de otro libro (`*.skakespeare`), que solo se lee.
+#[tauri::command]
+pub async fn list_book_sheets(state: State<'_, AppState>, path: String) -> AppResult<BookSheets> {
+    with_project(state, move |p| {
+        copy_service::list_sheets(&STORE, &p.root, Path::new(&path))
+    })
+    .await
+}
+
+/// Copia fichas de otro libro a este.
+#[tauri::command]
+pub async fn copy_book_sheets(
+    state: State<'_, AppState>,
+    path: String,
+    node_ids: Vec<String>,
+    with_templates: bool,
+) -> AppResult<SheetsCopied> {
+    with_project(state, move |p| {
+        let source = Path::new(&path);
+        copy_service::copy_sheets(
+            &STORE,
+            &mut p.index,
+            &p.root,
+            source,
+            &node_ids,
+            with_templates,
+        )
+    })
+    .await
+}
+
+/// Campos de un rol o categoría; `template: null` vuelve a los de serie.
+#[tauri::command]
+pub async fn save_sheet_template(
+    state: State<'_, AppState>,
+    sheet_type: SheetType,
+    template: Option<SheetTemplate>,
+    fields: Vec<FieldDef>,
+) -> AppResult<StoryBible> {
+    with_project(state, move |p| {
+        service::save_sheet_template(&STORE, &mut p.index, &p.root, sheet_type, template, fields)
     })
     .await
 }

@@ -11,6 +11,7 @@ use super::bible::{CharacterRole, SheetType, WorldCategory};
 use super::error::DomainError;
 use super::media::is_asset_name;
 use super::project::{current_format_version, FORMAT_VERSION};
+use super::templates::SheetTemplates;
 
 const MAX_NAME_CHARS: usize = 40;
 
@@ -71,6 +72,8 @@ pub struct SheetTemplatesState {
     pub format_version: u32,
     #[serde(default)]
     pub icons: TypeIcons,
+    #[serde(default)]
+    pub templates: SheetTemplates,
 }
 
 impl SheetTemplatesState {
@@ -78,6 +81,7 @@ impl SheetTemplatesState {
         Self {
             format_version: FORMAT_VERSION,
             icons: TypeIcons::default(),
+            templates: SheetTemplates::default(),
         }
     }
 

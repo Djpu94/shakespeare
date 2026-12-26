@@ -184,6 +184,7 @@ const SNOWFLAKE_FIELDS = ["motivation", "goal", "conflict", "arc"] as const;
 function CharacterSummary({ nodeId }: { nodeId: string }) {
   const story = useStoryStoreApi();
   const sheet = useStory((s) => characterOf(s, nodeId));
+  const custom = useStory((s) => s.story?.templates?.fields);
   const title = useBinder((s) => titleOf(s.index, nodeId));
   return (
     <fieldset aria-label={title} className="space-y-2.5 rounded-xl border border-line bg-surface-0 px-4 pt-1 pb-3.5">
@@ -195,7 +196,7 @@ function CharacterSummary({ nodeId }: { nodeId: string }) {
           return (
             <TextField
               key={id}
-              label={fieldDef(id).label}
+              label={fieldDef(id, undefined, custom).label}
               rows={2}
               value={typeof value === "string" ? value : ""}
               onChange={(text) =>

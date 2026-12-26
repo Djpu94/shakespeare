@@ -121,6 +121,7 @@ function fakeBackend() {
     world: [],
     relations: [],
     typeIcons: { characters: {}, world: {} },
+    templates: { fields: [], characters: {}, world: {} },
     media: {},
     plotLines: [],
     plotCells: [],
@@ -160,6 +161,10 @@ function fakeBackend() {
       return copy();
     }),
     setTypeIcon: vi.fn(async () => copy()),
+    saveSheetTemplate: vi.fn(async () => copy()),
+    pickBook: vi.fn(async () => null),
+    listBookSheets: vi.fn(async () => ({ path: "", title: "", sheets: [] })),
+    copyBookSheets: vi.fn(async () => ({ story: copy(), binder: binderSnapshot(), createdIds: [], missingImages: 0 })),
     saveRelation: vi.fn(async () => copy()),
     deleteRelation: vi.fn(async () => copy()),
     getMentions: vi.fn(async () => []),
@@ -323,6 +328,7 @@ describe("storyStore", () => {
               world: [],
               relations: [],
               typeIcons: { characters: {}, world: {} },
+              templates: { fields: [], characters: {}, world: {} },
               media: {},
               plotLines: [],
               plotCells: [],
@@ -481,7 +487,7 @@ describe("vistas de la historia", () => {
     await open("Personajes");
     const sheet = screen.getByRole("article", { name: "Ficha de personaje" });
     await user.selectOptions(within(sheet).getByLabelText("Rol"), "antagonist");
-    expect(within(sheet).getByText("1 campo guardado de otro rol")).toBeInTheDocument();
+    expect(within(sheet).getByText("1 campo guardado que este rol no usa")).toBeInTheDocument();
     expect(within(sheet).getByLabelText("Ventaja")).toBeInTheDocument();
     await waitFor(() =>
       expect(storyApi.saveCharacter).toHaveBeenLastCalledWith(

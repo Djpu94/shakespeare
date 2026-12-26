@@ -301,7 +301,7 @@ pub fn search(
 }
 
 /// Escribe `tree.json`, borra los `.md` de `removed` y sincroniza el índice.
-fn commit_tree(
+pub(super) fn commit_tree(
     store: &impl ProjectStore,
     index: &mut impl ProjectIndex,
     root: &Path,

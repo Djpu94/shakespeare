@@ -15,5 +15,6 @@ pub mod sheet_fields;
 pub mod snapshot;
 pub mod snowflake;
 pub mod taxonomy;
+pub mod templates;
 pub mod text_diff;
 pub mod writing;

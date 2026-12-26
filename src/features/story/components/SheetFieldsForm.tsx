@@ -1,31 +1,33 @@
+import { SlidersHorizontal } from "lucide-react";
 import { useId, useState } from "react";
 
-import type { FieldValue, ScaleValue, SheetFields } from "../../../types/backend";
+import type { FieldDef, FieldValue, ScaleValue, SheetFields, SheetType } from "../../../types/backend";
 import { useBinder } from "../../binder/binderStore";
 import { characterIds, titleOf, worldIds } from "../storyModel";
-import { layoutFields, SCALE_AXES, SOFT_FIELD_CHARS, type FieldDef, type SheetTemplate } from "../sheetTemplates";
+import { layoutFields, SCALE_AXES, SOFT_FIELD_CHARS, templateOf } from "../sheetTemplates";
+import { useStory, useStoryStoreApi } from "../storyStore";
 import { inputClass, TextField } from "./storyFields";
 
-/**
- * Campos de una ficha según su plantilla. Montar con `key` = rol o categoría:
- * así los campos añadidos en vacío no se arrastran al cambiar.
- */
-export function SheetFieldsForm({
-  nodeId,
-  template,
-  fields,
-  stashLabel,
-  onChange,
-}: {
+interface SheetFieldsProps {
   nodeId: string;
-  template: SheetTemplate;
+  type: SheetType;
   fields: SheetFields;
-  /** De dónde vienen los apartados: «de otro rol», «de otra categoría». */
-  stashLabel: string;
   onChange(id: string, value: FieldValue | null): void;
-}) {
+}
+
+/** Campos de una ficha según la plantilla de su rol o categoría. */
+export function SheetFieldsForm(props: SheetFieldsProps) {
+  const template = useStory((s) => templateOf(props.type, s.story?.templates));
+  // Al cambiar de plantilla, los campos añadidos en vacío no se arrastran.
+  return <Fields key={[props.type.value, ...template.always, "", ...template.suggested].join()} {...props} />;
+}
+
+function Fields({ nodeId, type, fields, onChange }: SheetFieldsProps) {
+  const story = useStoryStoreApi();
+  const custom = useStory((s) => s.story?.templates);
+  const template = templateOf(type, custom);
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
-  const { visible, addable, stashed } = layoutFields(template, fields, touched);
+  const { visible, addable, stashed } = layoutFields(template, fields, touched, custom?.fields);
   const touch = (id: string) => setTouched((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
   const editor = (def: FieldDef) => (
     <div key={def.id} className={def.kind === "scale" ? "sm:col-span-2" : undefined}>
@@ -45,25 +47,35 @@ export function SheetFieldsForm({
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-2">{visible.map(editor)}</div>
-      {addable.length > 0 && (
-        <select
-          aria-label="Añadir campo"
-          value=""
-          onChange={(e) => e.target.value && touch(e.target.value)}
-          className="field h-8 w-auto bg-surface-0 text-xs"
+      <div className="flex flex-wrap items-center gap-2">
+        {addable.length > 0 && (
+          <select
+            aria-label="Añadir campo"
+            value=""
+            onChange={(e) => e.target.value && touch(e.target.value)}
+            className="field h-8 w-auto bg-surface-0 text-xs"
+          >
+            <option value="">Añadir campo…</option>
+            {addable.map((def) => (
+              <option key={def.id} value={def.id}>
+                {def.label}
+              </option>
+            ))}
+          </select>
+        )}
+        <button
+          type="button"
+          onClick={() => story.getState().openSheetDialog({ kind: "template", sheetType: type })}
+          className="btn btn-ghost btn-sm"
         >
-          <option value="">Añadir campo…</option>
-          {addable.map((def) => (
-            <option key={def.id} value={def.id}>
-              {def.label}
-            </option>
-          ))}
-        </select>
-      )}
+          <SlidersHorizontal aria-hidden className="size-3.5" /> Editar campos
+        </button>
+      </div>
       {stashed.length > 0 && (
         <details className="rounded-lg bg-warn-soft px-3 py-2 text-warn-ink">
           <summary className="cursor-pointer text-[13px] font-medium">
-            {stashed.length === 1 ? "1 campo guardado" : `${stashed.length} campos guardados`} {stashLabel}
+            {stashed.length === 1 ? "1 campo guardado" : `${stashed.length} campos guardados`} que{" "}
+            {type.type === "character" ? "este rol" : "esta categoría"} no usa
           </summary>
           <p className="mt-1 text-xs">No encajan en la ficha actual, pero no se han borrado.</p>
           <div className="mt-3 grid gap-4 pb-1 sm:grid-cols-2">{stashed.map(editor)}</div>
@@ -98,6 +110,24 @@ function FieldEditor({
         />
       );
     }
+    case "option":
+      return (
+        <OptionField
+          label={def.label}
+          options={def.options ?? []}
+          value={typeof value === "string" ? value : ""}
+          onChange={(choice) => onChange(choice || null)}
+        />
+      );
+    case "date":
+      return (
+        <DateField
+          label={def.label}
+          hint={def.hint}
+          value={typeof value === "string" ? value : ""}
+          onChange={(date) => onChange(date || null)}
+        />
+      );
     case "list":
       return (
         <TextField
@@ -118,8 +148,68 @@ function FieldEditor({
         />
       );
     case "scale":
-      return <ScaleField label={def.label} value={isScale(value) ? value : {}} onChange={onChange} />;
+      return <ScaleField label={def.label} axes={def.axes} value={isScale(value) ? value : {}} onChange={onChange} />;
   }
+}
+
+function OptionField({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly string[];
+  value: string;
+  onChange(value: string): void;
+}) {
+  const id = useId();
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="section-label block">
+        {label}
+      </label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={inputClass}>
+        <option value="">Sin elegir</option>
+        {/* Ya no se ofrece, pero sigue elegida en esta ficha. */}
+        {value && !options.includes(value) && <option value={value}>{value}</option>}
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {option}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/** Texto y no un calendario: cada mundo tiene el suyo. */
+function DateField({
+  label,
+  hint = "Día 12 del deshielo, año 304…",
+  value,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: string;
+  onChange(value: string): void;
+}) {
+  const id = useId();
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="section-label block">
+        {label}
+      </label>
+      <input
+        id={id}
+        value={value}
+        placeholder={hint}
+        onChange={(e) => onChange(e.target.value)}
+        className={`${inputClass} h-9 px-2.5`}
+      />
+    </div>
+  );
 }
 
 const isRef = (value: FieldValue | undefined): value is { nodeId: string } =>
@@ -169,14 +259,16 @@ const LEVELS = [1, 2, 3, 4, 5];
 /** Atributos de 1 a 5 al empezar y al terminar: resumen el arco, no una tirada. */
 function ScaleField({
   label,
+  axes: defined = SCALE_AXES,
   value,
   onChange,
 }: {
   label: string;
+  axes?: readonly string[];
   value: Record<string, ScaleValue>;
   onChange(value: FieldValue | null): void;
 }) {
-  const axes = [...new Set<string>([...SCALE_AXES, ...Object.keys(value)])];
+  const axes = [...new Set<string>([...defined, ...Object.keys(value)])];
   const set = (axis: string, next: ScaleValue | null) => {
     const { [axis]: _previous, ...rest } = value;
     const all = next ? { ...rest, [axis]: next } : rest;

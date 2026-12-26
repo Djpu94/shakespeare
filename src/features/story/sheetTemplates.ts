@@ -1,28 +1,23 @@
-// Plantillas de las fichas: qué campos enseña cada rol o categoría.
+// Plantillas de las fichas: qué campos enseña cada rol o categoría. Las de aquí
+// son las de serie; el autor puede cambiarlas (`SheetTemplates`).
 //
 // Son datos, no componentes: la ficha guarda valores por id de campo y aquí se
 // decide cuáles se ven. Un valor sin sitio en la plantilla actual nunca se
 // borra: se aparta (ver `layoutFields`).
 
-import type { CharacterRole, FieldValue, SheetFields, WorldCategory } from "../../types/backend";
+import type {
+  CharacterRole,
+  FieldDef,
+  FieldKind,
+  FieldValue,
+  SheetFields,
+  SheetTemplate,
+  SheetTemplates,
+  SheetType,
+  WorldCategory,
+} from "../../types/backend";
 
-export type FieldKind = "text" | "list" | "ref" | "scale";
-
-export interface FieldDef {
-  id: string;
-  label: string;
-  kind: FieldKind;
-  hint?: string;
-  /** Solo `ref`: a qué se puede enlazar. */
-  to?: "characters" | "world" | "any";
-}
-
-export interface SheetTemplate {
-  /** Visibles aunque estén vacíos. */
-  always: readonly string[];
-  /** Se ofrecen en «Añadir campo». */
-  suggested: readonly string[];
-}
+export type { FieldDef, SheetTemplate };
 
 /** Más campos de entrada convierten la ficha en un formulario que rellenar. */
 export const MAX_ALWAYS_VISIBLE = 5;
@@ -147,16 +142,41 @@ function kindOf(value: FieldValue): FieldKind {
   return "nodeId" in value && typeof value.nodeId === "string" ? "ref" : "scale";
 }
 
-/** Definición del campo; manda la forma del valor guardado, si la hay. */
-export function fieldDef(id: string, value?: FieldValue): FieldDef {
-  const def = FIELDS.get(id) ?? { id, label: id, kind: "text" as const };
-  return value === undefined || value === "" ? def : { ...def, kind: kindOf(value) };
+export const isCustomField = (id: string): boolean => id.startsWith("custom-");
+
+export const builtInTemplate = (type: SheetType): SheetTemplate =>
+  type.type === "character" ? CHARACTER_TEMPLATES[type.value] : WORLD_TEMPLATES[type.value];
+
+/** Plantilla de un tipo: la del autor o la de serie. */
+export function templateOf(type: SheetType, custom: SheetTemplates | undefined): SheetTemplate {
+  const own = type.type === "character" ? custom?.characters[type.value] : custom?.world[type.value];
+  return own ?? builtInTemplate(type);
+}
+
+/** Campos de serie que usa algún rol, o alguna categoría. */
+export function builtInFieldIds(type: SheetType): string[] {
+  const templates: SheetTemplate[] = Object.values(type.type === "character" ? CHARACTER_TEMPLATES : WORLD_TEMPLATES);
+  return [...new Set(templates.flatMap((t) => [...t.always, ...t.suggested]))];
+}
+
+/** Definición del campo (`custom`: las del autor); manda la forma del valor guardado, si la hay. */
+export function fieldDef(id: string, value?: FieldValue, custom: readonly FieldDef[] = []): FieldDef {
+  const def = custom.find((f) => f.id === id) ?? FIELDS.get(id) ?? { id, label: id, kind: "text" as const };
+  if (value === undefined || value === "") return def;
+  const kind = kindOf(value);
+  // Una opción y una fecha también se guardan como texto.
+  return kind === "text" && (def.kind === "option" || def.kind === "date") ? def : { ...def, kind };
 }
 
 /** Reparte los campos de una ficha. `touched`: añadidos o editados ahora, aunque estén vacíos. */
-export function layoutFields(template: SheetTemplate, fields: SheetFields, touched: ReadonlySet<string>) {
+export function layoutFields(
+  template: SheetTemplate,
+  fields: SheetFields,
+  touched: ReadonlySet<string>,
+  custom?: readonly FieldDef[],
+) {
   const shown = (id: string) => touched.has(id) || (fields[id] !== undefined && fields[id] !== "");
-  const define = (id: string) => fieldDef(id, fields[id]);
+  const define = (id: string) => fieldDef(id, fields[id], custom);
   const known = new Set([...template.always, ...template.suggested]);
   const present = new Set([...Object.keys(fields), ...touched]);
   return {

@@ -64,6 +64,10 @@ pub enum AppError {
     #[error("no se puede usar la imagen: {0}")]
     InvalidImage(String),
 
+    /// Libro del que no se pueden copiar fichas.
+    #[error("no se pueden copiar fichas de ese libro: {0}")]
+    InvalidSource(String),
+
     #[error("error interno: {0}")]
     Internal(String),
 }
@@ -111,6 +115,7 @@ impl AppError {
             Self::Compile(CompileError::Render(_)) => "compileFailed",
             Self::InvalidOutputPath(_) => "invalidOutputPath",
             Self::InvalidImage(_) => "invalidImage",
+            Self::InvalidSource(_) => "invalidSource",
             Self::Internal(_) => "internal",
         }
     }

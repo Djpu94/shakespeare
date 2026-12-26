@@ -8,12 +8,13 @@ import { ImagesCard } from "../../media/components/ImagesCard";
 import { mediaUrl } from "../../media/mediaModel";
 import { labelOf, titleOf, WORLD_CATEGORIES, worldIds } from "../storyModel";
 import { useStory, useStoryStoreApi, worldEntryOf } from "../storyStore";
-import { withField, WORLD_TEMPLATES } from "../sheetTemplates";
+import { withField } from "../sheetTemplates";
 import { Appearances } from "../../mentions/components/Appearances";
 import { RelationsCard } from "./RelationsCard";
 import { SheetFieldsForm } from "./SheetFieldsForm";
 import {
   AliasesField,
+  CopyFromBookButton,
   EmptyState,
   FormCard,
   NodeIconButton,
@@ -56,13 +57,17 @@ export function WorldView() {
       <SideList
         title="Mundo"
         action={
-          <button
-            type="button"
-            onClick={() => void create()}
-            className="btn btn-primary btn-sm"
-          >
-            <Plus className="size-3.5" aria-hidden /> Nuevo elemento
-          </button>
+          <>
+            <CopyFromBookButton />
+            <button
+              type="button"
+              aria-label="Nuevo elemento"
+              onClick={() => void create()}
+              className="btn btn-primary btn-sm"
+            >
+              <Plus className="size-3.5" aria-hidden /> Nuevo
+            </button>
+          </>
         }
       >
         {ids.length === 0 && <p className="px-2.5 py-2 text-xs text-ink-muted">Aún no hay elementos del mundo.</p>}
@@ -146,11 +151,9 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
       <ImagesCard nodeId={nodeId} media={entry.media} onChange={(media) => update({ media })} />
       <FormCard title="Ficha">
         <SheetFieldsForm
-          key={entry.category}
           nodeId={nodeId}
-          template={WORLD_TEMPLATES[entry.category]}
+          type={{ type: "world", value: entry.category }}
           fields={entry.fields}
-          stashLabel="de otra categoría"
           onChange={(id, value) => update({ fields: withField(entry.fields, id, value) })}
         />
         <TextField

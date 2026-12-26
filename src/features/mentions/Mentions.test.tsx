@@ -46,6 +46,7 @@ async function setup(body = "", mentions: DocumentMentions[] = [], relations: Re
     world: [emptyWorldEntry("puerto")],
     relations,
     typeIcons: { characters: {}, world: {} },
+    templates: { fields: [], characters: {}, world: {} },
     media: {},
     plotLines: [],
     plotCells: [

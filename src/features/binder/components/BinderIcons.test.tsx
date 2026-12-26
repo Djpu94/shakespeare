@@ -28,6 +28,7 @@ async function setup() {
     world: [],
     relations: [],
     typeIcons: { characters: {}, world: {} },
+    templates: { fields: [], characters: {}, world: {} },
   } as unknown as StoryBible;
   const api = {
     getBinder: vi.fn(async () => snapshot(nodes)),

@@ -86,22 +86,36 @@ function IconPicker({ targets }: { targets: string[] }) {
     >
       <div className="space-y-4">
         {type && (
-          <div role="group" aria-label="A quién se aplica" className="flex flex-wrap gap-1.5">
-            {[false, true].map((all) => (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div role="group" aria-label="A quién se aplica" className="flex min-w-0 flex-wrap gap-1.5">
+              {[false, true].map((all) => (
+                <button
+                  key={String(all)}
+                  type="button"
+                  aria-pressed={wholeType === all}
+                  onClick={() => setWholeType(all)}
+                  className={`max-w-full truncate rounded-full border px-3 py-1 text-[13px] ${
+                    wholeType === all
+                      ? "border-accent bg-accent-soft font-medium text-accent-strong"
+                      : "border-line hover:bg-surface-1"
+                  }`}
+                >
+                  {all ? `Todos: ${sheetTypeInfo(type).label}` : onlyLabel}
+                </button>
+              ))}
+            </div>
+            {wholeType && (
               <button
-                key={String(all)}
                 type="button"
-                aria-pressed={wholeType === all}
-                onClick={() => setWholeType(all)}
-                className={`max-w-full truncate rounded-full border px-3 py-1 text-[13px] ${
-                  wholeType === all
-                    ? "border-accent bg-accent-soft font-medium text-accent-strong"
-                    : "border-line hover:bg-surface-1"
-                }`}
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  close();
+                  storyApi.getState().openSheetDialog({ kind: "template", sheetType: toSheetType(type) });
+                }}
               >
-                {all ? `Todos: ${sheetTypeInfo(type).label}` : onlyLabel}
+                Editar campos
               </button>
-            ))}
+            )}
           </div>
         )}
         <div role="group" aria-label="Clase de icono" className="flex gap-1">

@@ -7,7 +7,7 @@ import { NodeIcon } from "../../binder/components/NodeIcon";
 import { SheetPortrait } from "../../media/components/SheetPortrait";
 import { mediaUrl } from "../../media/mediaModel";
 import { useOpenSheet } from "../../story/components/storyFields";
-import { fieldDef, WORLD_TEMPLATES } from "../../story/sheetTemplates";
+import { fieldDef, templateOf } from "../../story/sheetTemplates";
 import { sheetTypeInfo, sheetTypeOf } from "../../story/sheetTypes";
 import { titleOf } from "../../story/storyModel";
 import { characterOf, useStory, useStoryStoreApi, worldEntryOf, type Peek } from "../../story/storyStore";
@@ -30,6 +30,7 @@ function Card({ peek: { nodeId, x, y } }: { peek: Peek }) {
   const type = useStory((s) => sheetTypeOf(index, s, nodeId));
   const character = useStory((s) => characterOf(s, nodeId));
   const entry = useStory((s) => worldEntryOf(s, nodeId));
+  const custom = useStory((s) => s.story?.templates);
   const openSheet = useOpenSheet();
   const { openBeside } = useSheetActions();
   const card = useRef<HTMLDivElement>(null);
@@ -74,8 +75,8 @@ function Card({ peek: { nodeId, x, y } }: { peek: Peek }) {
   const node = index.nodes[nodeId]!;
   const isCharacter = type?.startsWith("character.") ?? false;
   const fields = isCharacter ? character.fields : entry.fields;
-  const show = isCharacter ? ["voice", "limits"] : WORLD_TEMPLATES[entry.category].always;
-  const rows = show.map((id) => ({ label: fieldDef(id).label, text: plain(fields[id], (ref) => titleOf(index, ref)) }));
+  const show = isCharacter ? ["voice", "limits"] : templateOf({ type: "world", value: entry.category }, custom).always;
+  const rows = show.map((id) => ({ label: fieldDef(id, undefined, custom?.fields).label, text: plain(fields[id], (ref) => titleOf(index, ref)) }));
   if (!isCharacter) rows.push({ label: "Reglas", text: entry.rules });
   const filled = rows.filter((r) => r.text);
   const cover = isCharacter ? undefined : entry.media.images[0];

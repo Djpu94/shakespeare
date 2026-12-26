@@ -28,6 +28,7 @@ use crate::domain::plot::{
 };
 use crate::domain::relations::Relation;
 use crate::domain::snowflake::{SnowflakeState, PARAGRAPH_SENTENCES};
+use crate::domain::templates::{FieldDef, SheetTemplate, SheetTemplates};
 
 /// Título y color de la trama que crea el asistente Snowflake.
 pub const MAIN_PLOT_TITLE: &str = "Trama principal";
@@ -43,6 +44,8 @@ pub struct StoryBible {
     pub relations: Vec<Relation>,
     /// Iconos por rol y categoría cambiados por el usuario.
     pub type_icons: TypeIcons,
+    /// Campos por rol y categoría cambiados por el usuario.
+    pub templates: SheetTemplates,
     /// Imágenes del proyecto por nombre de archivo.
     pub media: BTreeMap<String, ImageInfo>,
     /// Ordenadas por `order`.
@@ -107,6 +110,7 @@ pub fn load_story(store: &impl ProjectStore, root: &Path) -> AppResult<StoryBibl
             scene.character_id = None;
         }
     }
+    let custom = store.load_templates(root)?;
     // Las referencias rotas se conservan: la vista las marca como huérfanas.
     let escaleta = store.load_escaleta(root)?.normalized();
     Ok(StoryBible {
@@ -114,7 +118,8 @@ pub fn load_story(store: &impl ProjectStore, root: &Path) -> AppResult<StoryBibl
         world: world.entries,
         relations: relations.relations,
         media: store.load_media(root)?.images,
-        type_icons: store.load_templates(root)?.icons,
+        type_icons: custom.icons,
+        templates: custom.templates,
         plot_lines: lines.lines,
         plot_cells: grid.cells,
         snowflake,
@@ -588,6 +593,29 @@ pub fn set_type_icon(
     let mut templates = store.load_templates(root)?;
     templates.set_icon(sheet_type, icon)?;
     store.save_templates(root, &templates)?;
+    touch(store, index, root)?;
+    load_story(store, root)
+}
+
+/// Cambia los campos de un rol o una categoría (`None`: los de serie). Las
+/// fichas no se tocan: lo escrito en un campo que se quita queda apartado.
+pub fn save_sheet_template(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    sheet_type: SheetType,
+    template: Option<SheetTemplate>,
+    fields: Vec<FieldDef>,
+) -> AppResult<StoryBible> {
+    let mut state = store.load_templates(root)?;
+    state.templates.set(sheet_type, template, fields)?;
+    let characters = store.load_characters(root)?.characters;
+    let world = store.load_world(root)?.entries;
+    state.templates.prune(|id| {
+        characters.iter().any(|c| c.fields.contains_key(id))
+            || world.iter().any(|w| w.fields.contains_key(id))
+    });
+    store.save_templates(root, &state)?;
     touch(store, index, root)?;
     load_story(store, root)
 }
@@ -1590,5 +1618,46 @@ mod tests {
             load_story(&REPO, &f.root).unwrap().type_icons,
             story.type_icons
         );
+    }
+
+    #[test]
+    fn removing_a_field_keeps_what_was_written() {
+        let mut f = fixture();
+        let node = f.create(BinderRole::Characters, BinderNodeKind::Character, "Oria");
+        let role = SheetType::Character(CharacterRole::Antagonist);
+        let debt = FieldDef {
+            id: "custom-debt".into(),
+            label: "Deuda".into(),
+            ..FieldDef::default()
+        };
+        let with_debt = SheetTemplate {
+            always: vec![debt.id.clone()],
+            suggested: Vec::new(),
+        };
+        let story = save_sheet_template(
+            &REPO,
+            &mut f.index,
+            &f.root,
+            role,
+            Some(with_debt),
+            vec![debt.clone()],
+        )
+        .unwrap();
+        assert_eq!(story.templates.get(role).unwrap().always, ["custom-debt"]);
+        f.assert_index_fresh();
+
+        let owed = FieldValue::Text("Veinte años".into());
+        let sheet = CharacterSheet {
+            node_id: node,
+            role: CharacterRole::Antagonist,
+            fields: [(debt.id.clone(), owed.clone())].into(),
+            ..CharacterSheet::default()
+        };
+        save_character(&REPO, &mut f.index, &f.root, sheet).unwrap();
+        let story = save_sheet_template(&REPO, &mut f.index, &f.root, role, None, vec![]).unwrap();
+        assert!(story.templates.get(role).is_none());
+        assert_eq!(story.characters[0].fields[&debt.id], owed);
+        // Con su definición: la ficha sigue sabiendo cómo se llama.
+        assert_eq!(story.templates.fields, [debt]);
     }
 }

@@ -28,6 +28,7 @@ async function setup(media: Partial<SheetMedia> = {}, worldMedia: Partial<SheetM
     world: [{ ...emptyWorldEntry("faro"), media: { ...empty, ...worldMedia } }],
     relations: [],
     typeIcons: { characters: {}, world: {} },
+    templates: { fields: [], characters: {}, world: {} },
     media: Object.fromEntries(images.map((i) => [i, info])),
     plotLines: [],
     plotCells: [],

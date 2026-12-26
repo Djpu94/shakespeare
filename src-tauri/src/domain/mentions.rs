@@ -71,6 +71,12 @@ impl IgnoredMentions {
 
 /// El texto con cada mención reducida a sus palabras.
 pub fn strip_mentions(text: &str) -> Cow<'_, str> {
+    retarget_mentions(text, |_| None)
+}
+
+/// El texto con cada mención apuntando a su nuevo destino, o reducida a sus
+/// palabras si `target` no le da ninguno.
+pub fn retarget_mentions(text: &str, target: impl Fn(&str) -> Option<String>) -> Cow<'_, str> {
     let links = links(text);
     if links.is_empty() {
         return Cow::Borrowed(text);
@@ -79,7 +85,16 @@ pub fn strip_mentions(text: &str) -> Cow<'_, str> {
     let mut last = 0;
     for link in links {
         out.push_str(&text[last..link.span.start]);
-        out.push_str(&text[link.words]);
+        match target(link.target) {
+            Some(id) => {
+                out.push('[');
+                out.push_str(&text[link.words]);
+                out.push_str(LINK_MIDDLE);
+                out.push_str(&id);
+                out.push(')');
+            }
+            None => out.push_str(&text[link.words]),
+        }
         last = link.span.end;
     }
     out.push_str(&text[last..]);
@@ -314,6 +329,15 @@ mod tests {
             assert_eq!(strip(text), text);
         }
         assert!(matches!(strip_mentions("nada"), Cow::Borrowed(_)));
+    }
+
+    #[test]
+    fn links_can_be_pointed_at_other_sheets() {
+        let to_copy = |id: &str| (id == "a").then(|| "copia".to_string());
+        assert_eq!(
+            retarget_mentions("[Oria](sk:a) y [Mateo](sk:b).", to_copy),
+            "[Oria](sk:copia) y Mateo."
+        );
     }
 
     fn names() -> Names {

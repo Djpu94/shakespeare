@@ -7,6 +7,7 @@ import { call, toAppError } from "../../lib/tauri/call";
 import type {
   AppErrorPayload,
   BinderSnapshot,
+  BookSheets,
   CharacterSheet,
   DocumentMentions,
   EscaletaItemCreated,
@@ -15,6 +16,7 @@ import type {
   EscaletaState,
   EscaletaTemplate,
   EscaletaUpdate,
+  FieldDef,
   ImageNotes,
   ImagesImported,
   NodeIcon,
@@ -27,6 +29,8 @@ import type {
   SceneFromBeatCreated,
   SnowflakeOutlineGenerated,
   SnowflakeScenesGenerated,
+  SheetsCopied,
+  SheetTemplate,
   SheetType,
   SnowflakeState,
   StoryBible,
@@ -42,6 +46,11 @@ export interface StoryApi {
   saveCharacter(sheet: CharacterSheet): Promise<StoryBible>;
   saveWorldEntry(entry: WorldEntry): Promise<StoryBible>;
   setTypeIcon(sheetType: SheetType, icon: NodeIcon | null): Promise<StoryBible>;
+  saveSheetTemplate(sheetType: SheetType, template: SheetTemplate | null, fields: FieldDef[]): Promise<StoryBible>;
+  /** Pide la carpeta de otro libro; `null` si se cancela. */
+  pickBook(): Promise<string | null>;
+  listBookSheets(path: string): Promise<BookSheets>;
+  copyBookSheets(path: string, nodeIds: string[], withTemplates: boolean): Promise<SheetsCopied>;
   saveRelation(relation: Relation): Promise<StoryBible>;
   deleteRelation(relationId: string): Promise<StoryBible>;
   getMentions(): Promise<DocumentMentions[]>;
@@ -79,6 +88,10 @@ export const tauriStoryApi: StoryApi = {
   saveCharacter: (sheet) => call("save_character_sheet", { sheet }),
   saveWorldEntry: (entry) => call("save_world_entry", { entry }),
   setTypeIcon: (sheetType, icon) => call("set_type_icon", { sheetType, icon }),
+  saveSheetTemplate: (sheetType, template, fields) => call("save_sheet_template", { sheetType, template, fields }),
+  pickBook: () => open({ directory: true, title: "Elegir el otro libro (carpeta .skakespeare)" }),
+  listBookSheets: (path) => call("list_book_sheets", { path }),
+  copyBookSheets: (path, nodeIds, withTemplates) => call("copy_book_sheets", { path, nodeIds, withTemplates }),
   saveRelation: (relation) => call("save_relation", { relation }),
   deleteRelation: (relationId) => call("delete_relation", { relationId }),
   getMentions: () => call("get_mentions", {}),
@@ -128,11 +141,15 @@ export interface Peek {
   y: number;
 }
 
+/** Ventana de las fichas abierta: los campos de un tipo, o copiar de otro libro. */
+export type SheetDialog = { kind: "template"; sheetType: SheetType } | { kind: "copy" };
+
 export interface StoryData {
   story: StoryBible | null;
   /** Fichas nombradas en cada documento, según lo último guardado. */
   mentions: readonly DocumentMentions[];
   peek: Peek | null;
+  sheetDialog: SheetDialog | null;
   error: AppErrorPayload | null;
   section: StorySection;
   selectedCharacterId: string | null;
@@ -162,6 +179,14 @@ export interface StoryActions {
   updateWorld(nodeId: string, patch: Partial<WorldEntry>): void;
   /** Icono de un rol o categoría; `null` vuelve al de serie. */
   setTypeIcon(sheetType: SheetType, icon: NodeIcon | null): Promise<void>;
+  openSheetDialog(dialog: SheetDialog | null): void;
+  /** Campos de un rol o categoría (`null`: los de serie). `false` si falla. */
+  saveSheetTemplate(sheetType: SheetType, template: SheetTemplate | null, fields: FieldDef[]): Promise<boolean>;
+  pickBook(): Promise<string | null>;
+  /** Fichas de otro libro. Rechaza con el motivo si no se puede leer. */
+  listBookSheets(path: string): Promise<BookSheets>;
+  /** Copia fichas de otro libro a este; `null` si falla. */
+  copyBookSheets(path: string, nodeIds: string[], withTemplates: boolean): Promise<SheetsCopied | null>;
   /** Crea (sin `id`) o cambia una relación entre dos fichas. */
   saveRelation(relation: Relation): Promise<void>;
   deleteRelation(relationId: string): Promise<void>;
@@ -222,6 +247,7 @@ const INITIAL: StoryData = {
   story: null,
   mentions: [],
   peek: null,
+  sheetDialog: null,
   error: null,
   section: "writing",
   selectedCharacterId: null,
@@ -481,6 +507,28 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
           () => api.setTypeIcon(sheetType, icon),
           (story) => story,
         );
+      },
+
+      openSheetDialog: (sheetDialog) => set({ sheetDialog }),
+
+      async saveSheetTemplate(sheetType, template, fields) {
+        const saved = await structural(
+          () => api.saveSheetTemplate(sheetType, template, fields),
+          (story) => story,
+        );
+        return saved !== null;
+      },
+
+      pickBook: () => api.pickBook(),
+      listBookSheets: (path) => api.listBookSheets(path),
+
+      async copyBookSheets(path, nodeIds, withTemplates) {
+        const copied = await structural(
+          () => api.copyBookSheets(path, nodeIds, withTemplates),
+          (r) => r.story,
+        );
+        if (copied) options.onBinder?.(copied.binder);
+        return copied;
       },
 
       async saveRelation(relation) {

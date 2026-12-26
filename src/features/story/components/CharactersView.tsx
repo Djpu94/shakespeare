@@ -8,12 +8,13 @@ import { ImagesCard } from "../../media/components/ImagesCard";
 import { SheetPortrait } from "../../media/components/SheetPortrait";
 import { characterIds, CHARACTER_ROLES, labelOf, titleOf } from "../storyModel";
 import { characterOf, plotLinesOf, useStory, useStoryStoreApi } from "../storyStore";
-import { CHARACTER_TEMPLATES, withField } from "../sheetTemplates";
+import { withField } from "../sheetTemplates";
 import { AppearanceChip, Appearances } from "../../mentions/components/Appearances";
 import { RelationsCard } from "./RelationsCard";
 import { SheetFieldsForm } from "./SheetFieldsForm";
 import {
   AliasesField,
+  CopyFromBookButton,
   EmptyState,
   FormCard,
   NodeIconButton,
@@ -57,9 +58,17 @@ export function CharactersView() {
       <SideList
         title="Personajes"
         action={
-          <button type="button" onClick={() => void create()} className="btn btn-primary btn-sm">
-            <Plus className="size-3.5" aria-hidden /> Nuevo personaje
-          </button>
+          <>
+            <CopyFromBookButton />
+            <button
+              type="button"
+              aria-label="Nuevo personaje"
+              onClick={() => void create()}
+              className="btn btn-primary btn-sm"
+            >
+              <Plus className="size-3.5" aria-hidden /> Nuevo
+            </button>
+          </>
         }
       >
         {ids.length === 0 && <p className="px-2.5 py-2 text-xs text-ink-muted">Aún no hay personajes.</p>}
@@ -127,11 +136,9 @@ export function CharacterSheetForm({ nodeId }: { nodeId: string }) {
       <ImagesCard nodeId={nodeId} media={sheet.media} portrait onChange={(media) => update({ media })} />
       <FormCard title="Esencia">
         <SheetFieldsForm
-          key={sheet.role}
           nodeId={nodeId}
-          template={CHARACTER_TEMPLATES[sheet.role]}
+          type={{ type: "character", value: sheet.role }}
           fields={sheet.fields}
-          stashLabel="de otro rol"
           onChange={(id, value) => update({ fields: withField(sheet.fields, id, value) })}
         />
       </FormCard>

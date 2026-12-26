@@ -543,6 +543,7 @@ export type AppErrorKind =
   | "notADocument"
   | "invalidReference"
   | "invalidImage"
+  | "invalidSource"
   | "snapshotCorrupted"
   | "io"
   | "json"
@@ -653,6 +654,9 @@ export interface BackendCommands {
   get_mentions: [Record<string, never>, DocumentMentions[]];
   ignore_mention: [{ nodeId: string; targetId: string; ignored: boolean }, DocumentMentions[]];
   set_type_icon: [{ sheetType: SheetType; icon: NodeIcon | null }, StoryBible];
+  save_sheet_template: [{ sheetType: SheetType; template: SheetTemplate | null; fields: FieldDef[] }, StoryBible];
+  list_book_sheets: [{ path: string }, BookSheets];
+  copy_book_sheets: [{ path: string; nodeIds: string[]; withTemplates: boolean }, SheetsCopied];
   upsert_plot_line: [{ input: PlotLineInput }, PlotLineSaved];
   delete_plot_line: [{ lineId: string }, StoryBible];
   reorder_plot_lines: [{ lineIds: string[] }, StoryBible];
@@ -767,6 +771,63 @@ export type SheetType = { type: "character"; value: CharacterRole } | { type: "w
 export interface TypeIcons {
   characters: Partial<Record<CharacterRole, NodeIcon>>;
   world: Partial<Record<WorldCategory, NodeIcon>>;
+}
+
+export type FieldKind = "text" | "list" | "option" | "scale" | "ref" | "date";
+
+/** Un campo de ficha. Los vacíos no se guardan. */
+export interface FieldDef {
+  id: string;
+  label: string;
+  kind: FieldKind;
+  hint?: string;
+  /** Solo `option`: entre qué se elige. */
+  options?: string[];
+  /** Solo `scale`: qué se mide; sin ellos, los atributos de serie. */
+  axes?: string[];
+  /** Solo `ref`: a qué se puede enlazar. */
+  to?: "characters" | "world" | "any";
+}
+
+/** Campos de un tipo de ficha, por id y en orden. */
+export interface SheetTemplate {
+  /** Visibles aunque estén vacíos. */
+  always: readonly string[];
+  /** Se ofrecen en «Añadir campo». */
+  suggested: readonly string[];
+}
+
+/** `bible/templates.json`: lo que el autor ha cambiado; lo que falta es de serie. */
+export interface SheetTemplates {
+  /** Campos propios y campos de serie renombrados. */
+  fields: FieldDef[];
+  characters: Partial<Record<CharacterRole, SheetTemplate>>;
+  world: Partial<Record<WorldCategory, SheetTemplate>>;
+}
+
+/** Fichas de otro libro, para elegir cuáles copiar. */
+export interface BookSheets {
+  path: string;
+  title: string;
+  sheets: BookSheet[];
+}
+
+export interface BookSheet {
+  nodeId: string;
+  title: string;
+  synopsis: string;
+  sheetType: SheetType;
+  /** El libro abierto ya tiene una ficha con ese nombre. */
+  alreadyHere: boolean;
+  /** Ese libro cambió los campos de este tipo de ficha. */
+  customFields: boolean;
+}
+
+export interface SheetsCopied {
+  story: StoryBible;
+  binder: BinderSnapshot;
+  createdIds: string[];
+  missingImages: number;
 }
 
 /** `bible/relations.json`: un vínculo entre dos fichas, legible desde ambas. */
@@ -884,6 +945,7 @@ export interface StoryBible {
   world: WorldEntry[];
   relations: Relation[];
   typeIcons: TypeIcons;
+  templates: SheetTemplates;
   /** Imágenes del proyecto por nombre de archivo. */
   media: Record<string, ImageInfo>;
   plotLines: PlotLine[];

@@ -1,4 +1,4 @@
-import { ExternalLink, X, type LucideIcon } from "lucide-react";
+import { BookCopy, ExternalLink, X, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import type { PlotLine } from "../../../types/backend";
@@ -450,6 +450,22 @@ export function SideItem({
       }`}
     >
       {children}
+    </button>
+  );
+}
+
+/** Trae fichas de otro libro de la saga. */
+export function CopyFromBookButton() {
+  const story = useStoryStoreApi();
+  return (
+    <button
+      type="button"
+      aria-label="Copiar de otro libro"
+      title="Copiar de otro libro"
+      onClick={() => story.getState().openSheetDialog({ kind: "copy" })}
+      className="btn btn-ghost btn-sm btn-icon"
+    >
+      <BookCopy aria-hidden className="size-4" />
     </button>
   );
 }
