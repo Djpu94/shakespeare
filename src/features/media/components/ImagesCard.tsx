@@ -1,10 +1,10 @@
 import { Crop, ExternalLink, ImagePlus, MapPinPlus, Star, Trash2 } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useState } from "react";
 
 import type { ImageNotes, SheetMedia } from "../../../types/backend";
 import { useBinder } from "../../binder/binderStore";
 import { characterIds, titleOf, worldIds } from "../../story/storyModel";
-import { FormCard, inputClass } from "../../story/components/storyFields";
+import { CommitInput, FormCard, inputClass, useOpenSheet } from "../../story/components/storyFields";
 import { useStory, useStoryStoreApi } from "../../story/storyStore";
 import { FULL, mediaUrl, portraitOf, withImages, withMain, withoutImage, withPin } from "../mediaModel";
 import { ImageLibraryDialog } from "./ImageLibrary";
@@ -171,19 +171,9 @@ function PinEditor({
   onRemove(): void;
 }) {
   const index = useBinder((s) => s.index);
-  const story = useStoryStoreApi();
+  const openSheet = useOpenSheet();
   const characters = characterIds(index).filter((id) => id !== exclude);
   const world = worldIds(index).filter((id) => id !== exclude);
-  const open = (id: string) => {
-    const s = story.getState();
-    if (characters.includes(id)) {
-      s.selectCharacter(id);
-      s.setSection("characters");
-    } else {
-      s.selectWorld(id);
-      s.setSection("world");
-    }
-  };
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-1 px-3 py-2">
       <CommitInput
@@ -216,7 +206,7 @@ function PinEditor({
         </optgroup>
       </select>
       {target && (
-        <button type="button" className="btn btn-sm max-w-full" onClick={() => open(target)}>
+        <button type="button" className="btn btn-sm max-w-full" onClick={() => openSheet(target)}>
           <ExternalLink aria-hidden className="size-3.5" /> <span className="truncate">Abrir {titleOf(index, target)}</span>
         </button>
       )}
@@ -247,45 +237,6 @@ function NotesFields({ asset }: { asset: string }) {
           onCommit={(alt) => save({ alt })}
         />
       </div>
-    </div>
-  );
-}
-
-/** Campo que se guarda al salir o con Intro. */
-function CommitInput({
-  label,
-  value,
-  placeholder,
-  hiddenLabel = false,
-  onCommit,
-}: {
-  label: string;
-  value: string;
-  placeholder?: string;
-  hiddenLabel?: boolean;
-  onCommit(value: string): void;
-}) {
-  const id = useId();
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  const commit = () => {
-    const next = draft.trim();
-    if (next !== value) onCommit(next);
-  };
-  return (
-    <div className={hiddenLabel ? "min-w-0 flex-1 basis-40" : "space-y-1"}>
-      <label htmlFor={id} className={hiddenLabel ? "sr-only" : "section-label block"}>
-        {label}
-      </label>
-      <input
-        id={id}
-        value={draft}
-        placeholder={placeholder}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => e.key === "Enter" && commit()}
-        className={`${inputClass} ${hiddenLabel ? "h-8 min-h-0 text-xs" : ""}`}
-      />
     </div>
   );
 }

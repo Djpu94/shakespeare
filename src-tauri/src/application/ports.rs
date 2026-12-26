@@ -13,8 +13,10 @@ use crate::domain::collections::CollectionsState;
 use crate::domain::escaleta::EscaletaState;
 use crate::domain::icons::SheetTemplatesState;
 use crate::domain::media::MediaState;
+use crate::domain::mentions::IgnoredMentions;
 use crate::domain::plot::{PlotGridState, PlotLinesState};
 use crate::domain::project::ProjectMeta;
+use crate::domain::relations::RelationsState;
 use crate::domain::snapshot::SnapshotMeta;
 use crate::domain::snowflake::SnowflakeState;
 use crate::domain::taxonomy::BinderTaxonomy;
@@ -105,6 +107,11 @@ pub trait ProjectStore {
     fn save_characters(&self, root: &Path, characters: &CharactersState) -> AppResult<()>;
     fn load_world(&self, root: &Path) -> AppResult<WorldState>;
     fn save_world(&self, root: &Path, world: &WorldState) -> AppResult<()>;
+    /// Relaciones entre fichas (o, en proyectos antiguos, las de `world.json`).
+    fn load_relations(&self, root: &Path) -> AppResult<RelationsState>;
+    fn save_relations(&self, root: &Path, relations: &RelationsState) -> AppResult<()>;
+    fn load_ignored_mentions(&self, root: &Path) -> AppResult<IgnoredMentions>;
+    fn save_ignored_mentions(&self, root: &Path, ignored: &IgnoredMentions) -> AppResult<()>;
     fn load_templates(&self, root: &Path) -> AppResult<SheetTemplatesState>;
     fn save_templates(&self, root: &Path, templates: &SheetTemplatesState) -> AppResult<()>;
     fn load_media(&self, root: &Path) -> AppResult<MediaState>;
@@ -155,6 +162,8 @@ pub trait ProjectIndex {
         document: &BinderDocument,
         fingerprint: &str,
     ) -> AppResult<()>;
+    /// Cuerpo Markdown de cada nodo con texto, tal como está en disco.
+    fn documents(&self) -> AppResult<Vec<BinderDocument>>;
     fn word_counts(&self) -> AppResult<HashMap<String, u32>>;
     /// Registra la huella de disco tras un cambio que no afecta al contenido
     /// indexado (p. ej. `project.json`), para no reindexar en la próxima apertura.

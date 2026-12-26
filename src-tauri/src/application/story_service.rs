@@ -26,6 +26,7 @@ use crate::domain::media::ImageInfo;
 use crate::domain::plot::{
     is_scene, reorder_rows, PlotCategory, PlotCell, PlotCellEdit, PlotLine, PlotLineInput, PlotRole,
 };
+use crate::domain::relations::Relation;
 use crate::domain::snowflake::{SnowflakeState, PARAGRAPH_SENTENCES};
 
 /// Título y color de la trama que crea el asistente Snowflake.
@@ -39,6 +40,7 @@ const MAIN_PLOT_COLOR: &str = "#d97706";
 pub struct StoryBible {
     pub characters: Vec<CharacterSheet>,
     pub world: Vec<WorldEntry>,
+    pub relations: Vec<Relation>,
     /// Iconos por rol y categoría cambiados por el usuario.
     pub type_icons: TypeIcons,
     /// Imágenes del proyecto por nombre de archivo.
@@ -79,6 +81,8 @@ pub fn load_story(store: &impl ProjectStore, root: &Path) -> AppResult<StoryBibl
     characters.prune(&tree, &line_ids);
     let mut world = store.load_world(root)?;
     world.prune(&tree);
+    let mut relations = store.load_relations(root)?;
+    relations.prune(&tree);
     let mut snowflake = store.load_snowflake(root)?;
     for scene in &mut snowflake.scenes {
         if scene
@@ -108,6 +112,7 @@ pub fn load_story(store: &impl ProjectStore, root: &Path) -> AppResult<StoryBibl
     Ok(StoryBible {
         characters: characters.characters,
         world: world.entries,
+        relations: relations.relations,
         media: store.load_media(root)?.images,
         type_icons: store.load_templates(root)?.icons,
         plot_lines: lines.lines,
@@ -543,6 +548,35 @@ pub fn save_world_entry(
     load_story(store, root)
 }
 
+/// Crea (sin `id`) o cambia una relación entre dos fichas.
+pub fn save_relation(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    relation: Relation,
+) -> AppResult<StoryBible> {
+    let tree = store.load_tree(root)?;
+    let mut relations = store.load_relations(root)?;
+    relations.prune(&tree);
+    relations.upsert(relation, &tree)?;
+    store.save_relations(root, &relations)?;
+    touch(store, index, root)?;
+    load_story(store, root)
+}
+
+pub fn delete_relation(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    relation_id: &str,
+) -> AppResult<StoryBible> {
+    let mut relations = store.load_relations(root)?;
+    relations.delete(relation_id)?;
+    store.save_relations(root, &relations)?;
+    touch(store, index, root)?;
+    load_story(store, root)
+}
+
 /// Cambia el icono de un rol o una categoría (`None`: el de serie).
 pub fn set_type_icon(
     store: &impl ProjectStore,
@@ -835,7 +869,11 @@ pub fn generate_snowflake_outline(
 }
 
 /// Tras cambiar solo la biblia o el Snowflake (no indexados).
-fn touch(store: &impl ProjectStore, index: &mut impl ProjectIndex, root: &Path) -> AppResult<()> {
+pub(super) fn touch(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+) -> AppResult<()> {
     let fingerprint = store.fingerprint(root)?;
     index.touch_fingerprint(&fingerprint)
 }
@@ -920,7 +958,7 @@ mod tests {
     }
     use crate::application::binder_service::{create_node, delete_nodes, rename_node, trash_nodes};
     use crate::application::project_service::{create_project, refresh_index_if_stale};
-    use crate::domain::bible::{WorldCategory, WorldRelation};
+    use crate::domain::bible::WorldCategory;
     use crate::domain::snowflake::SnowflakeScene;
     use crate::infrastructure::fs_repo::{index_path, FsProjectRepo};
     use crate::infrastructure::search_index::SearchIndex;
@@ -1056,15 +1094,22 @@ mod tests {
             WorldEntry {
                 node_id: port.clone(),
                 category: WorldCategory::Place,
-                relations: vec![WorldRelation {
-                    target_id: ana.clone(),
-                    label: "hogar de".into(),
-                }],
                 ..WorldEntry::default()
             },
         )
         .unwrap();
-        assert_eq!(story.world[0].relations[0].target_id, ana);
+        assert_eq!(story.world[0].category, WorldCategory::Place);
+        let relation = Relation {
+            from: port.clone(),
+            to: ana.clone(),
+            label: "hogar de".into(),
+            ..Relation::default()
+        };
+        let story = save_relation(&REPO, &mut f.index, &f.root, relation).unwrap();
+        let saved = story.relations[0].id.clone();
+        f.assert_index_fresh();
+        let story = delete_relation(&REPO, &mut f.index, &f.root, &saved).unwrap();
+        assert!(story.relations.is_empty());
         f.assert_index_fresh();
 
         // Renombrar en el binder o la trama no toca las fichas: solo hay ids.
@@ -1091,6 +1136,28 @@ mod tests {
         delete_nodes(&REPO, &mut f.index, &f.root, std::slice::from_ref(&scene)).unwrap();
         let story = load_story(&REPO, &f.root).unwrap();
         assert!(story.characters[0].scene_ids.is_empty());
+    }
+
+    #[test]
+    fn relations_stored_in_world_sheets_survive_editing_them() {
+        let mut f = fixture();
+        let port = f.create(BinderRole::World, BinderNodeKind::Location, "Puerto");
+        let ana = f.create(BinderRole::Characters, BinderNodeKind::Character, "Ana");
+        let old = format!(
+            r#"{{"entries":[{{"nodeId":"{port}","relations":[{{"targetId":"{ana}","label":"hogar de"}}]}}]}}"#
+        );
+        std::fs::create_dir_all(f.root.join("bible")).unwrap();
+        std::fs::write(f.root.join("bible/world.json"), old).unwrap();
+        let entry = load_story(&REPO, &f.root).unwrap().world.remove(0);
+        let story = save_world_entry(&REPO, &mut f.index, &f.root, entry).unwrap();
+        assert_eq!(story.relations.len(), 1);
+        assert_eq!(story.relations[0].from, port);
+        assert_eq!(story.relations[0].to, ana);
+        assert_eq!(story.relations[0].label, "hogar de");
+        // Borrada la última, no vuelve a aparecer.
+        let id = story.relations[0].id.clone();
+        let story = delete_relation(&REPO, &mut f.index, &f.root, &id).unwrap();
+        assert!(story.relations.is_empty());
     }
 
     #[test]

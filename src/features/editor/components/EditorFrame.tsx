@@ -2,6 +2,7 @@ import { EditorContent, type Editor } from "@tiptap/react";
 import { useContext, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { EditorMentions } from "../../mentions/components/EditorMentions";
 import { useDocView } from "../docView";
 import { useEditorUi } from "../editorStore";
 import { PaneContext, ribbonPane, useRibbon } from "../ribbonStore";
@@ -13,11 +14,14 @@ import { SelectionBubble } from "./SelectionBubble";
 /** Una hoja: cinta, búsqueda, regla y página. La comparten el documento único y Scrivenings. */
 export function EditorFrame({
   editor,
+  nodeId,
   showToolbar,
   notice,
   children,
 }: {
   editor: Editor;
+  /** Documento que edita; sin él, son varios (Scrivenings). */
+  nodeId?: string;
   showToolbar: boolean;
   /** Aviso entre la cinta y la página. */
   notice?: ReactNode;
@@ -55,6 +59,7 @@ export function EditorFrame({
           {children}
           <EditorContent editor={editor} />
           <SelectionBubble editor={editor} />
+          <EditorMentions editor={editor} nodeId={nodeId} />
         </div>
       </div>
     </div>

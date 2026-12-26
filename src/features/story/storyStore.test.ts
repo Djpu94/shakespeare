@@ -69,6 +69,7 @@ function bible(extra: Partial<StoryBible> = {}): StoryBible {
   return {
     characters: [],
     world: [],
+    relations: [],
     typeIcons: { characters: {}, world: {} },
     media: {},
     plotLines: [line("t1", 0), line("t2", 1), line("t3", 2)],
@@ -112,6 +113,10 @@ function fakeApi(base: StoryBible = bible()) {
     saveCharacter: notExpected("saveCharacter"),
     saveWorldEntry: notExpected("saveWorldEntry"),
     setTypeIcon: notExpected("setTypeIcon"),
+    saveRelation: notExpected("saveRelation"),
+    deleteRelation: notExpected("deleteRelation"),
+    getMentions: notExpected("getMentions"),
+    ignoreMention: notExpected("ignoreMention"),
     pickImages: notExpected("pickImages"),
     importImages: notExpected("importImages"),
     updateImageNotes: notExpected("updateImageNotes"),

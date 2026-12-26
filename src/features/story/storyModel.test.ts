@@ -4,8 +4,6 @@ import { indexTree } from "../binder/binderModel";
 import { node, root, sampleNodes } from "../binder/testing/fixtures";
 import {
   characterIds,
-  emptyMedia,
-  incomingRelations,
   manuscriptScenes,
   sceneContainers,
   toggleId,
@@ -33,11 +31,7 @@ describe("biblia y tramas", () => {
     expect(sceneContainers(index)).toEqual(["manuscript", "cap1", "cap2"]);
   });
 
-  it("relaciones inversas y conmutar ids", () => {
-    const world = [
-      { nodeId: "faro", category: "place" as const, aliases: [], fields: {}, rules: "", sceneIds: [], media: emptyMedia(), relations: [{ targetId: "puerto", label: "vigila" }] },
-    ];
-    expect(incomingRelations(world, "puerto")).toEqual([{ fromId: "faro", label: "vigila" }]);
+  it("conmutar ids", () => {
     expect(toggleId(["a", "b"], "a", true)).toEqual(["b", "a"]);
     expect(toggleId(["a", "b"], "a", false)).toEqual(["b"]);
   });

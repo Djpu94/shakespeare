@@ -17,6 +17,7 @@ use super::document_service::{require_text_node, save_document, DocumentContent}
 use super::error::AppResult;
 use super::ports::{ProjectIndex, ProjectStore};
 use crate::domain::binder::count_words;
+use crate::domain::mentions::strip_mentions;
 use crate::domain::snapshot::{
     content_hash, new_snapshot_id, normalize_label, SnapshotKind, SnapshotMeta,
 };
@@ -85,7 +86,7 @@ pub fn diff_snapshot(
     let node = require_text_node(tree.require(&snapshot.node_id)?)?;
     let current = store.read_document(root, &node.id)?;
 
-    let diff = diff_lines(&old, &current);
+    let diff = diff_lines(&strip_mentions(&old), &strip_mentions(&current));
     Ok(SnapshotDiffResult {
         snapshot,
         added_lines: diff.added_lines,

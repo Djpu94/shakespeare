@@ -137,7 +137,7 @@ function LoadedEditor({ document, showToolbar }: { document: DocumentContent; sh
   );
 
   return (
-    <EditorFrame editor={editor} showToolbar={showToolbar}>
+    <EditorFrame editor={editor} nodeId={nodeId} showToolbar={showToolbar}>
       {synopsis && <SynopsisField nodeId={nodeId} />}
       <DocumentTitle nodeId={nodeId} />
     </EditorFrame>

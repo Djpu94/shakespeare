@@ -10,6 +10,8 @@ import { useEditorStoreApi, useEditorUi } from "./features/editor/editorStore";
 import { useEditorWorkspace } from "./features/editor/useEditorWorkspace";
 import { CompileDialog } from "./features/compile/components/CompileDialog";
 import { DocumentInspector } from "./features/inspector/DocumentInspector";
+import { QuickView } from "./features/mentions/components/QuickView";
+import { useMentionSync } from "./features/mentions/useMentionSync";
 import { ProjectGate } from "./features/project/ProjectGate";
 import { useProjectStore } from "./features/project/projectStore";
 import { SnapshotDiffDialog } from "./features/snapshots/components/SnapshotDiffDialog";
@@ -77,6 +79,7 @@ export function App() {
   }, [project, story]);
 
   useEditorWorkspace(binder, editor, registry);
+  useMentionSync(binder, editor, story);
 
   // Tiempo activo del proyecto abierto (se anota antes de cerrarlo).
   useActivityTracking(stats, project);
@@ -179,6 +182,7 @@ export function App() {
       {dialog === "shortcuts" && <ShortcutsDialog />}
       {dialog === "snapshot" && <CreateSnapshotDialog />}
       <IconDialog />
+      <QuickView />
       {dialog === "newdoc" && <NewDocumentDialog />}
       <ConfirmDialog />
       <Toasts />

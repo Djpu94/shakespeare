@@ -6,6 +6,7 @@ use tauri::State;
 use super::binder::with_project;
 use super::state::AppState;
 use crate::application::error::AppResult;
+use crate::application::mention_service::{self, load_mentions, DocumentMentions};
 use crate::application::story_service::{
     self as service, EscaletaItemCreated, EscaletaOrphansCleaned, PlotRowsReordered,
     SceneFromBeatCreated, SnowflakeOutlineGenerated, SnowflakeScenesGenerated, StoryBible,
@@ -14,6 +15,7 @@ use crate::domain::bible::{CharacterSheet, SheetType, WorldEntry};
 use crate::domain::escaleta::{EscaletaKind, EscaletaTemplate, EscaletaUpdate};
 use crate::domain::icons::NodeIcon;
 use crate::domain::plot::{PlotCellEdit, PlotLineInput};
+use crate::domain::relations::Relation;
 use crate::domain::snowflake::SnowflakeState;
 use crate::infrastructure::fs_repo::FsProjectRepo;
 
@@ -44,6 +46,56 @@ pub async fn save_world_entry(
 ) -> AppResult<StoryBible> {
     with_project(state, move |p| {
         service::save_world_entry(&STORE, &mut p.index, &p.root, entry)
+    })
+    .await
+}
+
+/// Crea (sin `id`) o cambia una relación entre dos fichas.
+#[tauri::command]
+pub async fn save_relation(
+    state: State<'_, AppState>,
+    relation: Relation,
+) -> AppResult<StoryBible> {
+    with_project(state, move |p| {
+        service::save_relation(&STORE, &mut p.index, &p.root, relation)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_relation(
+    state: State<'_, AppState>,
+    relation_id: String,
+) -> AppResult<StoryBible> {
+    with_project(state, move |p| {
+        service::delete_relation(&STORE, &mut p.index, &p.root, &relation_id)
+    })
+    .await
+}
+
+/// Fichas nombradas en cada documento, enlazadas o solo detectadas.
+#[tauri::command]
+pub async fn get_mentions(state: State<'_, AppState>) -> AppResult<Vec<DocumentMentions>> {
+    with_project(state, |p| load_mentions(&STORE, &p.index, &p.root)).await
+}
+
+/// Descarta (o vuelve a proponer) los nombres detectados de una ficha en un documento.
+#[tauri::command]
+pub async fn ignore_mention(
+    state: State<'_, AppState>,
+    node_id: String,
+    target_id: String,
+    ignored: bool,
+) -> AppResult<Vec<DocumentMentions>> {
+    with_project(state, move |p| {
+        mention_service::ignore_mention(
+            &STORE,
+            &mut p.index,
+            &p.root,
+            &node_id,
+            &target_id,
+            ignored,
+        )
     })
     .await
 }

@@ -17,17 +17,19 @@ use crate::application::ports::{
 };
 use crate::domain::binder::{BinderDocument, BinderNodeMeta, BinderRole, BinderTreeState};
 use crate::domain::escaleta::EscaletaState;
+use crate::domain::mentions::strip_mentions;
 use crate::domain::plot::PlotGridState;
 use crate::domain::snapshot::{SnapshotKind, SnapshotMeta};
 
 /// Se incrementa con cada cambio de esquema: fuerza la recreación del índice.
-const SCHEMA_VERSION: i32 = 4;
+const SCHEMA_VERSION: i32 = 5;
 
 const FINGERPRINT_KEY: &str = "source_fingerprint";
 
 const DROP_SQL: &str = "
 DROP TABLE IF EXISTS index_meta;
 DROP TABLE IF EXISTS nodes_fts;
+DROP TABLE IF EXISTS documents;
 DROP TABLE IF EXISTS node_keywords;
 DROP TABLE IF EXISTS beat_nodes;
 DROP TABLE IF EXISTS escaleta_beats;
@@ -140,6 +142,12 @@ CREATE TABLE snapshots (
 );
 CREATE INDEX idx_snapshots_node ON snapshots(node_id, created_at);
 
+-- El Markdown tal cual, con los enlaces de las menciones (nodes_fts no los lleva).
+CREATE TABLE documents (
+    node_id TEXT PRIMARY KEY,
+    body    TEXT NOT NULL
+) WITHOUT ROWID;
+
 -- remove_diacritics 2: «cancion» encuentra «canción».
 CREATE VIRTUAL TABLE nodes_fts USING fts5(
     node_id UNINDEXED,
@@ -167,6 +175,7 @@ ON CONFLICT(id) DO UPDATE SET
     in_trash = excluded.in_trash,
     updated_at = excluded.updated_at";
 
+const SET_BODY_SQL: &str = "INSERT OR REPLACE INTO documents (node_id, body) VALUES (?1, ?2)";
 const INSERT_FTS_SQL: &str =
     "INSERT INTO nodes_fts (node_id, title, synopsis, body) VALUES (?1, ?2, ?3, ?4)";
 
@@ -289,6 +298,7 @@ impl ProjectIndex for SearchIndex {
                 tx.prepare("UPDATE nodes_fts SET title = ?2, synopsis = ?3 WHERE node_id = ?1")?;
             let mut set_words =
                 tx.prepare("UPDATE nodes_index SET word_count = ?2 WHERE id = ?1")?;
+            let mut set_body = tx.prepare(SET_BODY_SQL)?;
 
             for node in &tree.nodes {
                 let doc = bodies.get(node.id.as_str());
@@ -298,7 +308,15 @@ impl ProjectIndex for SearchIndex {
                             delete_fts.execute(params![node.id])?;
                         }
                         let body = doc.map_or("", |d| d.body.as_str());
-                        insert_fts.execute(params![node.id, node.title, node.synopsis, body])?;
+                        insert_fts.execute(params![
+                            node.id,
+                            node.title,
+                            node.synopsis,
+                            strip_mentions(body)
+                        ])?;
+                        if doc.is_some() {
+                            set_body.execute(params![node.id, body])?;
+                        }
                         set_words.execute(params![node.id, doc.map_or(0, |d| d.word_count())])?;
                     }
                     (Some((title, synopsis)), None) => {
@@ -311,8 +329,10 @@ impl ProjectIndex for SearchIndex {
 
             let current: HashSet<&str> = tree.nodes.iter().map(|n| n.id.as_str()).collect();
             let mut delete_node = tx.prepare("DELETE FROM nodes_index WHERE id = ?1")?;
+            let mut delete_body = tx.prepare("DELETE FROM documents WHERE node_id = ?1")?;
             for removed in existing.keys().filter(|id| !current.contains(id.as_str())) {
                 delete_node.execute(params![removed])?;
+                delete_body.execute(params![removed])?;
                 delete_fts.execute(params![removed])?;
             }
         }
@@ -341,8 +361,14 @@ impl ProjectIndex for SearchIndex {
         tx.execute("DELETE FROM nodes_fts WHERE node_id = ?1", params![node.id])?;
         tx.execute(
             INSERT_FTS_SQL,
-            params![node.id, node.title, node.synopsis, document.body],
+            params![
+                node.id,
+                node.title,
+                node.synopsis,
+                strip_mentions(&document.body)
+            ],
         )?;
+        tx.execute(SET_BODY_SQL, params![node.id, document.body])?;
         store_fingerprint(&tx, fingerprint)?;
         tx.commit()?;
         Ok(())
@@ -416,6 +442,17 @@ impl ProjectIndex for SearchIndex {
             snapshots.push(meta);
         }
         Ok(snapshots)
+    }
+
+    fn documents(&self) -> AppResult<Vec<BinderDocument>> {
+        let mut stmt = self.conn.prepare("SELECT node_id, body FROM documents")?;
+        let rows = stmt.query_map([], |row| {
+            Ok(BinderDocument {
+                node_id: row.get(0)?,
+                body: row.get(1)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     fn word_counts(&self) -> AppResult<HashMap<String, u32>> {
@@ -549,12 +586,20 @@ fn insert_nodes(
     let mut insert_fts = tx.prepare(INSERT_FTS_SQL)?;
     let mut set_words = tx.prepare("UPDATE nodes_index SET word_count = ?2 WHERE id = ?1")?;
 
+    let mut set_body = tx.prepare(SET_BODY_SQL)?;
+
     let mut docs = 0;
     for node in &tree.nodes {
         let doc = bodies.get(node.id.as_str());
         let body = doc.map_or("", |d| d.body.as_str());
-        insert_fts.execute(params![node.id, node.title, node.synopsis, body])?;
+        insert_fts.execute(params![
+            node.id,
+            node.title,
+            node.synopsis,
+            strip_mentions(body)
+        ])?;
         if let Some(doc) = doc {
+            set_body.execute(params![node.id, doc.body])?;
             set_words.execute(params![node.id, doc.word_count()])?;
         }
         if node.kind.has_text() {

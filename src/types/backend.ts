@@ -648,6 +648,10 @@ export interface BackendCommands {
   import_images: [{ paths: string[] }, ImagesImported];
   update_image_notes: [{ asset: string; notes: ImageNotes }, StoryBible];
   remove_unused_images: [Record<string, never>, StoryBible];
+  save_relation: [{ relation: Relation }, StoryBible];
+  delete_relation: [{ relationId: string }, StoryBible];
+  get_mentions: [Record<string, never>, DocumentMentions[]];
+  ignore_mention: [{ nodeId: string; targetId: string; ignored: boolean }, DocumentMentions[]];
   set_type_icon: [{ sheetType: SheetType; icon: NodeIcon | null }, StoryBible];
   upsert_plot_line: [{ input: PlotLineInput }, PlotLineSaved];
   delete_plot_line: [{ lineId: string }, StoryBible];
@@ -765,10 +769,34 @@ export interface TypeIcons {
   world: Partial<Record<WorldCategory, NodeIcon>>;
 }
 
-export interface WorldRelation {
-  /** Personaje o ficha de mundo (nodo del binder). */
-  targetId: string;
+/** `bible/relations.json`: un vínculo entre dos fichas, legible desde ambas. */
+export interface Relation {
+  /** Vacío al crearla. */
+  id: string;
+  from: string;
+  to: string;
   label: string;
+  /** Cómo se lee desde `to`. */
+  inverse: string;
+  tension: string;
+}
+
+/** Una ficha nombrada en un documento (domain/mentions.rs). */
+export interface Mention {
+  targetId: string;
+  /** Veces enlazada: `[Mateo](sk:id)`. */
+  linked: number;
+  linkedAs: string[];
+  /** Veces escrita sin enlace. */
+  detected: number;
+  detectedAs: string[];
+}
+
+export interface DocumentMentions {
+  nodeId: string;
+  mentions: Mention[];
+  /** Fichas cuya detección se ha descartado en este documento. */
+  ignored: string[];
 }
 
 /** `bible/world.json`: una ficha por nodo del mundo. */
@@ -778,7 +806,6 @@ export interface WorldEntry {
   aliases: string[];
   fields: SheetFields;
   rules: string;
-  relations: WorldRelation[];
   sceneIds: string[];
   media: SheetMedia;
 }
@@ -855,6 +882,7 @@ export interface SnowflakeState {
 export interface StoryBible {
   characters: CharacterSheet[];
   world: WorldEntry[];
+  relations: Relation[];
   typeIcons: TypeIcons;
   /** Imágenes del proyecto por nombre de archivo. */
   media: Record<string, ImageInfo>;

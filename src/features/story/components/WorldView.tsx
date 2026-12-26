@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect } from "react";
 
 import { childrenOf } from "../../binder/binderModel";
@@ -6,9 +6,11 @@ import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
 import { NodeIcon } from "../../binder/components/NodeIcon";
 import { ImagesCard } from "../../media/components/ImagesCard";
 import { mediaUrl } from "../../media/mediaModel";
-import { characterIds, incomingRelations, labelOf, titleOf, WORLD_CATEGORIES, worldIds } from "../storyModel";
-import { useStory, useStoryStoreApi, worldEntriesOf, worldEntryOf } from "../storyStore";
+import { labelOf, titleOf, WORLD_CATEGORIES, worldIds } from "../storyModel";
+import { useStory, useStoryStoreApi, worldEntryOf } from "../storyStore";
 import { withField, WORLD_TEMPLATES } from "../sheetTemplates";
+import { Appearances } from "../../mentions/components/Appearances";
+import { RelationsCard } from "./RelationsCard";
 import { SheetFieldsForm } from "./SheetFieldsForm";
 import {
   AliasesField,
@@ -99,15 +101,8 @@ function WorldItem({ nodeId, selected }: { nodeId: string; selected: boolean }) 
 
 export function WorldEntryForm({ nodeId }: { nodeId: string }) {
   const story = useStoryStoreApi();
-  const index = useBinder((s) => s.index);
   const entry = useStory((s) => worldEntryOf(s, nodeId));
-  const world = useStory(worldEntriesOf);
   const update = (patch: Partial<typeof entry>) => story.getState().updateWorld(nodeId, patch);
-  // Destinos posibles: personajes y otras fichas de mundo.
-  const targets = [...characterIds(index), ...worldIds(index)].filter(
-    (id) => id !== nodeId && !entry.relations.some((r) => r.targetId === id),
-  );
-  const incoming = incomingRelations(world, nodeId);
   const cover = entry.media.images[0];
 
   return (
@@ -167,73 +162,9 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
         />
       </FormCard>
 
-      <section aria-label="Relaciones" className="space-y-2.5 rounded-xl border border-line bg-surface-0 px-4 py-3.5">
-        <h3 className="section-label">Relaciones</h3>
-        {entry.relations.length === 0 && <p className="text-xs text-ink-faint italic">Sin relaciones.</p>}
-        <ul className="space-y-1">
-          {entry.relations.map((relation, i) => (
-            <li key={relation.targetId} className="flex items-center gap-2 text-sm">
-              <input
-                aria-label={`Relación con ${titleOf(index, relation.targetId)}`}
-                value={relation.label}
-                placeholder="relación (p. ej. capital de)"
-                onChange={(e) =>
-                  update({
-                    relations: entry.relations.map((r, k) => (k === i ? { ...r, label: e.target.value } : r)),
-                  })
-                }
-                className="field h-8 w-48 bg-surface-0 px-2.5 text-xs"
-              />
-              <span className="min-w-0 flex-1 truncate">{titleOf(index, relation.targetId)}</span>
-              <button
-                type="button"
-                aria-label={`Quitar relación con ${titleOf(index, relation.targetId)}`}
-                onClick={() =>
-                  update({
-                    relations: entry.relations.filter((_, k) => k !== i),
-                  })
-                }
-                className="rounded-md p-1.5 text-ink-muted hover:bg-surface-2 hover:text-danger-ink"
-              >
-                <Trash2 className="size-3.5" aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
-        <select
-          aria-label="Añadir relación"
-          value=""
-          disabled={targets.length === 0}
-          onChange={(e) =>
-            e.target.value &&
-            update({
-              relations: [...entry.relations, { targetId: e.target.value, label: "" }],
-            })
-          }
-          className="field h-8 bg-surface-0 text-xs"
-        >
-          <option value="">Añadir relación con…</option>
-          {targets.map((id) => (
-            <option key={id} value={id}>
-              {titleOf(index, id)}
-            </option>
-          ))}
-        </select>
-        {incoming.length > 0 && (
-          <p className="text-xs text-ink-muted">
-            Mencionado en:{" "}
-            {incoming.map((r, i) => (
-              <span key={r.fromId}>
-                {i > 0 && ", "}
-                {titleOf(index, r.fromId)}
-                {r.label && ` (${r.label})`}
-              </span>
-            ))}
-          </p>
-        )}
-      </section>
-
+      <RelationsCard nodeId={nodeId} />
       <FormCard title="En la historia">
+        <Appearances sheetId={nodeId} />
         <ScenePicker label="Escenas" value={entry.sceneIds} onChange={(sceneIds) => update({ sceneIds })} />
       </FormCard>
     </article>

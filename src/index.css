@@ -569,6 +569,17 @@ textarea {
   text-decoration: line-through;
 }
 
+.mention {
+  cursor: pointer;
+  text-decoration: underline dotted var(--color-accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+/* La ficha ya no está: se lee como texto normal. */
+.mention:has(.mention-off) {
+  cursor: inherit;
+  text-decoration: none;
+}
 .annotation {
   position: relative;
   text-indent: 0;

@@ -9,6 +9,8 @@
 
 use std::borrow::Cow;
 
+use super::mentions::strip_mentions;
+
 const COMMENT_OPEN: &str = "%%[";
 const COMMENT_CLOSE: &str = "]%%";
 const NOTE_OPEN: &str = "^[";
@@ -32,8 +34,14 @@ pub fn strip_comments(text: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-/// El texto como se lee en el libro: cambios aceptados y sin comentarios.
+/// El texto como se lee en el libro: cambios aceptados, sin comentarios y con
+/// las menciones reducidas a sus palabras.
 pub fn published_text(text: &str) -> String {
+    strip_mentions(&reading_text(text)).into_owned()
+}
+
+/// Como `published_text`, pero conserva los enlaces de las menciones.
+pub fn reading_text(text: &str) -> String {
     strip_comments(&accept_changes(text)).into_owned()
 }
 
@@ -181,6 +189,11 @@ mod tests {
         assert_eq!(strip_comments("%%[a]%%x%%[b]%%"), "x");
         assert_eq!(strip_comments("queda %%[abierto"), "queda %%[abierto");
         assert_eq!(strip_comments("nada"), "nada");
+        // En el libro no queda rastro de las menciones.
+        assert_eq!(
+            published_text("[Mateo](sk:c-1)%%[ojo]%% <ins>subió</ins>."),
+            "Mateo subió."
+        );
     }
 
     #[test]

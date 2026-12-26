@@ -18,6 +18,7 @@ import { EditTracking } from "./editTracking";
 import { Comment, Footnote } from "./annotations";
 import { FindReplace } from "./findReplace";
 import { Subscript, Superscript } from "./inlineTags";
+import { Mention, Mentions } from "./mentions";
 import { ChangeMarkdown, Deletion, Insertion, TrackChanges } from "./trackChanges";
 import { TypewriterScroll } from "./typewriterScroll";
 
@@ -60,6 +61,8 @@ export function createExtensions({ typewriter, trackChanges, placeholder, scrive
           ScriveningsContent.configure({ documents: scrivenings.documents ?? [] }),
         ]
       : []),
+    Mention,
+    Mentions,
     Superscript,
     Subscript,
     Insertion,

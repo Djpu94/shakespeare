@@ -119,6 +119,7 @@ function fakeBackend() {
   let story: StoryBible = {
     characters: [],
     world: [],
+    relations: [],
     typeIcons: { characters: {}, world: {} },
     media: {},
     plotLines: [],
@@ -159,6 +160,10 @@ function fakeBackend() {
       return copy();
     }),
     setTypeIcon: vi.fn(async () => copy()),
+    saveRelation: vi.fn(async () => copy()),
+    deleteRelation: vi.fn(async () => copy()),
+    getMentions: vi.fn(async () => []),
+    ignoreMention: vi.fn(async () => []),
     pickImages: vi.fn(async () => []),
     importImages: vi.fn(async () => ({ story: copy(), assets: [], failed: [] })),
     updateImageNotes: vi.fn(async () => copy()),
@@ -316,6 +321,7 @@ describe("storyStore", () => {
             resolve({
               characters: [sheet],
               world: [],
+              relations: [],
               typeIcons: { characters: {}, world: {} },
               media: {},
               plotLines: [],
@@ -402,14 +408,10 @@ describe("vistas de la historia", () => {
     await open("Mundo");
     await user.selectOptions(screen.getByRole("combobox", { name: "Categoría" }), "culture");
     await user.selectOptions(screen.getByRole("combobox", { name: "Añadir relación" }), "aria");
-    await user.type(screen.getByRole("textbox", { name: "Relación con Aria" }), "hogar de");
+    expect(storyApi.saveRelation).toHaveBeenCalledWith(expect.objectContaining({ from: "puerto", to: "aria" }));
     await waitFor(() =>
       expect(storyApi.saveWorldEntry).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          nodeId: "puerto",
-          category: "culture",
-          relations: [{ targetId: "aria", label: "hogar de" }],
-        }),
+        expect.objectContaining({ nodeId: "puerto", category: "culture" }),
       ),
     );
     await open("Nuevo elemento");

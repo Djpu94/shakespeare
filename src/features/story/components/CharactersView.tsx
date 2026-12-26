@@ -9,6 +9,8 @@ import { SheetPortrait } from "../../media/components/SheetPortrait";
 import { characterIds, CHARACTER_ROLES, labelOf, titleOf } from "../storyModel";
 import { characterOf, plotLinesOf, useStory, useStoryStoreApi } from "../storyStore";
 import { CHARACTER_TEMPLATES, withField } from "../sheetTemplates";
+import { AppearanceChip, Appearances } from "../../mentions/components/Appearances";
+import { RelationsCard } from "./RelationsCard";
 import { SheetFieldsForm } from "./SheetFieldsForm";
 import {
   AliasesField,
@@ -110,11 +112,7 @@ export function CharacterSheetForm({ nodeId }: { nodeId: string }) {
           <div className="mt-1.5 flex items-center gap-1.5 px-1.5">
             <NodeIconButton nodeId={nodeId} />
             <span className={`chip font-semibold ${toneOf(name)}`}>{labelOf(CHARACTER_ROLES, sheet.role)}</span>
-            {sheet.sceneIds.length > 0 && (
-              <span className="chip">
-                Aparece en {sheet.sceneIds.length} {sheet.sceneIds.length === 1 ? "escena" : "escenas"}
-              </span>
-            )}
+            <AppearanceChip sheetId={nodeId} />
           </div>
         </div>
         <OpenDocumentButton nodeId={nodeId} />
@@ -137,7 +135,9 @@ export function CharacterSheetForm({ nodeId }: { nodeId: string }) {
           onChange={(id, value) => update({ fields: withField(sheet.fields, id, value) })}
         />
       </FormCard>
+      <RelationsCard nodeId={nodeId} />
       <FormCard title="En la historia">
+        <Appearances sheetId={nodeId} />
         <div className="grid gap-4 sm:grid-cols-2">
           <ScenePicker label="Escenas" value={sheet.sceneIds} onChange={(sceneIds) => update({ sceneIds })} />
           <PlotToggles lines={lines} value={sheet.plotLineIds} onChange={(plotLineIds) => update({ plotLineIds })} />

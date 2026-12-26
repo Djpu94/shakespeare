@@ -203,7 +203,9 @@ mod tests {
             text("Huele a brea")
         );
         assert_eq!(port.rules, "Nadie sale de noche");
-        assert_eq!(port.relations[0].target_id, old.ana);
+        let relation = &REPO.load_relations(&old.root).unwrap().relations[0];
+        assert_eq!((&relation.from, &relation.to), (&old.port, &old.ana));
+        assert_eq!(relation.label, "hogar de");
         assert_eq!(
             REPO.load_meta(&old.root).unwrap().format_version,
             FORMAT_VERSION

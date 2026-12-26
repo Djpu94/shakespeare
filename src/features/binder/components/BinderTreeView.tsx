@@ -3,8 +3,8 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEven
 import type { TaxonomyItem } from "../../../types/backend";
 import { ancestorsOf, canDrag, dropPositionFor, resolveDrop, visibleRows, type DropPosition, type VisibleRow } from "../binderModel";
 import { useBinder, useBinderStoreApi } from "../binderStore";
-import { aliasesOf } from "../../story/sheetTypes";
-import { useStory } from "../../story/storyStore";
+import { aliasesOf, sheetKindOf } from "../../story/sheetTypes";
+import { useStory, useStoryStoreApi } from "../../story/storyStore";
 import { useFacetMatcher } from "../useFacetMatcher";
 import { BinderRow } from "./BinderRow";
 
@@ -21,6 +21,7 @@ interface DropHint {
  */
 export function BinderTreeView() {
   const store = useBinderStoreApi();
+  const story = useStoryStoreApi();
   const index = useBinder((s) => s.index);
   const expanded = useBinder((s) => s.expanded);
   const filter = useBinder((s) => s.filter);
@@ -101,7 +102,15 @@ export function BinderTreeView() {
       F2: () => focused && state.startRename(focused),
       Delete: () => void state.removeSelection(),
       Backspace: () => mod && void state.removeSelection(),
-      " ": () => focused && state.select(focused, mod ? "toggle" : "replace", ordered),
+      " ": () => {
+        if (!focused) return;
+        if (mod || !sheetKindOf(state.index, focused)) {
+          state.select(focused, mod ? "toggle" : "replace", ordered);
+          return;
+        }
+        const box = event.currentTarget.querySelector(`[data-node-id="${focused}"]`)?.getBoundingClientRect();
+        story.getState().openPeek({ nodeId: focused, x: (box?.right ?? 0) + 8, y: box?.top ?? 0 });
+      },
     };
     const modKeys: Record<string, () => void> = {
       a: () => state.selectAll(ordered),

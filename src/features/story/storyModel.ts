@@ -72,7 +72,7 @@ export function emptyCharacter(nodeId: string): CharacterSheet {
 }
 
 export function emptyWorldEntry(nodeId: string): WorldEntry {
-  return { nodeId, category: "place", aliases: [], fields: {}, rules: "", relations: [], sceneIds: [], media: emptyMedia() };
+  return { nodeId, category: "place", aliases: [], fields: {}, rules: "", sceneIds: [], media: emptyMedia() };
 }
 
 export function emptySnowflakeScene(id: string, sentence: number | null = null): SnowflakeScene {
@@ -140,13 +140,6 @@ export function sceneContainers(index: BinderIndex): string[] {
 
 export const titleOf = (index: BinderIndex, id: string | null | undefined) =>
   (id && index.nodes[id]?.title) || "(eliminado)";
-
-/** Relaciones que otras fichas de mundo tienen hacia `nodeId` (vista inversa). */
-export function incomingRelations(world: readonly WorldEntry[], nodeId: string): { fromId: string; label: string }[] {
-  return world.flatMap((entry) =>
-    entry.relations.filter((r) => r.targetId === nodeId).map((r) => ({ fromId: entry.nodeId, label: r.label })),
-  );
-}
 
 /** Lista con `id` añadido o quitado, sin duplicados. */
 export function toggleId(ids: readonly string[], id: string, on: boolean): string[] {

@@ -2,8 +2,8 @@
 //! mundo (`bible/world.json`).
 //!
 //! Cada ficha cuelga de un nodo del binder (`node_id`) y **no guarda nombre**:
-//! el nombre es el título del nodo. Las demás referencias (escenas, tramas,
-//! relaciones) también son ids, así que renombrar algo se ve en todas partes
+//! el nombre es el título del nodo. Las demás referencias (escenas, tramas)
+//! también son ids, así que renombrar algo se ve en todas partes
 //! sin reescribir nada.
 
 use std::collections::{HashMap, HashSet};
@@ -123,16 +123,6 @@ pub enum SheetType {
     World(WorldCategory),
 }
 
-/// Relación dirigida de una ficha con otro elemento de la biblia
-/// (personaje o ficha de mundo), p. ej. «capital de», «gobernada por».
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WorldRelation {
-    pub target_id: String,
-    #[serde(default)]
-    pub label: String,
-}
-
 /// Ficha de mundo: lugar, cultura, sistema, historia...
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", from = "WorldEntryFile")]
@@ -145,7 +135,6 @@ pub struct WorldEntry {
     pub fields: SheetFields,
     /// Reglas que la historia no puede romper.
     pub rules: String,
-    pub relations: Vec<WorldRelation>,
     pub scene_ids: Vec<String>,
     pub media: SheetMedia,
 }
@@ -159,7 +148,6 @@ struct WorldEntryFile {
     aliases: Vec<String>,
     fields: SheetFields,
     rules: String,
-    relations: Vec<WorldRelation>,
     scene_ids: Vec<String>,
     media: SheetMedia,
     description: Option<String>,
@@ -175,7 +163,6 @@ impl From<WorldEntryFile> for WorldEntry {
             aliases: file.aliases,
             fields,
             rules: file.rules,
-            relations: file.relations,
             scene_ids: file.scene_ids,
             media: file.media,
         }
@@ -279,27 +266,12 @@ impl WorldState {
         tree: &BinderTreeState,
     ) -> Result<WorldEntry, DomainError> {
         require_bible_node(tree, &entry.node_id, BinderRole::World)?;
-        let mut seen = HashSet::new();
-        let relations = entry
-            .relations
-            .into_iter()
-            .filter(|r| {
-                r.target_id != entry.node_id
-                    && is_bible_node(tree, &r.target_id)
-                    && seen.insert(r.target_id.clone())
-            })
-            .map(|r| WorldRelation {
-                label: r.label.trim().chars().take(MAX_LABEL_CHARS).collect(),
-                ..r
-            })
-            .collect();
         let entry = WorldEntry {
             aliases: clean_aliases(entry.aliases),
             fields: clean_fields(entry.fields, |id| {
                 id != entry.node_id && is_bible_node(tree, id)
             }),
             rules: clamp_text(entry.rules),
-            relations,
             scene_ids: scene_refs(tree, entry.scene_ids),
             media: entry.media.cleaned(|id| is_bible_node(tree, id)),
             ..entry
@@ -332,9 +304,6 @@ impl WorldState {
             .retain(|e| tree.get(&e.node_id).is_some_and(|n| !is_folder(n.kind)));
         for entry in &mut self.entries {
             entry.scene_ids = scene_refs(tree, std::mem::take(&mut entry.scene_ids));
-            entry
-                .relations
-                .retain(|r| is_bible_node(tree, &r.target_id));
             prune_refs(&mut entry.fields, |id| is_bible_node(tree, id));
             entry.media.prune(|id| is_bible_node(tree, id));
         }
@@ -354,7 +323,7 @@ fn under_root(tree: &BinderTreeState, node_id: &str, role: BinderRole) -> bool {
 
 /// Personaje (nodo `character`, o cualquier documento bajo «Personajes») o
 /// ficha de mundo (cualquier documento bajo «Mundo», o nodo `location`).
-fn is_bible_node(tree: &BinderTreeState, node_id: &str) -> bool {
+pub fn is_bible_node(tree: &BinderTreeState, node_id: &str) -> bool {
     tree.get(node_id).is_some_and(|node| {
         !is_folder(node.kind)
             && (matches!(
@@ -588,43 +557,6 @@ mod tests {
             &lines,
         );
         assert!(err.is_err());
-    }
-
-    #[test]
-    fn world_relations_point_to_bible_nodes() {
-        let w = world();
-        let mut state = WorldState::empty();
-        let saved = state
-            .upsert(
-                WorldEntry {
-                    node_id: w.city.clone(),
-                    category: WorldCategory::Place,
-                    relations: vec![
-                        WorldRelation {
-                            target_id: w.hero.clone(),
-                            label: " cuna de ".into(),
-                        },
-                        WorldRelation {
-                            target_id: w.city.clone(),
-                            label: "sí misma".into(),
-                        },
-                        WorldRelation {
-                            target_id: w.scene.clone(),
-                            label: "escena".into(),
-                        },
-                    ],
-                    ..WorldEntry::default()
-                },
-                &w.tree,
-            )
-            .unwrap();
-        assert_eq!(
-            saved.relations,
-            vec![WorldRelation {
-                target_id: w.hero.clone(),
-                label: "cuna de".into()
-            }]
-        );
     }
 
     #[test]

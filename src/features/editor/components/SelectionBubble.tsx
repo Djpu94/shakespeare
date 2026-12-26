@@ -2,6 +2,7 @@ import { useEditorState, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { Bold, Heading2, Italic, Link2, Quote, Strikethrough } from "lucide-react";
 
+import { SelectionSheetActions } from "../../mentions/components/SelectionSheetActions";
 import { IconButton } from "./IconButton";
 import { toggleLink } from "./link";
 
@@ -55,6 +56,7 @@ export function SelectionBubble({ editor }: { editor: Editor }) {
         >
           <Heading2 className="size-4" />
         </IconButton>
+        <SelectionSheetActions editor={editor} />
       </div>
     </BubbleMenu>
   );

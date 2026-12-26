@@ -8,6 +8,7 @@ import type {
   AppErrorPayload,
   BinderSnapshot,
   CharacterSheet,
+  DocumentMentions,
   EscaletaItemCreated,
   EscaletaKind,
   EscaletaOrphansCleaned,
@@ -22,6 +23,7 @@ import type {
   PlotLineInput,
   PlotLineSaved,
   PlotRowsReordered,
+  Relation,
   SceneFromBeatCreated,
   SnowflakeOutlineGenerated,
   SnowflakeScenesGenerated,
@@ -40,6 +42,10 @@ export interface StoryApi {
   saveCharacter(sheet: CharacterSheet): Promise<StoryBible>;
   saveWorldEntry(entry: WorldEntry): Promise<StoryBible>;
   setTypeIcon(sheetType: SheetType, icon: NodeIcon | null): Promise<StoryBible>;
+  saveRelation(relation: Relation): Promise<StoryBible>;
+  deleteRelation(relationId: string): Promise<StoryBible>;
+  getMentions(): Promise<DocumentMentions[]>;
+  ignoreMention(nodeId: string, targetId: string, ignored: boolean): Promise<DocumentMentions[]>;
   /** Diálogo nativo para elegir imágenes; vacío si se cancela. */
   pickImages(): Promise<string[]>;
   importImages(paths: string[]): Promise<ImagesImported>;
@@ -73,6 +79,10 @@ export const tauriStoryApi: StoryApi = {
   saveCharacter: (sheet) => call("save_character_sheet", { sheet }),
   saveWorldEntry: (entry) => call("save_world_entry", { entry }),
   setTypeIcon: (sheetType, icon) => call("set_type_icon", { sheetType, icon }),
+  saveRelation: (relation) => call("save_relation", { relation }),
+  deleteRelation: (relationId) => call("delete_relation", { relationId }),
+  getMentions: () => call("get_mentions", {}),
+  ignoreMention: (nodeId, targetId, ignored) => call("ignore_mention", { nodeId, targetId, ignored }),
   pickImages: async () =>
     (await open({
       multiple: true,
@@ -111,8 +121,18 @@ export interface StoryFocus {
   seq: number;
 }
 
+/** Ficha abierta en la vista rápida, junto a un punto de la ventana. */
+export interface Peek {
+  nodeId: string;
+  x: number;
+  y: number;
+}
+
 export interface StoryData {
   story: StoryBible | null;
+  /** Fichas nombradas en cada documento, según lo último guardado. */
+  mentions: readonly DocumentMentions[];
+  peek: Peek | null;
   error: AppErrorPayload | null;
   section: StorySection;
   selectedCharacterId: string | null;
@@ -142,6 +162,15 @@ export interface StoryActions {
   updateWorld(nodeId: string, patch: Partial<WorldEntry>): void;
   /** Icono de un rol o categoría; `null` vuelve al de serie. */
   setTypeIcon(sheetType: SheetType, icon: NodeIcon | null): Promise<void>;
+  /** Crea (sin `id`) o cambia una relación entre dos fichas. */
+  saveRelation(relation: Relation): Promise<void>;
+  deleteRelation(relationId: string): Promise<void>;
+  /** Vuelve a leer las menciones; llamar cuando cambian los textos o los nombres. */
+  loadMentions(): Promise<void>;
+  /** Descarta (o vuelve a proponer) los nombres detectados de una ficha en un documento. */
+  ignoreMention(nodeId: string, targetId: string, ignored: boolean): Promise<void>;
+  openPeek(peek: Peek): void;
+  closePeek(): void;
   /** Elige imágenes del ordenador y las copia al proyecto; `null` si se cancela o falla. */
   importImages(): Promise<Pick<ImagesImported, "assets" | "failed"> | null>;
   updateImageNotes(asset: string, notes: ImageNotes): Promise<void>;
@@ -191,6 +220,8 @@ export interface StoryStoreOptions {
 
 const INITIAL: StoryData = {
   story: null,
+  mentions: [],
+  peek: null,
   error: null,
   section: "writing",
   selectedCharacterId: null,
@@ -212,7 +243,7 @@ const emptyCharacters = new Map<string, CharacterSheet>();
 const emptyWorld = new Map<string, WorldEntry>();
 const NO_LINES: readonly PlotLine[] = [];
 const NO_CELLS: readonly PlotCell[] = [];
-const NO_WORLD: readonly WorldEntry[] = [];
+const NO_RELATIONS: readonly Relation[] = [];
 
 function cached<T>(cache: Map<string, T>, key: string, make: (key: string) => T): T {
   let value = cache.get(key);
@@ -223,8 +254,11 @@ function cached<T>(cache: Map<string, T>, key: string, make: (key: string) => T)
   return value;
 }
 
+/** Lo que hace falta para leer una ficha con sus cambios sin guardar. */
+export type SheetData = Pick<StoryData, "story" | "characterDrafts" | "worldDrafts">;
+
 /** La ficha tal como se ve: el borrador, si lo hay; si no, la guardada (o una vacía). */
-export function characterOf(state: StoryData, nodeId: string): CharacterSheet {
+export function characterOf(state: SheetData, nodeId: string): CharacterSheet {
   return (
     state.characterDrafts[nodeId] ??
     state.story?.characters.find((c) => c.nodeId === nodeId) ??
@@ -232,7 +266,7 @@ export function characterOf(state: StoryData, nodeId: string): CharacterSheet {
   );
 }
 
-export function worldEntryOf(state: StoryData, nodeId: string): WorldEntry {
+export function worldEntryOf(state: SheetData, nodeId: string): WorldEntry {
   return (
     state.worldDrafts[nodeId] ??
     state.story?.world.find((e) => e.nodeId === nodeId) ??
@@ -241,14 +275,14 @@ export function worldEntryOf(state: StoryData, nodeId: string): WorldEntry {
 }
 
 export const plotLinesOf = (state: StoryData): readonly PlotLine[] => state.story?.plotLines ?? NO_LINES;
-export const plotCellsOf = (state: StoryData): readonly PlotCell[] => state.story?.plotCells ?? NO_CELLS;
-export const worldEntriesOf = (state: StoryData): readonly WorldEntry[] => state.story?.world ?? NO_WORLD;
+export const plotCellsOf = (state: SheetData): readonly PlotCell[] => state.story?.plotCells ?? NO_CELLS;
+export const relationsOf = (state: StoryData): readonly Relation[] => state.story?.relations ?? NO_RELATIONS;
 
 export function snowflakeOf(state: StoryData): SnowflakeState | null {
   return state.snowflakeDraft ?? state.story?.snowflake ?? null;
 }
 
-export function escaletaOf(state: StoryData): EscaletaState | null {
+export function escaletaOf(state: SheetData): EscaletaState | null {
   return state.story?.escaleta ?? null;
 }
 
@@ -276,6 +310,7 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
     return next;
   };
   let focusSeq = 0;
+  let mentionsSeq = 0;
 
   return createStore<StoryState>()((set, get) => {
     const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
@@ -298,6 +333,19 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
       } catch (error) {
         if (mine === generation) set({ error: toAppError(error) });
         return null;
+      }
+    };
+
+    /** Solo cuenta la última petición; si no cambia nada, nadie se vuelve a pintar. */
+    const readMentions = async (task: () => Promise<DocumentMentions[]>) => {
+      const mine = generation;
+      const seq = ++mentionsSeq;
+      const current = () => mine === generation && seq === mentionsSeq;
+      try {
+        const mentions = await enqueue(() => (current() ? task() : Promise.reject(new Error("stale"))));
+        if (current() && JSON.stringify(mentions) !== JSON.stringify(get().mentions)) set({ mentions });
+      } catch (error) {
+        if (current()) set({ error: toAppError(error) });
       }
     };
 
@@ -433,6 +481,27 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
           () => api.setTypeIcon(sheetType, icon),
           (story) => story,
         );
+      },
+
+      async saveRelation(relation) {
+        await structural(
+          () => api.saveRelation(relation),
+          (story) => story,
+        );
+      },
+
+      async deleteRelation(relationId) {
+        await structural(
+          () => api.deleteRelation(relationId),
+          (story) => story,
+        );
+      },
+
+      loadMentions: () => readMentions(() => api.getMentions()),
+      ignoreMention: (nodeId, targetId, ignored) => readMentions(() => api.ignoreMention(nodeId, targetId, ignored)),
+      openPeek: (peek) => set({ peek }),
+      closePeek: () => {
+        if (get().peek) set({ peek: null });
       },
 
       async importImages() {

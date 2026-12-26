@@ -11,6 +11,8 @@
 //! │   └── docs/<nodeId>.md       cuerpo Markdown + frontmatter informativo
 //! ├── bible/characters.json      CharactersState (fichas por nodo del binder)
 //! ├── bible/world.json           WorldState
+//! ├── bible/relations.json       RelationsState (vínculos entre fichas)
+//! ├── bible/mentions.json        IgnoredMentions (detecciones descartadas)
 //! ├── bible/templates.json       SheetTemplatesState (iconos por rol y categoría)
 //! ├── media/media.json           MediaState (medidas, pie de foto, crédito)
 //! ├── media/<sha256>.jpg|webp    imágenes importadas
@@ -31,7 +33,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use serde::de::DeserializeOwned;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::atomic_write::{write_atomic, write_immutable, TMP_SUFFIX};
 use super::image_store::make_thumbnail;
@@ -44,8 +46,10 @@ use crate::domain::error::DomainError;
 use crate::domain::escaleta::EscaletaState;
 use crate::domain::icons::SheetTemplatesState;
 use crate::domain::media::{is_asset_name, MediaState};
+use crate::domain::mentions::IgnoredMentions;
 use crate::domain::plot::{PlotCellsFile, PlotGridState, PlotLinesState};
 use crate::domain::project::{ensure_format_version, ProjectMeta};
+use crate::domain::relations::{Relation, RelationsState};
 use crate::domain::snapshot::{content_hash, SnapshotMeta};
 use crate::domain::snowflake::SnowflakeState;
 use crate::domain::taxonomy::BinderTaxonomy;
@@ -64,6 +68,8 @@ pub const PLOT_LINES_FILE: &str = "plot_lines.json";
 pub const BIBLE_DIR: &str = "bible";
 pub const CHARACTERS_FILE: &str = "characters.json";
 pub const WORLD_FILE: &str = "world.json";
+pub const RELATIONS_FILE: &str = "relations.json";
+pub const MENTIONS_FILE: &str = "mentions.json";
 pub const TEMPLATES_FILE: &str = "templates.json";
 pub const MEDIA_DIR: &str = "media";
 pub const MEDIA_FILE: &str = "media.json";
@@ -131,6 +137,14 @@ fn characters_path(root: &Path) -> PathBuf {
 
 fn world_path(root: &Path) -> PathBuf {
     root.join(BIBLE_DIR).join(WORLD_FILE)
+}
+
+fn relations_path(root: &Path) -> PathBuf {
+    root.join(BIBLE_DIR).join(RELATIONS_FILE)
+}
+
+fn mentions_path(root: &Path) -> PathBuf {
+    root.join(BIBLE_DIR).join(MENTIONS_FILE)
 }
 
 fn templates_path(root: &Path) -> PathBuf {
@@ -350,7 +364,39 @@ impl ProjectStore for FsProjectRepo {
     }
 
     fn save_world(&self, root: &Path, world: &WorldState) -> AppResult<()> {
+        // `world.json` guardaba las relaciones: se llevan a su archivo antes de
+        // reescribirlo sin ellas.
+        if !relations_path(root).exists() {
+            let relations = self.load_relations(root)?;
+            if !relations.relations.is_empty() {
+                self.save_relations(root, &relations)?;
+            }
+        }
         write_json_creating_dir(&world_path(root), world)
+    }
+
+    fn load_relations(&self, root: &Path) -> AppResult<RelationsState> {
+        let path = relations_path(root);
+        if !path.exists() {
+            return legacy_relations(root);
+        }
+        let state: RelationsState = read_json(&path)?;
+        ensure_format_version(state.format_version)?;
+        Ok(state)
+    }
+
+    fn save_relations(&self, root: &Path, relations: &RelationsState) -> AppResult<()> {
+        write_json_creating_dir(&relations_path(root), relations)
+    }
+
+    fn load_ignored_mentions(&self, root: &Path) -> AppResult<IgnoredMentions> {
+        let state = read_json_or(&mentions_path(root), IgnoredMentions::empty)?;
+        ensure_format_version(state.format_version)?;
+        Ok(state)
+    }
+
+    fn save_ignored_mentions(&self, root: &Path, ignored: &IgnoredMentions) -> AppResult<()> {
+        write_json_creating_dir(&mentions_path(root), ignored)
     }
 
     fn load_templates(&self, root: &Path) -> AppResult<SheetTemplatesState> {
@@ -530,6 +576,42 @@ impl ProjectStore for FsProjectRepo {
         }
         Ok(body)
     }
+}
+
+/// Relaciones que `world.json` guardaba dentro de cada ficha.
+fn legacy_relations(root: &Path) -> AppResult<RelationsState> {
+    #[derive(Default, Deserialize)]
+    #[serde(rename_all = "camelCase", default)]
+    struct Link {
+        target_id: String,
+        label: String,
+    }
+    #[derive(Default, Deserialize)]
+    #[serde(rename_all = "camelCase", default)]
+    struct Entry {
+        node_id: String,
+        relations: Vec<Link>,
+    }
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct World {
+        entries: Vec<Entry>,
+    }
+    let world: World = read_json_or(&world_path(root), World::default)?;
+    let mut state = RelationsState::empty();
+    for entry in world.entries {
+        for link in entry.relations {
+            state.relations.push(Relation {
+                // Siempre el mismo mientras no se guarde el archivo nuevo.
+                id: format!("{}_{}", entry.node_id, link.target_id),
+                from: entry.node_id.clone(),
+                to: link.target_id,
+                label: link.label,
+                ..Relation::default()
+            });
+        }
+    }
+    Ok(state)
 }
 
 fn write_skeleton(repo: &FsProjectRepo, root: &Path, contents: &ProjectContents) -> AppResult<()> {

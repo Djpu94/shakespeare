@@ -67,6 +67,13 @@ export interface RevealRequest {
   seq: number;
 }
 
+/** Petición de enlazar a una ficha unos nombres escritos en un documento abierto. */
+export interface LinkRequest {
+  nodeId: string;
+  targetId: string;
+  texts: readonly string[];
+}
+
 export interface EditorData extends EditorPrefs {
   /**
    * Documento actual de cada panel; `secondary` es `undefined` sin división.
@@ -77,6 +84,7 @@ export interface EditorData extends EditorPrefs {
   /** Grupo de documentos de cada panel; sin grupo el panel muestra un documento suelto. */
   groups: Partial<Record<PaneId, DocumentGroup>>;
   reveal: RevealRequest | null;
+  linkRequest: LinkRequest | null;
   activePane: PaneId;
   focusMode: boolean;
   /** Estado de guardado por id de nodo. */
@@ -109,6 +117,9 @@ export interface EditorActions {
   /** Una escena nueva (al dividir) entra en el grupo tras `afterId`, sin recargar el editor. */
   insertIntoGroup(pane: PaneId, afterId: string, nodeId: string): void;
   openInPane(pane: PaneId, nodeId: string | null): void;
+  /** Abre el documento en el otro panel, dividiendo la pantalla si hace falta. */
+  openBeside(nodeId: string): void;
+  requestLinks(request: LinkRequest): void;
   setActivePane(pane: PaneId): void;
   /** Divide la pantalla; el panel nuevo queda activo y vacío hasta elegir un documento. */
   openSplit(orientation?: SplitOrientation): void;
@@ -186,6 +197,7 @@ function initialData(prefs: EditorPrefs): EditorData {
     panes: { primary: null },
     groups: {},
     reveal: null,
+    linkRequest: null,
     activePane: "primary",
     focusMode: false,
     saveStates: {},
@@ -342,6 +354,14 @@ export function createEditorStore({ storage = null }: EditorStoreOptions = {}): 
         }
         set({ panes: { ...panes, [pane]: nodeId }, groups: withoutGroup(pane), activePane: pane });
       },
+
+      openBeside(nodeId) {
+        const pane = other(get().activePane);
+        if (!isSplit()) get().openSplit();
+        get().openInPane(isSplit() && pane === "primary" ? "primary" : "secondary", nodeId);
+      },
+
+      requestLinks: (linkRequest) => set({ linkRequest }),
 
       setActivePane(pane) {
         if (pane === "secondary" && get().panes.secondary === undefined) return;

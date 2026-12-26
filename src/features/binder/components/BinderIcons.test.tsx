@@ -26,6 +26,7 @@ async function setup() {
       { ...emptyCharacter("armador"), role: "antagonist" },
     ],
     world: [],
+    relations: [],
     typeIcons: { characters: {}, world: {} },
   } as unknown as StoryBible;
   const api = {

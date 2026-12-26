@@ -5,6 +5,7 @@ import type { PlotLine } from "../../../types/backend";
 import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
 import { NodeIcon } from "../../binder/components/NodeIcon";
 import { useSynopsisDraft } from "../../binder/useSynopsisDraft";
+import { sheetKindOf } from "../sheetTypes";
 import { useStoryStoreApi } from "../storyStore";
 import { manuscriptScenes, titleOf } from "../storyModel";
 
@@ -98,6 +99,45 @@ export function AliasesField({ value, onChange }: { value: readonly string[]; on
   );
 }
 
+/** Campo que se guarda al salir o con Intro. */
+export function CommitInput({
+  label,
+  value,
+  placeholder,
+  hiddenLabel = false,
+  onCommit,
+}: {
+  label: string;
+  value: string;
+  placeholder?: string;
+  hiddenLabel?: boolean;
+  onCommit(value: string): void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => {
+    const next = draft.trim();
+    if (next !== value) onCommit(next);
+  };
+  return (
+    <div className={hiddenLabel ? "min-w-0 flex-1 basis-40" : "space-y-1"}>
+      <label htmlFor={id} className={hiddenLabel ? "sr-only" : "section-label block"}>
+        {label}
+      </label>
+      <input
+        id={id}
+        value={draft}
+        placeholder={placeholder}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === "Enter" && commit()}
+        className={`${inputClass} ${hiddenLabel ? "h-8 min-h-0 text-xs" : ""}`}
+      />
+    </div>
+  );
+}
+
 export function SelectField<T extends string>({
   label,
   value,
@@ -184,17 +224,38 @@ export function NodeIconButton({ nodeId }: { nodeId: string }) {
   );
 }
 
-/** Abre el documento del nodo en el editor (sección Escritura). */
-export function OpenDocumentButton({ nodeId }: { nodeId: string }) {
+/** Abre un documento en el editor (sección Escritura). */
+export function useOpenDocument() {
   const binder = useBinderStoreApi();
   const story = useStoryStoreApi();
+  return (nodeId: string) => {
+    story.getState().setSection("writing");
+    binder.getState().reveal(nodeId);
+  };
+}
+
+/** Abre la ficha de un personaje o elemento del mundo en su vista. */
+export function useOpenSheet() {
+  const binder = useBinderStoreApi();
+  const story = useStoryStoreApi();
+  return (nodeId: string) => {
+    const s = story.getState();
+    if (sheetKindOf(binder.getState().index, nodeId) === "character") {
+      s.selectCharacter(nodeId);
+      s.setSection("characters");
+    } else {
+      s.selectWorld(nodeId);
+      s.setSection("world");
+    }
+  };
+}
+
+export function OpenDocumentButton({ nodeId }: { nodeId: string }) {
+  const openDocument = useOpenDocument();
   return (
     <button
       type="button"
-      onClick={() => {
-        story.getState().setSection("writing");
-        binder.getState().reveal(nodeId);
-      }}
+      onClick={() => openDocument(nodeId)}
       className="btn btn-sm shrink-0 text-ink-soft"
     >
       <ExternalLink className="size-3.5" aria-hidden /> Abrir documento

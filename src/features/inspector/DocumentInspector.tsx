@@ -2,15 +2,14 @@ import { Camera, Check, PanelRightClose, Zap } from "lucide-react";
 import { useId, type ReactNode } from "react";
 
 import type { PlotCell, PlotLine, TaxonomyItem } from "../../types/backend";
-import { NodeIcon } from "../binder/components/NodeIcon";
 import { useBinder, useBinderStoreApi } from "../binder/binderStore";
 import { IconButton } from "../editor/components/IconButton";
 import { useEditorStoreApi, useEditorUi } from "../editor/editorStore";
+import { DetectedNames, SceneCast } from "../mentions/components/SceneCast";
 import { SnapshotPanel } from "../snapshots/components/SnapshotPanel";
 import { formatNumber, percent } from "../stats/statsModel";
 import { beatPath, beatsForNode, beatTone, roman } from "../story/escaletaModel";
 import { isActive, roleInfo } from "../story/plotGridModel";
-import { CHARACTER_ROLES, labelOf } from "../story/storyModel";
 import { escaletaOf, plotCellsOf, plotLinesOf, useStory, useStoryStoreApi } from "../story/storyStore";
 import { InlineSynopsis, TargetInput, TaxonomyChip } from "../views/components/fields";
 import { useInspectorTab, type InspectorTab } from "./inspectorTab";
@@ -122,6 +121,7 @@ export function DocumentInspector() {
               <Synopsis nodeId={nodeId} />
               <ScenePlots nodeId={nodeId} />
               <SceneCast nodeId={nodeId} />
+              <DetectedNames key={nodeId} nodeId={nodeId} />
               <SceneBeats nodeId={nodeId} />
               <Keywords
                 all={keywords}
@@ -139,7 +139,12 @@ export function DocumentInspector() {
             </>
           )}
           {tab === "plots" && <ScenePlots nodeId={nodeId} detailed />}
-          {tab === "cast" && <SceneCast nodeId={nodeId} detailed />}
+          {tab === "cast" && (
+            <>
+              <SceneCast nodeId={nodeId} detailed />
+              <DetectedNames key={nodeId} nodeId={nodeId} />
+            </>
+          )}
           {tab === "snapshots" && <SnapshotPanel nodeId={nodeId} currentWords={words} />}
         </div>
       ) : (
@@ -341,45 +346,6 @@ function SceneBeats({ nodeId }: { nodeId: string }) {
             </li>
           );
         })}
-      </ul>
-    </Section>
-  );
-}
-
-/** Personajes cuya ficha enlaza esta escena (Personajes › Escenas). */
-function SceneCast({ nodeId, detailed = false }: { nodeId: string; detailed?: boolean }) {
-  const story = useStoryStoreApi();
-  const characters = useStory((s) => s.story?.characters);
-  const index = useBinder((s) => s.index);
-  const cast = (characters ?? []).filter((c) => c.sceneIds.includes(nodeId) && index.nodes[c.nodeId]);
-  if (cast.length === 0 && !detailed) return null;
-  return (
-    <Section title="Personajes en escena">
-      {cast.length === 0 && (
-        <p className="text-xs text-ink-muted">Nadie todavía. Enlaza la escena desde la ficha de cada personaje.</p>
-      )}
-      <ul className="space-y-1">
-        {cast.map((c) => (
-          <li key={c.nodeId}>
-            <button
-              type="button"
-              onClick={() => {
-                story.getState().selectCharacter(c.nodeId);
-                story.getState().setSection("characters");
-              }}
-              className={ITEM}
-            >
-              <NodeIcon node={index.nodes[c.nodeId]!} />
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold">{index.nodes[c.nodeId]!.title}</span>
-                <span className="block text-ink-muted">{labelOf(CHARACTER_ROLES, c.role)}</span>
-                {detailed && index.nodes[c.nodeId]!.synopsis && (
-                  <span className="block text-xs text-ink-muted">{index.nodes[c.nodeId]!.synopsis}</span>
-                )}
-              </span>
-            </button>
-          </li>
-        ))}
       </ul>
     </Section>
   );
