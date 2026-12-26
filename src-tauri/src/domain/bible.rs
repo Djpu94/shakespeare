@@ -6,7 +6,7 @@
 //! relaciones) también son ids, así que renombrar algo se ve en todas partes
 //! sin reescribir nada.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -25,7 +25,7 @@ const MAX_ALIASES: usize = 30;
 pub const LEGACY_SUMMARY: &str = "summary";
 pub const LEGACY_NOTES: &str = "notes";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CharacterRole {
     Protagonist,
@@ -96,7 +96,7 @@ impl From<CharacterSheetFile> for CharacterSheet {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum WorldCategory {
     #[default]
@@ -108,6 +108,15 @@ pub enum WorldCategory {
     History,
     Object,
     Other,
+}
+
+/// Tipo de ficha: rol de un personaje o categoría de un elemento del mundo.
+/// En JSON: `{ "type": "character", "value": "antagonist" }`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "camelCase")]
+pub enum SheetType {
+    Character(CharacterRole),
+    World(WorldCategory),
 }
 
 /// Relación dirigida de una ficha con otro elemento de la biblia
@@ -353,6 +362,56 @@ pub fn is_character_node(tree: &BinderTreeState, node_id: &str) -> bool {
 /// Nodo que puede tener ficha de mundo (lugar, cultura...).
 pub fn is_world_node(tree: &BinderTreeState, node_id: &str) -> bool {
     require_bible_node(tree, node_id, BinderRole::World).is_ok()
+}
+
+/// Lo que las colecciones miran de una ficha.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SheetFacts {
+    pub sheet_type: SheetType,
+    pub aliases: Vec<String>,
+}
+
+/// Tipo y alias de la ficha de cada nodo de la biblia. Sin ficha guardada cuenta el tipo
+/// por defecto, que es el que enseña la interfaz.
+pub fn sheet_facts(
+    tree: &BinderTreeState,
+    characters: &CharactersState,
+    world: &WorldState,
+) -> HashMap<String, SheetFacts> {
+    let character = |id: &str| {
+        let sheet = characters.characters.iter().find(|c| c.node_id == id);
+        SheetFacts {
+            sheet_type: SheetType::Character(sheet.map(|c| c.role).unwrap_or_default()),
+            aliases: sheet.map(|c| c.aliases.clone()).unwrap_or_default(),
+        }
+    };
+    let place = |id: &str| {
+        let entry = world.entries.iter().find(|e| e.node_id == id);
+        SheetFacts {
+            sheet_type: SheetType::World(entry.map(|e| e.category).unwrap_or_default()),
+            aliases: entry.map(|e| e.aliases.clone()).unwrap_or_default(),
+        }
+    };
+    tree.nodes
+        .iter()
+        .filter(|node| !is_folder(node.kind))
+        .filter_map(|node| {
+            // Manda la carpeta raíz; fuera de ellas, el tipo del nodo.
+            let id = node.id.as_str();
+            let facts = if under_root(tree, id, BinderRole::Characters) {
+                character(id)
+            } else if under_root(tree, id, BinderRole::World) {
+                place(id)
+            } else {
+                match node.kind {
+                    BinderNodeKind::Character => character(id),
+                    BinderNodeKind::Location => place(id),
+                    _ => return None,
+                }
+            };
+            Some((node.id.clone(), facts))
+        })
+        .collect()
 }
 
 fn require_bible_node(

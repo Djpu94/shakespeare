@@ -69,6 +69,7 @@ function bible(extra: Partial<StoryBible> = {}): StoryBible {
   return {
     characters: [],
     world: [],
+    typeIcons: { characters: {}, world: {} },
     plotLines: [line("t1", 0), line("t2", 1), line("t3", 2)],
     plotCells: [],
     snowflake: {
@@ -109,6 +110,7 @@ function fakeApi(base: StoryBible = bible()) {
     load: vi.fn<StoryApi["load"]>(async () => structuredClone(base)),
     saveCharacter: notExpected("saveCharacter"),
     saveWorldEntry: notExpected("saveWorldEntry"),
+    setTypeIcon: notExpected("setTypeIcon"),
     upsertPlotLine: notExpected("upsertPlotLine"),
     deletePlotLine: notExpected("deletePlotLine"),
     reorderPlotLines: notExpected("reorderPlotLines"),

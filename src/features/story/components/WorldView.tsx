@@ -1,8 +1,9 @@
-import { Globe2, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useEffect } from "react";
 
 import { childrenOf } from "../../binder/binderModel";
 import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
+import { NodeIcon } from "../../binder/components/NodeIcon";
 import { characterIds, incomingRelations, labelOf, titleOf, WORLD_CATEGORIES, worldIds } from "../storyModel";
 import { useStory, useStoryStoreApi, worldEntriesOf, worldEntryOf } from "../storyStore";
 import { withField, WORLD_TEMPLATES } from "../sheetTemplates";
@@ -11,6 +12,7 @@ import {
   AliasesField,
   EmptyState,
   FormCard,
+  NodeIconButton,
   NodeNameInput,
   OneLineField,
   OpenDocumentButton,
@@ -78,14 +80,17 @@ export function WorldView() {
 function WorldItem({ nodeId, selected }: { nodeId: string; selected: boolean }) {
   const story = useStoryStoreApi();
   const title = useBinder((s) => titleOf(s.index, nodeId));
+  const node = useBinder((s) => s.index.nodes[nodeId]);
   const category = useStory((s) => worldEntryOf(s, nodeId).category);
   return (
     <SideItem selected={selected} onSelect={() => story.getState().selectWorld(nodeId)}>
-      <span aria-hidden className="grid size-[30px] shrink-0 place-items-center rounded-full bg-info-soft text-info-ink">
-        <Globe2 className="size-3.5" />
+      <span aria-hidden className="grid size-[30px] shrink-0 place-items-center rounded-full bg-surface-0">
+        {node && <NodeIcon node={node} />}
       </span>
-      <span className="min-w-0 flex-1 truncate">{title}</span>
-      <span className="shrink-0 text-xs font-normal text-ink-muted">{labelOf(WORLD_CATEGORIES, category)}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{title}</span>
+        <span className="block truncate text-xs font-normal text-ink-muted">{labelOf(WORLD_CATEGORIES, category)}</span>
+      </span>
     </SideItem>
   );
 }
@@ -105,6 +110,7 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
   return (
     <article aria-label="Ficha de mundo" className="mx-auto max-w-4xl space-y-3.5 px-7 py-6">
       <header className="flex flex-wrap items-center gap-2">
+        <NodeIconButton nodeId={nodeId} />
         <div className="min-w-0 flex-1">
           <NodeNameInput nodeId={nodeId} label="Nombre del elemento" />
         </div>

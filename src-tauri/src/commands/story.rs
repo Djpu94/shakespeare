@@ -10,8 +10,9 @@ use crate::application::story_service::{
     self as service, EscaletaItemCreated, EscaletaOrphansCleaned, PlotRowsReordered,
     SceneFromBeatCreated, SnowflakeOutlineGenerated, SnowflakeScenesGenerated, StoryBible,
 };
-use crate::domain::bible::{CharacterSheet, WorldEntry};
+use crate::domain::bible::{CharacterSheet, SheetType, WorldEntry};
 use crate::domain::escaleta::{EscaletaKind, EscaletaTemplate, EscaletaUpdate};
+use crate::domain::icons::NodeIcon;
 use crate::domain::plot::{PlotCellEdit, PlotLineInput};
 use crate::domain::snowflake::SnowflakeState;
 use crate::infrastructure::fs_repo::FsProjectRepo;
@@ -43,6 +44,19 @@ pub async fn save_world_entry(
 ) -> AppResult<StoryBible> {
     with_project(state, move |p| {
         service::save_world_entry(&STORE, &mut p.index, &p.root, entry)
+    })
+    .await
+}
+
+/// Icono de un rol o categoría; `null` vuelve al de serie.
+#[tauri::command]
+pub async fn set_type_icon(
+    state: State<'_, AppState>,
+    sheet_type: SheetType,
+    icon: Option<NodeIcon>,
+) -> AppResult<StoryBible> {
+    with_project(state, move |p| {
+        service::set_type_icon(&STORE, &mut p.index, &p.root, sheet_type, icon)
     })
     .await
 }

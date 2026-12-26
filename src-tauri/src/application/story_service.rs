@@ -12,7 +12,7 @@ use super::binder_service::{load_binder, BinderSnapshot};
 use super::error::AppResult;
 use super::ports::{ProjectIndex, ProjectStore};
 use crate::domain::bible::{
-    clamp_text, is_character_node, is_world_node, CharacterSheet, WorldEntry,
+    clamp_text, is_character_node, is_world_node, CharacterSheet, SheetType, WorldEntry,
 };
 use crate::domain::binder::{BinderDocument, BinderNodeKind, BinderRole, BinderTreeState};
 use crate::domain::binder_ops;
@@ -20,6 +20,7 @@ use crate::domain::error::DomainError;
 use crate::domain::escaleta::{
     BeatItem, EscaletaKind, EscaletaState, EscaletaTemplate, EscaletaUpdate, References,
 };
+use crate::domain::icons::{NodeIcon, TypeIcons};
 use crate::domain::plot::{
     is_scene, reorder_rows, PlotCategory, PlotCell, PlotCellEdit, PlotLine, PlotLineInput, PlotRole,
 };
@@ -36,6 +37,8 @@ const MAIN_PLOT_COLOR: &str = "#d97706";
 pub struct StoryBible {
     pub characters: Vec<CharacterSheet>,
     pub world: Vec<WorldEntry>,
+    /// Iconos por rol y categoría cambiados por el usuario.
+    pub type_icons: TypeIcons,
     /// Ordenadas por `order`.
     pub plot_lines: Vec<PlotLine>,
     pub plot_cells: Vec<PlotCell>,
@@ -101,6 +104,7 @@ pub fn load_story(store: &impl ProjectStore, root: &Path) -> AppResult<StoryBibl
     Ok(StoryBible {
         characters: characters.characters,
         world: world.entries,
+        type_icons: store.load_templates(root)?.icons,
         plot_lines: lines.lines,
         plot_cells: grid.cells,
         snowflake,
@@ -534,6 +538,21 @@ pub fn save_world_entry(
     load_story(store, root)
 }
 
+/// Cambia el icono de un rol o una categoría (`None`: el de serie).
+pub fn set_type_icon(
+    store: &impl ProjectStore,
+    index: &mut impl ProjectIndex,
+    root: &Path,
+    sheet_type: SheetType,
+    icon: Option<NodeIcon>,
+) -> AppResult<StoryBible> {
+    let mut templates = store.load_templates(root)?;
+    templates.set_icon(sheet_type, icon)?;
+    store.save_templates(root, &templates)?;
+    touch(store, index, root)?;
+    load_story(store, root)
+}
+
 /// Crea o edita una trama. Devuelve la biblia y el id de la trama.
 pub fn upsert_plot_line(
     store: &impl ProjectStore,
@@ -834,6 +853,8 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use crate::domain::bible::CharacterRole;
+    use crate::domain::icons::IconTone;
     use crate::domain::plot::plot_rows;
     use crate::domain::sheet_fields::FieldValue;
 
@@ -1476,5 +1497,25 @@ mod tests {
         let first_act = snowflake_sequences(&escaleta.acts[0]);
         assert_eq!(first_act.len(), 1);
         assert_eq!(first_act[0].beats[0].description, "Frase uno");
+    }
+
+    #[test]
+    fn type_icons_travel_with_the_bible() {
+        let mut f = fixture();
+        let role = SheetType::Character(CharacterRole::Antagonist);
+        let skull = NodeIcon {
+            name: "skull".into(),
+            tone: IconTone::Danger,
+        };
+        let story = set_type_icon(&REPO, &mut f.index, &f.root, role, Some(skull.clone())).unwrap();
+        assert_eq!(
+            story.type_icons.characters[&CharacterRole::Antagonist],
+            skull
+        );
+        f.assert_index_fresh();
+        assert_eq!(
+            load_story(&REPO, &f.root).unwrap().type_icons,
+            story.type_icons
+        );
     }
 }

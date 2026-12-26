@@ -15,9 +15,11 @@ import type {
   CollectionDefinition,
   MetadataPatch,
   SearchHit,
+  SmartRule,
   TaxonomyItemInput,
   TaxonomyKind,
 } from "../../types/backend";
+import { toSheetType, type SheetTypeKey } from "../story/sheetTypes";
 import { tauriBinderApi, type BinderApi } from "./binderApi";
 import {
   aggregateWordCounts,
@@ -62,9 +64,26 @@ export interface BinderData {
   searchHits: SearchHit[];
   searching: boolean;
 
+  /** Filtros por ficha, etiqueta y estado; se combinan con la búsqueda. */
+  facets: BinderFacets;
+
   activeCollectionId: string | null;
   collectionNodeIds: string[];
+
+  /** Nodos cuyo icono se está cambiando (ventana abierta). */
+  iconTargets: string[];
 }
+
+export interface BinderFacets {
+  /** Se suman entre sí. */
+  types: SheetTypeKey[];
+  labelId: string | null;
+  statusId: string | null;
+}
+
+export const NO_FACETS: BinderFacets = { types: [], labelId: null, statusId: null };
+
+export const facetCount = (f: BinderFacets) => f.types.length + (f.labelId ? 1 : 0) + (f.statusId ? 1 : 0);
 
 export interface BinderActions {
   load(): Promise<void>;
@@ -90,8 +109,15 @@ export interface BinderActions {
   setFilter(text: string): void;
   setSearchMode(mode: SearchMode): void;
   runSearch(query: string): Promise<void>;
+  setFacets(patch: Partial<BinderFacets>): void;
+  toggleFacetType(type: SheetTypeKey): void;
 
   setActiveCollection(collectionId: string | null): Promise<void>;
+  /** Vuelve a evaluar la colección abierta (p. ej. al cambiar un rol). */
+  refreshActiveCollection(): Promise<void>;
+
+  /** Abre la ventana de iconos (carpetas del sistema, no). Lista vacía: la cierra. */
+  chooseIcon(nodeIds: string[]): void;
 
   startRename(id: string): void;
   cancelRename(): void;
@@ -123,7 +149,7 @@ export interface BinderActions {
   deleteTaxonomyItem(kind: TaxonomyKind, itemId: string): Promise<void>;
 
   createCollectionFromSelection(name: string): Promise<void>;
-  /** Colección inteligente con la búsqueda actual (texto completo o título). */
+  /** Colección inteligente con la búsqueda y los filtros actuales. */
   saveSearchAsCollection(name: string): Promise<void>;
   addSelectionToCollection(collectionId: string): Promise<void>;
   removeSelectionFromCollection(collectionId: string): Promise<void>;
@@ -154,8 +180,10 @@ const INITIAL_DATA: BinderData = {
   searchMode: "title",
   searchHits: [],
   searching: false,
+  facets: NO_FACETS,
   activeCollectionId: null,
   collectionNodeIds: [],
+  iconTargets: [],
 };
 
 export function createBinderStore(api: BinderApi): BinderStore {
@@ -241,7 +269,7 @@ export function createBinderStore(api: BinderApi): BinderStore {
       await run(async () => {
         const mutation = await api.upsertCollection({ name: trimmed, definition });
         applySnapshot(mutation.binder);
-        set({ activeCollectionId: mutation.affectedIds[0] ?? null, filter: "", searchHits: [] });
+        set({ activeCollectionId: mutation.affectedIds[0] ?? null, filter: "", searchHits: [], facets: NO_FACETS });
         await refreshCollection();
       });
     }
@@ -359,6 +387,24 @@ export function createBinderStore(api: BinderApi): BinderStore {
         } finally {
           if (request === searchRequest) set({ searching: false });
         }
+      },
+
+      setFacets(patch) {
+        set((s) => ({ facets: { ...s.facets, ...patch } }));
+      },
+
+      toggleFacetType(type) {
+        const { types } = get().facets;
+        get().setFacets({ types: types.includes(type) ? types.filter((t) => t !== type) : [...types, type] });
+      },
+
+      async refreshActiveCollection() {
+        await run(refreshCollection);
+      },
+
+      chooseIcon(nodeIds) {
+        const { nodes } = get().index;
+        set({ iconTargets: nodeIds.filter((id) => nodes[id] && !nodes[id]!.role) });
       },
 
       async setActiveCollection(collectionId) {
@@ -497,20 +543,18 @@ export function createBinderStore(api: BinderApi): BinderStore {
       },
 
       async saveSearchAsCollection(name) {
-        const { filter, searchMode } = get();
+        const { filter, searchMode, facets } = get();
         const query = filter.trim();
-        if (query === "") return;
+        const rules: SmartRule[] = [];
+        if (facets.types.length > 0) rules.push({ field: "sheetType", value: facets.types.map(toSheetType) });
+        if (facets.labelId) rules.push({ field: "label", value: facets.labelId });
+        if (facets.statusId) rules.push({ field: "status", value: facets.statusId });
+        if (query) rules.push({ field: searchMode === "text" ? "textMatches" : "titleContains", value: query });
+        if (rules.length === 0) return;
         const definition: CollectionDefinition = {
           type: "smart",
           matchMode: "all",
-          conditions: [
-            {
-              negate: false,
-              rule: searchMode === "text"
-                ? { field: "textMatches", value: query }
-                : { field: "titleContains", value: query },
-            },
-          ],
+          conditions: rules.map((rule) => ({ negate: false, rule })),
         };
         await createCollection(name, definition);
       },

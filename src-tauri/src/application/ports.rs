@@ -11,6 +11,7 @@ use crate::domain::bible::{CharactersState, WorldState};
 use crate::domain::binder::{BinderDocument, BinderNodeMeta, BinderTreeState};
 use crate::domain::collections::CollectionsState;
 use crate::domain::escaleta::EscaletaState;
+use crate::domain::icons::SheetTemplatesState;
 use crate::domain::plot::{PlotGridState, PlotLinesState};
 use crate::domain::project::ProjectMeta;
 use crate::domain::snapshot::SnapshotMeta;
@@ -103,6 +104,8 @@ pub trait ProjectStore {
     fn save_characters(&self, root: &Path, characters: &CharactersState) -> AppResult<()>;
     fn load_world(&self, root: &Path) -> AppResult<WorldState>;
     fn save_world(&self, root: &Path, world: &WorldState) -> AppResult<()>;
+    fn load_templates(&self, root: &Path) -> AppResult<SheetTemplatesState>;
+    fn save_templates(&self, root: &Path, templates: &SheetTemplatesState) -> AppResult<()>;
     fn load_snowflake(&self, root: &Path) -> AppResult<SnowflakeState>;
     fn save_snowflake(&self, root: &Path, snowflake: &SnowflakeState) -> AppResult<()>;
 

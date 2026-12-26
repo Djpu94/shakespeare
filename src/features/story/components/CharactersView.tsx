@@ -3,6 +3,7 @@ import { useEffect } from "react";
 
 import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
 import { childrenOf } from "../../binder/binderModel";
+import { NodeIcon } from "../../binder/components/NodeIcon";
 import { characterIds, CHARACTER_ROLES, labelOf, titleOf } from "../storyModel";
 import { characterOf, plotLinesOf, useStory, useStoryStoreApi } from "../storyStore";
 import { CHARACTER_TEMPLATES, withField } from "../sheetTemplates";
@@ -12,6 +13,7 @@ import {
   Avatar,
   EmptyState,
   FormCard,
+  NodeIconButton,
   NodeNameInput,
   OneLineField,
   OpenDocumentButton,
@@ -76,12 +78,16 @@ export function CharactersView() {
 function CharacterItem({ nodeId, selected }: { nodeId: string; selected: boolean }) {
   const story = useStoryStoreApi();
   const title = useBinder((s) => titleOf(s.index, nodeId));
+  const node = useBinder((s) => s.index.nodes[nodeId]);
   const role = useStory((s) => characterOf(s, nodeId).role);
   return (
     <SideItem selected={selected} onSelect={() => story.getState().selectCharacter(nodeId)}>
       <Avatar name={title} className="size-[30px] text-xs" />
-      <span className="min-w-0 flex-1 truncate">{title}</span>
-      <span className="shrink-0 text-xs font-normal text-ink-muted">{labelOf(CHARACTER_ROLES, role)}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{title}</span>
+        <span className="block truncate text-xs font-normal text-ink-muted">{labelOf(CHARACTER_ROLES, role)}</span>
+      </span>
+      {node && <NodeIcon node={node} />}
     </SideItem>
   );
 }
@@ -100,7 +106,8 @@ export function CharacterSheetForm({ nodeId }: { nodeId: string }) {
         <Avatar name={name} className="size-[76px] rounded-[18px] text-2xl" />
         <div className="min-w-0 flex-1">
           <NodeNameInput nodeId={nodeId} label="Nombre del personaje" />
-          <div className="mt-1.5 flex gap-1.5 px-1.5">
+          <div className="mt-1.5 flex items-center gap-1.5 px-1.5">
+            <NodeIconButton nodeId={nodeId} />
             <span className={`chip font-semibold ${toneOf(name)}`}>{labelOf(CHARACTER_ROLES, sheet.role)}</span>
             {sheet.sceneIds.length > 0 && (
               <span className="chip">

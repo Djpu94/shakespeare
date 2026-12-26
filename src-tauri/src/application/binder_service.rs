@@ -16,6 +16,7 @@ use serde::Serialize;
 
 use super::error::AppResult;
 use super::ports::{ProjectIndex, ProjectStore, SearchHit};
+use crate::domain::bible::sheet_facts;
 use crate::domain::binder::{BinderDocument, BinderNodeKind, BinderTreeState};
 use crate::domain::binder_ops::{self, MetadataPatch};
 use crate::domain::collections::{resolve_collection, CollectionInput, CollectionsState};
@@ -276,7 +277,16 @@ pub fn resolve_collection_ids(
     for query in collection.definition.text_queries() {
         text_hits.insert(query.to_string(), index.matching_ids(query)?);
     }
-    Ok(resolve_collection(&tree, collection, &text_hits))
+    let sheets = if collection.definition.needs_sheets() {
+        sheet_facts(
+            &tree,
+            &store.load_characters(root)?,
+            &store.load_world(root)?,
+        )
+    } else {
+        HashMap::new()
+    };
+    Ok(resolve_collection(&tree, collection, &text_hits, &sheets))
 }
 
 pub fn search(
@@ -598,5 +608,93 @@ mod tests {
     fn rebuild_for_test(f: &mut Fixture) {
         crate::application::project_service::rebuild_index(&FsProjectRepo, &mut f.index, &f.root)
             .unwrap();
+    }
+
+    #[test]
+    fn a_collection_by_role_follows_the_sheets() {
+        use crate::application::story_service::save_character;
+        use crate::domain::bible::{CharacterRole, CharacterSheet, SheetType};
+
+        let mut f = fixture();
+        let tree = FsProjectRepo.load_tree(&f.root).unwrap();
+        let parent = tree
+            .root_with_role(BinderRole::Characters)
+            .unwrap()
+            .id
+            .clone();
+        let mut create = |title| {
+            create_node(
+                &FsProjectRepo,
+                &mut f.index,
+                &f.root,
+                Some(&parent),
+                BinderNodeKind::Character,
+                title,
+                None,
+            )
+            .unwrap()
+            .affected_ids[0]
+                .clone()
+        };
+        let oria = create("Oria");
+        let sin_ficha = create("Cartero");
+        let by_role = |f: &mut Fixture, role| {
+            let input = CollectionInput {
+                id: None,
+                name: "Por rol".into(),
+                color: None,
+                definition: CollectionDefinition::Smart {
+                    match_mode: MatchMode::All,
+                    conditions: vec![SmartCondition {
+                        negate: false,
+                        rule: SmartRule::SheetType(vec![SheetType::Character(role)]),
+                    }],
+                },
+            };
+            let id = upsert_collection(&FsProjectRepo, &mut f.index, &f.root, input)
+                .unwrap()
+                .affected_ids[0]
+                .clone();
+            resolve_collection_ids(&FsProjectRepo, &f.index, &f.root, &id).unwrap()
+        };
+        save_character(
+            &FsProjectRepo,
+            &mut f.index,
+            &f.root,
+            CharacterSheet {
+                node_id: oria.clone(),
+                role: CharacterRole::Antagonist,
+                aliases: vec!["La Sombra".into()],
+                ..CharacterSheet::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            by_role(&mut f, CharacterRole::Antagonist),
+            std::slice::from_ref(&oria)
+        );
+        // El título de una colección busca también en los alias, como el filtro.
+        let input = CollectionInput {
+            id: None,
+            name: "Sombra".into(),
+            color: None,
+            definition: CollectionDefinition::Smart {
+                match_mode: MatchMode::All,
+                conditions: vec![SmartCondition {
+                    negate: false,
+                    rule: SmartRule::TitleContains("sombra".into()),
+                }],
+            },
+        };
+        let by_alias = upsert_collection(&FsProjectRepo, &mut f.index, &f.root, input)
+            .unwrap()
+            .affected_ids[0]
+            .clone();
+        assert_eq!(
+            resolve_collection_ids(&FsProjectRepo, &f.index, &f.root, &by_alias).unwrap(),
+            [oria]
+        );
+        // Sin ficha todavía: cuenta con el rol que enseña la interfaz.
+        assert_eq!(by_role(&mut f, CharacterRole::Secondary), [sin_ficha]);
     }
 }

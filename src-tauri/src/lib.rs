@@ -58,6 +58,7 @@ pub fn run() {
             commands::story::get_story_bible,
             commands::story::save_character_sheet,
             commands::story::save_world_entry,
+            commands::story::set_type_icon,
             commands::story::upsert_plot_line,
             commands::story::delete_plot_line,
             commands::story::reorder_plot_lines,

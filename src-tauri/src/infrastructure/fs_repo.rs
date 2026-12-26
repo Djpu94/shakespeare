@@ -11,6 +11,7 @@
 //! │   └── docs/<nodeId>.md       cuerpo Markdown + frontmatter informativo
 //! ├── bible/characters.json      CharactersState (fichas por nodo del binder)
 //! ├── bible/world.json           WorldState
+//! ├── bible/templates.json       SheetTemplatesState (iconos por rol y categoría)
 //! ├── plots/plot_lines.json      PlotLinesState (tramas)
 //! ├── plots/plot_cells.json      celdas trama × escena (clave `nodeId::lineId`)
 //! ├── escaleta/acts.json         EscaletaState
@@ -38,6 +39,7 @@ use crate::domain::binder::{is_safe_id, BinderDocument, BinderNodeMeta, BinderTr
 use crate::domain::collections::CollectionsState;
 use crate::domain::error::DomainError;
 use crate::domain::escaleta::EscaletaState;
+use crate::domain::icons::SheetTemplatesState;
 use crate::domain::plot::{PlotCellsFile, PlotGridState, PlotLinesState};
 use crate::domain::project::{ensure_format_version, ProjectMeta};
 use crate::domain::snapshot::{content_hash, SnapshotMeta};
@@ -58,6 +60,7 @@ pub const PLOT_LINES_FILE: &str = "plot_lines.json";
 pub const BIBLE_DIR: &str = "bible";
 pub const CHARACTERS_FILE: &str = "characters.json";
 pub const WORLD_FILE: &str = "world.json";
+pub const TEMPLATES_FILE: &str = "templates.json";
 pub const SNOWFLAKE_FILE: &str = "snowflake.json";
 pub const ESCALETA_DIR: &str = "escaleta";
 pub const ESCALETA_FILE: &str = "escaleta.json";
@@ -121,6 +124,10 @@ fn characters_path(root: &Path) -> PathBuf {
 
 fn world_path(root: &Path) -> PathBuf {
     root.join(BIBLE_DIR).join(WORLD_FILE)
+}
+
+fn templates_path(root: &Path) -> PathBuf {
+    root.join(BIBLE_DIR).join(TEMPLATES_FILE)
 }
 
 fn escaleta_path(root: &Path) -> PathBuf {
@@ -324,6 +331,16 @@ impl ProjectStore for FsProjectRepo {
 
     fn save_world(&self, root: &Path, world: &WorldState) -> AppResult<()> {
         write_json_creating_dir(&world_path(root), world)
+    }
+
+    fn load_templates(&self, root: &Path) -> AppResult<SheetTemplatesState> {
+        let state = read_json_or(&templates_path(root), SheetTemplatesState::empty)?;
+        ensure_format_version(state.format_version)?;
+        Ok(state)
+    }
+
+    fn save_templates(&self, root: &Path, templates: &SheetTemplatesState) -> AppResult<()> {
+        write_json_creating_dir(&templates_path(root), templates)
     }
 
     fn load_snowflake(&self, root: &Path) -> AppResult<SnowflakeState> {

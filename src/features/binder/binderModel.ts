@@ -96,20 +96,26 @@ export interface VisibleRow {
 }
 
 /**
- * Filas visibles del árbol. Sin filtro respeta `expanded`; con filtro muestra las
- * coincidencias por título y sus antepasados, todo desplegado.
+ * Filas visibles del árbol. Sin filtro respeta `expanded`; con filtro (título o
+ * alias, `accepts` o ambos) muestra las coincidencias y sus antepasados, todo desplegado.
  */
 export function visibleRows(
   index: BinderIndex,
   expanded: Record<string, boolean>,
   filter = "",
+  accepts: ((id: string) => boolean) | null = null,
+  aliasesOf: (id: string) => readonly string[] = () => [],
 ): VisibleRow[] {
   const query = fold(filter.trim());
   let include: Set<string> | null = null;
   let matched: Set<string> | null = null;
 
-  if (query) {
-    matched = new Set(index.displayOrder.filter((id) => fold(index.nodes[id]!.title).includes(query)));
+  if (query || accepts) {
+    matched = new Set(
+      index.displayOrder.filter(
+        (id) => (!accepts || accepts(id)) && (!query || [index.nodes[id]!.title, ...aliasesOf(id)].some((name) => fold(name).includes(query))),
+      ),
+    );
     include = new Set(matched);
     for (const id of matched) for (const a of ancestorsOf(index, id)) include.add(a);
   }

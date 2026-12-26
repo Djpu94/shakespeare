@@ -10,6 +10,7 @@ use super::binder::{
     new_id, normalize_title, BinderNodeKind, BinderNodeMeta, BinderRole, BinderTreeState,
 };
 use super::error::DomainError;
+use super::icons::NodeIcon;
 use super::taxonomy::BinderTaxonomy;
 
 /// Crea un nodo bajo `parent_id` (`None` = nivel superior) en `position`
@@ -298,6 +299,9 @@ pub struct MetadataPatch {
     /// `targetWords: null` (o 0) quita el objetivo.
     #[serde(deserialize_with = "double_option")]
     pub target_words: Option<Option<u32>>,
+    /// `icon: null` vuelve al icono de su tipo.
+    #[serde(deserialize_with = "double_option")]
+    pub icon: Option<Option<NodeIcon>>,
 }
 
 /// Distingue "campo ausente" (`None`) de "campo a null" (`Some(None)`).
@@ -321,6 +325,9 @@ pub fn apply_metadata(
     }
     if let Some(Some(status)) = &patch.status_id {
         taxonomy.require_status(status)?;
+    }
+    if let Some(Some(icon)) = &patch.icon {
+        icon.validate()?;
     }
     for keyword in &patch.add_keyword_ids {
         taxonomy.require_keyword(keyword)?;
@@ -352,6 +359,9 @@ pub fn apply_metadata(
         }
         if let Some(target) = patch.target_words {
             node.target_words = target.filter(|words| *words > 0);
+        }
+        if let Some(icon) = &patch.icon {
+            node.icon = icon.clone();
         }
         node.updated_at = now;
     }
@@ -629,6 +639,32 @@ mod tests {
         delete_nodes(&mut tree, &[ids["c1"].clone()]).unwrap();
         restore_nodes(&mut tree, &[ids["e1"].clone()], Utc::now()).unwrap();
         assert_eq!(titles(&tree, &ids["manuscript"]), ["Cap 2", "E1"]);
+    }
+
+    #[test]
+    fn metadata_patch_sets_and_clears_the_icon() {
+        let (mut tree, ids) = sample();
+        let mut patch = |json: &str| {
+            let patch: MetadataPatch = serde_json::from_str(json).unwrap();
+            let id = &ids["e1"];
+            let result = apply_metadata(
+                &mut tree,
+                &BinderTaxonomy::empty(),
+                std::slice::from_ref(id),
+                &patch,
+                Utc::now(),
+            );
+            result.map(|()| tree.get(id).unwrap().icon.clone().map(|i| i.name))
+        };
+        let ship = r#"{"icon":{"name":"ship","tone":"info"}}"#;
+        assert_eq!(patch(ship).unwrap().as_deref(), Some("ship"));
+        // Otro cambio no lo toca, y uno no válido se rechaza.
+        assert_eq!(
+            patch(r#"{"synopsis":"x"}"#).unwrap().as_deref(),
+            Some("ship")
+        );
+        assert!(patch(r#"{"icon":{"name":"<svg>","tone":"info"}}"#).is_err());
+        assert_eq!(patch(r#"{"icon":null}"#).unwrap(), None);
     }
 
     #[test]

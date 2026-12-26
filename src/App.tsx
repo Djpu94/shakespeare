@@ -33,6 +33,7 @@ import { tauriSnapshotApi } from "./features/snapshots/snapshotApi";
 import { createSnapshotStore, SnapshotStoreContext } from "./features/snapshots/snapshotStore";
 import { useReadingTheme } from "./features/shell/readingTheme";
 import { childrenOf, type BinderIndex } from "./features/binder/binderModel";
+import { IconDialog } from "./features/binder/components/IconDialog";
 import { NewDocumentDialog } from "./features/binder/components/NewDocumentDialog";
 
 export function App() {
@@ -177,6 +178,7 @@ export function App() {
       {dialog === "palette" && <CommandPalette />}
       {dialog === "shortcuts" && <ShortcutsDialog />}
       {dialog === "snapshot" && <CreateSnapshotDialog />}
+      <IconDialog />
       {dialog === "newdoc" && <NewDocumentDialog />}
       <ConfirmDialog />
       <Toasts />

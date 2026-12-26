@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import type { PlotLine } from "../../../types/backend";
 import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
+import { NodeIcon } from "../../binder/components/NodeIcon";
 import { useSynopsisDraft } from "../../binder/useSynopsisDraft";
 import { useStoryStoreApi } from "../storyStore";
 import { manuscriptScenes, titleOf } from "../storyModel";
@@ -162,6 +163,24 @@ export function NodeNameInput({ nodeId, label }: { nodeId: string; label: string
       }}
       className="w-full rounded-lg bg-transparent px-1.5 font-serif text-[1.875rem] leading-tight font-semibold tracking-[-0.01em] text-ink outline-none hover:bg-surface-1 focus:bg-surface-0 focus:ring-2 focus:ring-accent-soft focus:outline-1 focus:outline-accent"
     />
+  );
+}
+
+/** Icono de la ficha; al pulsarlo se cambia. */
+export function NodeIconButton({ nodeId }: { nodeId: string }) {
+  const binder = useBinderStoreApi();
+  const node = useBinder((s) => s.index.nodes[nodeId]);
+  if (!node) return null;
+  return (
+    <button
+      type="button"
+      title="Cambiar icono"
+      aria-label="Cambiar el icono de la ficha"
+      onClick={() => binder.getState().chooseIcon([nodeId])}
+      className="grid size-8 shrink-0 place-items-center rounded-lg border border-line bg-surface-0 hover:border-line-strong hover:bg-surface-1"
+    >
+      <NodeIcon node={node} />
+    </button>
   );
 }
 

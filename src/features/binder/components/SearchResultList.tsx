@@ -2,12 +2,15 @@ import { Fragment } from "react";
 
 import { SNIPPET_END, SNIPPET_START } from "../../../types/backend";
 import { useBinder, useBinderStoreApi } from "../binderStore";
+import { useFacetMatcher } from "../useFacetMatcher";
 import { NodeIcon } from "./NodeIcon";
 
 /** Resultados de la búsqueda de texto completo (FTS5). */
 export function SearchResultList() {
   const store = useBinderStoreApi();
-  const hits = useBinder((s) => s.searchHits);
+  const accepts = useFacetMatcher();
+  const allHits = useBinder((s) => s.searchHits);
+  const hits = accepts ? allHits.filter((hit) => accepts(hit.nodeId)) : allHits;
   const searching = useBinder((s) => s.searching);
   const nodes = useBinder((s) => s.index.nodes);
   const selectedIds = useBinder((s) => s.selectedIds);

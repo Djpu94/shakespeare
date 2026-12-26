@@ -5,6 +5,7 @@ pub mod binder_ops;
 pub mod collections;
 pub mod error;
 pub mod escaleta;
+pub mod icons;
 pub mod plot;
 pub mod project;
 pub mod sheet_fields;

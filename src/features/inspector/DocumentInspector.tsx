@@ -2,6 +2,7 @@ import { Camera, Check, PanelRightClose, Zap } from "lucide-react";
 import { useId, type ReactNode } from "react";
 
 import type { PlotCell, PlotLine, TaxonomyItem } from "../../types/backend";
+import { NodeIcon } from "../binder/components/NodeIcon";
 import { useBinder, useBinderStoreApi } from "../binder/binderStore";
 import { IconButton } from "../editor/components/IconButton";
 import { useEditorStoreApi, useEditorUi } from "../editor/editorStore";
@@ -368,7 +369,7 @@ function SceneCast({ nodeId, detailed = false }: { nodeId: string; detailed?: bo
               }}
               className={ITEM}
             >
-              <Dot color="var(--color-ink-faint)" />
+              <NodeIcon node={index.nodes[c.nodeId]!} />
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">{index.nodes[c.nodeId]!.title}</span>
                 <span className="block text-ink-muted">{labelOf(CHARACTER_ROLES, c.role)}</span>

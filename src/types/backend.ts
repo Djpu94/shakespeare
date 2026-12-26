@@ -80,6 +80,15 @@ export type BinderNodeKind = "folder" | "chapter" | "scene" | "character" | "loc
 /** Carpetas raíz del sistema: no se mueven, duplican ni eliminan. */
 export type BinderRole = "manuscript" | "characters" | "world" | "research" | "templates" | "trash";
 
+/** Tonos del tema (no colores libres): se leen igual en sepia y noche. */
+export type IconTone = "accent" | "danger" | "plum" | "warn" | "info" | "rose" | "neutral";
+
+export interface NodeIcon {
+  /** Nombre en `iconSet.tsx`. */
+  name: string;
+  tone: IconTone;
+}
+
 export interface BinderNodeMeta {
   id: string;
   parentId: string | null;
@@ -95,6 +104,8 @@ export interface BinderNodeMeta {
   includeInCompile: boolean;
   /** Objetivo de palabras; ausente = sin objetivo. En contenedores, frente al total. */
   targetWords?: number | null;
+  /** Icono propio; ausente = el de su rol, categoría o tipo. */
+  icon?: NodeIcon | null;
   /** Padre original mientras el nodo está en la papelera. */
   trashedFrom: string | null;
   createdAt: IsoDateTime;
@@ -139,7 +150,9 @@ export type SmartRule =
   | { field: "titleContains"; value: string }
   | { field: "textMatches"; value: string }
   | { field: "descendantOf"; value: string }
-  | { field: "includeInCompile"; value: boolean };
+  | { field: "includeInCompile"; value: boolean }
+  /** Cualquiera de los roles o categorías. */
+  | { field: "sheetType"; value: SheetType[] };
 
 export interface SmartCondition {
   negate: boolean;
@@ -195,6 +208,8 @@ export interface MetadataPatch {
   synopsis?: string;
   /** `null` o 0 quita el objetivo. */
   targetWords?: number | null;
+  /** `null` vuelve al icono de su tipo. */
+  icon?: NodeIcon | null;
 }
 
 /** Marcadores de resaltado dentro de `SearchHit.snippet`. */
@@ -627,6 +642,7 @@ export interface BackendCommands {
   get_story_bible: [Record<string, never>, StoryBible];
   save_character_sheet: [{ sheet: CharacterSheet }, StoryBible];
   save_world_entry: [{ entry: WorldEntry }, StoryBible];
+  set_type_icon: [{ sheetType: SheetType; icon: NodeIcon | null }, StoryBible];
   upsert_plot_line: [{ input: PlotLineInput }, PlotLineSaved];
   delete_plot_line: [{ lineId: string }, StoryBible];
   reorder_plot_lines: [{ lineIds: string[] }, StoryBible];
@@ -683,6 +699,15 @@ export interface CharacterSheet {
 }
 
 export type WorldCategory = "place" | "culture" | "organization" | "system" | "history" | "object" | "other";
+
+/** Rol de un personaje o categoría de un elemento del mundo. */
+export type SheetType = { type: "character"; value: CharacterRole } | { type: "world"; value: WorldCategory };
+
+/** `bible/templates.json`: iconos cambiados por el usuario. */
+export interface TypeIcons {
+  characters: Partial<Record<CharacterRole, NodeIcon>>;
+  world: Partial<Record<WorldCategory, NodeIcon>>;
+}
 
 export interface WorldRelation {
   /** Personaje o ficha de mundo (nodo del binder). */
@@ -773,6 +798,7 @@ export interface SnowflakeState {
 export interface StoryBible {
   characters: CharacterSheet[];
   world: WorldEntry[];
+  typeIcons: TypeIcons;
   plotLines: PlotLine[];
   plotCells: PlotCell[];
   snowflake: SnowflakeState;

@@ -13,6 +13,7 @@ import type {
   EscaletaState,
   EscaletaTemplate,
   EscaletaUpdate,
+  NodeIcon,
   PlotCell,
   PlotLine,
   PlotLineInput,
@@ -21,6 +22,7 @@ import type {
   SceneFromBeatCreated,
   SnowflakeOutlineGenerated,
   SnowflakeScenesGenerated,
+  SheetType,
   SnowflakeState,
   StoryBible,
   WorldEntry,
@@ -34,6 +36,7 @@ export interface StoryApi {
   load(): Promise<StoryBible>;
   saveCharacter(sheet: CharacterSheet): Promise<StoryBible>;
   saveWorldEntry(entry: WorldEntry): Promise<StoryBible>;
+  setTypeIcon(sheetType: SheetType, icon: NodeIcon | null): Promise<StoryBible>;
   upsertPlotLine(input: PlotLineInput): Promise<PlotLineSaved>;
   deletePlotLine(lineId: string): Promise<StoryBible>;
   reorderPlotLines(lineIds: string[]): Promise<StoryBible>;
@@ -61,6 +64,7 @@ export const tauriStoryApi: StoryApi = {
   load: () => call("get_story_bible", {}),
   saveCharacter: (sheet) => call("save_character_sheet", { sheet }),
   saveWorldEntry: (entry) => call("save_world_entry", { entry }),
+  setTypeIcon: (sheetType, icon) => call("set_type_icon", { sheetType, icon }),
   upsertPlotLine: (input) => call("upsert_plot_line", { input }),
   deletePlotLine: (lineId) => call("delete_plot_line", { lineId }),
   reorderPlotLines: (lineIds) => call("reorder_plot_lines", { lineIds }),
@@ -119,6 +123,8 @@ export interface StoryActions {
   /** Edita la ficha (se ve al instante y se guarda tras una pausa). */
   updateCharacter(nodeId: string, patch: Partial<CharacterSheet>): void;
   updateWorld(nodeId: string, patch: Partial<WorldEntry>): void;
+  /** Icono de un rol o categoría; `null` vuelve al de serie. */
+  setTypeIcon(sheetType: SheetType, icon: NodeIcon | null): Promise<void>;
   updateSnowflake(patch: Partial<SnowflakeState>): void;
   /** Edita un acto, secuencia o beat (se ve al instante y se guarda tras una pausa). */
   updateEscaletaItem(update: EscaletaUpdate): void;
@@ -399,6 +405,13 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
         const next = { ...worldEntryOf(get(), nodeId), ...patch, nodeId };
         set({ worldDrafts: { ...get().worldDrafts, [nodeId]: next } });
         schedule(`w:${nodeId}`, () => saveWorld(next));
+      },
+
+      async setTypeIcon(sheetType, icon) {
+        await structural(
+          () => api.setTypeIcon(sheetType, icon),
+          (story) => story,
+        );
       },
 
       updateSnowflake(patch) {

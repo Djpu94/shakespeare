@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "r
 import type { BinderNodeMeta, PlotLine, TaxonomyItem } from "../../../types/backend";
 import { childrenOf, DEFAULT_TITLES, defaultChildKind, type DropPosition } from "../../binder/binderModel";
 import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
+import { NodeIcon } from "../../binder/components/NodeIcon";
 import { sceneTrail, splitTitle } from "../../binder/sceneLabel";
 import { useEditorStoreApi, useEditorUi, type PaneId } from "../../editor/editorStore";
 import { formatNumber, percent } from "../../stats/statsModel";
@@ -347,7 +348,12 @@ function Card({
       } ${selected ? "border-accent ring-3 ring-accent/25" : "border-line"}`}
     >
       {trail && <p className="truncate text-xs text-ink-muted">{trail}</p>}
-      <h3 className="line-clamp-2 font-serif text-[19px] leading-snug font-medium">{splitTitle(node.title).name}</h3>
+      <div className="flex items-start gap-2">
+        <h3 className="line-clamp-2 min-w-0 flex-1 font-serif text-[19px] leading-snug font-medium">{splitTitle(node.title).name}</h3>
+        <span className="mt-1.5">
+          <NodeIcon node={node} />
+        </span>
+      </div>
       <p className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-muted tabular-nums">
         <span>{wordsLabel(words, null)}</span>
         {status && (

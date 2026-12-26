@@ -5,6 +5,7 @@ import { formatNumber, percent } from "../../stats/statsModel";
 import { useStats, useStatsStoreApi } from "../../stats/statsStore";
 import { ancestorsOf } from "../binderModel";
 import { useBinder, useBinderStoreApi } from "../binderStore";
+import { BinderFilters } from "./BinderFilters";
 import { BinderSearchBar } from "./BinderSearchBar";
 import { BinderToolbar } from "./BinderToolbar";
 import { BinderTreeView } from "./BinderTreeView";
@@ -32,6 +33,7 @@ export function BinderTree() {
         <BinderToolbar />
       </header>
       <BinderSearchBar />
+      <BinderFilters />
       <CollectionSelector />
 
       {error && (

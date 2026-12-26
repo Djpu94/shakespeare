@@ -1,8 +1,11 @@
-import { useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 
 import type { TaxonomyItem } from "../../../types/backend";
 import { ancestorsOf, canDrag, dropPositionFor, resolveDrop, visibleRows, type DropPosition, type VisibleRow } from "../binderModel";
 import { useBinder, useBinderStoreApi } from "../binderStore";
+import { aliasesOf } from "../../story/sheetTypes";
+import { useStory } from "../../story/storyStore";
+import { useFacetMatcher } from "../useFacetMatcher";
 import { BinderRow } from "./BinderRow";
 
 const DRAG_MIME = "application/x-skakespeare-nodes";
@@ -30,6 +33,21 @@ export function BinderTreeView() {
   const activeCollectionId = useBinder((s) => s.activeCollectionId);
   const collectionNodeIds = useBinder((s) => s.collectionNodeIds);
 
+  const accepts = useFacetMatcher();
+  // Solo al filtrar por texto: escribir en una ficha no debe recalcular el árbol.
+  const sheets = useStory((s) => (filter.trim() !== "" && searchMode === "title" ? s : null));
+
+  // El rol vive en la ficha, no en el árbol: al cambiar, la colección se reevalúa.
+  const characters = useStory((s) => s.story?.characters);
+  const world = useStory((s) => s.story?.world);
+  const byType = useBinder((s) => {
+    const definition = s.snapshot?.collections.collections.find((c) => c.id === s.activeCollectionId)?.definition;
+    return definition?.type === "smart" && definition.conditions.some((c) => c.rule.field === "sheetType");
+  });
+  useEffect(() => {
+    if (byType) void store.getState().refreshActiveCollection();
+  }, [byType, characters, world, store]);
+
   const dragged = useRef<string[]>([]);
   const [dropHint, setDropHint] = useState<DropHint | null>(null);
 
@@ -37,11 +55,11 @@ export function BinderTreeView() {
   const rows: VisibleRow[] = useMemo(() => {
     if (flat) {
       return collectionNodeIds
-        .filter((id) => id in index.nodes)
+        .filter((id) => id in index.nodes && (!accepts || accepts(id)))
         .map((id) => ({ id, depth: 0, hasChildren: false, expanded: false, matches: true }));
     }
-    return visibleRows(index, expanded, searchMode === "title" ? filter : "");
-  }, [flat, collectionNodeIds, index, expanded, searchMode, filter]);
+    return visibleRows(index, expanded, searchMode === "title" ? filter : "", accepts, (id) => (sheets ? aliasesOf(index, sheets, id) : []));
+  }, [flat, collectionNodeIds, index, expanded, searchMode, filter, accepts, sheets]);
 
   const ordered = useMemo(() => rows.map((r) => r.id), [rows]);
   const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
@@ -144,7 +162,7 @@ export function BinderTreeView() {
   if (rows.length === 0) {
     return (
       <p className="px-4 py-6 text-center text-sm text-ink-muted">
-        {flat ? "Esta colección está vacía." : filter ? "Ningún título coincide." : "El binder está vacío."}
+        {accepts ? "Nada coincide. Quita algún filtro." : flat ? "Esta colección está vacía." : filter ? "Ningún título ni alias coincide." : "El binder está vacío."}
       </p>
     );
   }

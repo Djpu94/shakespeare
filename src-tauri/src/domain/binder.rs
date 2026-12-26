@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::annotations::published_text;
 use super::error::DomainError;
+use super::icons::NodeIcon;
 use super::project::current_format_version;
 
 const MAX_ID_LEN: usize = 64;
@@ -122,6 +123,9 @@ pub struct BinderNodeMeta {
     /// contenedores se compara con el total de sus descendientes).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_words: Option<u32>,
+    /// Icono propio; sin él, el de su rol, categoría o tipo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<NodeIcon>,
     /// Padre original cuando el nodo está en la papelera (para restaurarlo).
     #[serde(default)]
     pub trashed_from: Option<String>,
@@ -154,6 +158,7 @@ impl BinderNodeMeta {
             keyword_ids: Vec::new(),
             include_in_compile: true,
             target_words: None,
+            icon: None,
             trashed_from: None,
             created_at: now,
             updated_at: now,

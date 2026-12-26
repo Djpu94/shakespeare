@@ -119,6 +119,7 @@ function fakeBackend() {
   let story: StoryBible = {
     characters: [],
     world: [],
+    typeIcons: { characters: {}, world: {} },
     plotLines: [],
     plotCells: [],
     snowflake: SNOWFLAKE,
@@ -156,6 +157,7 @@ function fakeBackend() {
       story = { ...story, world: [...story.world.filter((e) => e.nodeId !== entry.nodeId), entry] };
       return copy();
     }),
+    setTypeIcon: vi.fn(async () => copy()),
     upsertPlotLine: vi.fn(async (input: PlotLineInput) => {
       const id = input.id ?? `t${story.plotLines.length + 1}`;
       const order = story.plotLines.findIndex((l) => l.id === id);
@@ -309,6 +311,7 @@ describe("storyStore", () => {
             resolve({
               characters: [sheet],
               world: [],
+              typeIcons: { characters: {}, world: {} },
               plotLines: [],
               plotCells: [],
               snowflake: SNOWFLAKE,

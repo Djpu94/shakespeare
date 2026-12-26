@@ -1,4 +1,4 @@
-import { ChevronsDownUp, Copy, FolderPlus, Plus, Trash2, Undo2 } from "lucide-react";
+import { ChevronsDownUp, Copy, FolderPlus, Plus, Shapes, Trash2, Undo2 } from "lucide-react";
 
 import { isInTrash } from "../binderModel";
 import { useBinder, useBinderStoreApi } from "../binderStore";
@@ -30,6 +30,13 @@ export function BinderToolbar() {
         onClick={() => void actions.duplicateSelection()}
       >
         <Copy className="size-4" />
+      </ToolButton>
+      <ToolButton
+        label="Cambiar icono"
+        disabled={pending || movable.length === 0}
+        onClick={() => actions.chooseIcon(movable)}
+      >
+        <Shapes className="size-4" />
       </ToolButton>
       {allInTrash && (
         <ToolButton label="Restaurar desde la papelera" disabled={pending} onClick={() => void actions.restoreSelection()}>
