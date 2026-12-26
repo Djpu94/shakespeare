@@ -14,7 +14,8 @@ import {
   titleOf,
 } from "../storyModel";
 import { characterOf, plotLinesOf, snowflakeOf, useStory, useStoryStoreApi } from "../storyStore";
-import { EmptyState, TextField } from "./storyFields";
+import { fieldDef, withField } from "../sheetTemplates";
+import { EmptyState, OneLineField, TextField } from "./storyFields";
 
 /** Asistente del método Snowflake: de la premisa a las escenas del binder. */
 export function SnowflakeWizard() {
@@ -177,20 +178,32 @@ function CharactersStep() {
   );
 }
 
+/** Los campos que pide el paso 3 del método. */
+const SNOWFLAKE_FIELDS = ["motivation", "goal", "conflict", "arc"] as const;
+
 function CharacterSummary({ nodeId }: { nodeId: string }) {
   const story = useStoryStoreApi();
   const sheet = useStory((s) => characterOf(s, nodeId));
   const title = useBinder((s) => titleOf(s.index, nodeId));
-  const update = (patch: Partial<typeof sheet>) => story.getState().updateCharacter(nodeId, patch);
   return (
     <fieldset aria-label={title} className="space-y-2.5 rounded-xl border border-line bg-surface-0 px-4 pt-1 pb-3.5">
       <legend className="serif-title px-1 text-base">{title}</legend>
-      <TextField label="En una frase" rows={1} value={sheet.summary} onChange={(summary) => update({ summary })} />
+      <OneLineField nodeId={nodeId} />
       <div className="grid gap-2 sm:grid-cols-2">
-        <TextField label="Motivación" rows={2} value={sheet.motivation} onChange={(motivation) => update({ motivation })} />
-        <TextField label="Meta" rows={2} value={sheet.goal} onChange={(goal) => update({ goal })} />
-        <TextField label="Conflicto" rows={2} value={sheet.conflict} onChange={(conflict) => update({ conflict })} />
-        <TextField label="Arco" rows={2} value={sheet.arc} onChange={(arc) => update({ arc })} />
+        {SNOWFLAKE_FIELDS.map((id) => {
+          const value = sheet.fields[id];
+          return (
+            <TextField
+              key={id}
+              label={fieldDef(id).label}
+              rows={2}
+              value={typeof value === "string" ? value : ""}
+              onChange={(text) =>
+                story.getState().updateCharacter(nodeId, { fields: withField(sheet.fields, id, text) })
+              }
+            />
+          );
+        })}
       </div>
     </fieldset>
   );

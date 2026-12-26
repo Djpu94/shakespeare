@@ -13,10 +13,17 @@ use serde::{Deserialize, Serialize};
 use super::binder::{BinderNodeKind, BinderRole, BinderTreeState};
 use super::error::DomainError;
 use super::project::{current_format_version, FORMAT_VERSION};
+use super::sheet_fields::{absorb_legacy, clean_fields, prune_refs, SheetFields};
 
 /// Longitud máxima de cada campo de texto (caracteres): evita archivos absurdos.
 pub const MAX_FIELD_CHARS: usize = 20_000;
 const MAX_LABEL_CHARS: usize = 80;
+const MAX_ALIASES: usize = 30;
+
+/// Campos del formato 1 que ahora viven en el nodo: la frase es la sinopsis y
+/// las notas, su documento.
+pub const LEGACY_SUMMARY: &str = "summary";
+pub const LEGACY_NOTES: &str = "notes";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,25 +38,62 @@ pub enum CharacterRole {
 
 /// Ficha de personaje.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "camelCase", from = "CharacterSheetFile")]
 pub struct CharacterSheet {
     pub node_id: String,
     pub role: CharacterRole,
-    /// Qué le empuja (motivación abstracta).
-    pub motivation: String,
-    /// Qué quiere conseguir (meta concreta).
-    pub goal: String,
-    /// Qué se lo impide.
-    pub conflict: String,
-    /// Cómo cambia (epifanía / arco).
-    pub arc: String,
-    /// Resumen en una frase (Snowflake, paso 3).
-    pub summary: String,
-    pub notes: String,
+    /// Otros nombres por los que se le conoce.
+    pub aliases: Vec<String>,
+    /// Campos de la plantilla del rol (y los que quedan de roles anteriores).
+    pub fields: SheetFields,
     /// Escenas (nodos del binder) en las que aparece.
     pub scene_ids: Vec<String>,
     /// Tramas (`PlotLine.id`) en las que participa.
     pub plot_line_ids: Vec<String>,
+}
+
+/// La ficha tal como puede estar en disco: también entiende el formato 1, con
+/// un texto fijo por campo, para que nada se pierda se lea donde se lea.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct CharacterSheetFile {
+    node_id: String,
+    role: CharacterRole,
+    aliases: Vec<String>,
+    fields: SheetFields,
+    scene_ids: Vec<String>,
+    plot_line_ids: Vec<String>,
+    motivation: Option<String>,
+    goal: Option<String>,
+    conflict: Option<String>,
+    arc: Option<String>,
+    summary: Option<String>,
+    notes: Option<String>,
+}
+
+impl From<CharacterSheetFile> for CharacterSheet {
+    fn from(file: CharacterSheetFile) -> Self {
+        let mut fields = file.fields;
+        absorb_legacy(
+            &mut fields,
+            [
+                ("motivation", file.motivation),
+                ("goal", file.goal),
+                ("conflict", file.conflict),
+                ("arc", file.arc),
+                (LEGACY_SUMMARY, file.summary),
+                (LEGACY_NOTES, file.notes),
+            ],
+        );
+        Self {
+            node_id: file.node_id,
+            role: file.role,
+            aliases: file.aliases,
+            fields,
+            scene_ids: file.scene_ids,
+            plot_line_ids: file.plot_line_ids,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -78,15 +122,48 @@ pub struct WorldRelation {
 
 /// Ficha de mundo: lugar, cultura, sistema, historia...
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "camelCase", from = "WorldEntryFile")]
 pub struct WorldEntry {
     pub node_id: String,
     pub category: WorldCategory,
-    pub description: String,
+    /// Otros nombres por los que se conoce.
+    pub aliases: Vec<String>,
+    /// Campos de la plantilla de la categoría (y los de categorías anteriores).
+    pub fields: SheetFields,
     /// Reglas que la historia no puede romper.
     pub rules: String,
     pub relations: Vec<WorldRelation>,
     pub scene_ids: Vec<String>,
+}
+
+/// Como `CharacterSheetFile`: entiende también el formato 1.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct WorldEntryFile {
+    node_id: String,
+    category: WorldCategory,
+    aliases: Vec<String>,
+    fields: SheetFields,
+    rules: String,
+    relations: Vec<WorldRelation>,
+    scene_ids: Vec<String>,
+    description: Option<String>,
+}
+
+impl From<WorldEntryFile> for WorldEntry {
+    fn from(file: WorldEntryFile) -> Self {
+        let mut fields = file.fields;
+        absorb_legacy(&mut fields, [("description", file.description)]);
+        Self {
+            node_id: file.node_id,
+            category: file.category,
+            aliases: file.aliases,
+            fields,
+            rules: file.rules,
+            relations: file.relations,
+            scene_ids: file.scene_ids,
+        }
+    }
 }
 
 /// Contenido de `bible/characters.json`.
@@ -131,12 +208,10 @@ impl CharactersState {
     ) -> Result<CharacterSheet, DomainError> {
         require_bible_node(tree, &sheet.node_id, BinderRole::Characters)?;
         let sheet = CharacterSheet {
-            motivation: clamp_text(sheet.motivation),
-            goal: clamp_text(sheet.goal),
-            conflict: clamp_text(sheet.conflict),
-            arc: clamp_text(sheet.arc),
-            summary: clamp_text(sheet.summary),
-            notes: clamp_text(sheet.notes),
+            aliases: clean_aliases(sheet.aliases),
+            fields: clean_fields(sheet.fields, |id| {
+                id != sheet.node_id && is_bible_node(tree, id)
+            }),
             scene_ids: scene_refs(tree, sheet.scene_ids),
             plot_line_ids: dedupe(sheet.plot_line_ids, |id| plot_line_ids.contains(id)),
             ..sheet
@@ -156,6 +231,7 @@ impl CharactersState {
             sheet
                 .plot_line_ids
                 .retain(|id| plot_line_ids.contains(id.as_str()));
+            prune_refs(&mut sheet.fields, |id| is_bible_node(tree, id));
         }
         *self != before
     }
@@ -200,7 +276,10 @@ impl WorldState {
             })
             .collect();
         let entry = WorldEntry {
-            description: clamp_text(entry.description),
+            aliases: clean_aliases(entry.aliases),
+            fields: clean_fields(entry.fields, |id| {
+                id != entry.node_id && is_bible_node(tree, id)
+            }),
             rules: clamp_text(entry.rules),
             relations,
             scene_ids: scene_refs(tree, entry.scene_ids),
@@ -237,6 +316,7 @@ impl WorldState {
             entry
                 .relations
                 .retain(|r| is_bible_node(tree, &r.target_id));
+            prune_refs(&mut entry.fields, |id| is_bible_node(tree, id));
         }
         *self != before
     }
@@ -307,6 +387,17 @@ pub fn scene_refs(tree: &BinderTreeState, ids: Vec<String>) -> Vec<String> {
     })
 }
 
+/// Alias recortados, sin vacíos ni repetidos.
+fn clean_aliases(aliases: Vec<String>) -> Vec<String> {
+    let trimmed = aliases
+        .iter()
+        .map(|a| a.trim().chars().take(MAX_LABEL_CHARS).collect())
+        .collect();
+    let mut aliases = dedupe(trimmed, |a| !a.is_empty());
+    aliases.truncate(MAX_ALIASES);
+    aliases
+}
+
 fn dedupe(ids: Vec<String>, keep: impl Fn(&str) -> bool) -> Vec<String> {
     let mut seen = HashSet::new();
     ids.into_iter()
@@ -328,6 +419,13 @@ mod tests {
 
     use super::*;
     use crate::domain::binder_ops::{create_node, ensure_root};
+    use crate::domain::sheet_fields::{FieldValue, NodeRef};
+
+    fn to(node_id: &str) -> FieldValue {
+        FieldValue::Ref(NodeRef {
+            node_id: node_id.into(),
+        })
+    }
 
     struct World {
         tree: BinderTreeState,
@@ -389,7 +487,13 @@ mod tests {
             .upsert(
                 CharacterSheet {
                     node_id: w.hero.clone(),
-                    goal: "Volver a casa".into(),
+                    aliases: vec![" Anita ".into(), "Anita".into(), " ".into()],
+                    fields: [
+                        ("goal".to_string(), FieldValue::Text("Volver a casa".into())),
+                        ("home".to_string(), to(&w.city)),
+                        ("self".to_string(), to(&w.hero)),
+                    ]
+                    .into(),
                     scene_ids: vec![w.scene.clone(), w.scene.clone(), "fantasma".into()],
                     plot_line_ids: vec!["t1".into(), "t9".into()],
                     ..CharacterSheet::default()
@@ -399,6 +503,8 @@ mod tests {
             )
             .unwrap();
         assert_eq!(saved.scene_ids, vec![w.scene.clone()]);
+        assert_eq!(saved.aliases, vec!["Anita".to_string()]);
+        assert_eq!(saved.fields.keys().collect::<Vec<_>>(), ["goal", "home"]);
         assert_eq!(saved.plot_line_ids, vec!["t1".to_string()]);
         assert_eq!(state.characters.len(), 1);
 
@@ -460,14 +566,16 @@ mod tests {
             node_id: w.hero.clone(),
             scene_ids: vec![w.scene.clone()],
             plot_line_ids: vec!["t1".into()],
+            fields: [("home".to_string(), to(&w.city))].into(),
             ..CharacterSheet::default()
         };
         chars.upsert(sheet, &w.tree, &lines).unwrap();
 
-        w.tree.nodes.retain(|n| n.id != w.scene);
+        w.tree.nodes.retain(|n| n.id != w.scene && n.id != w.city);
         assert!(chars.prune(&w.tree, &HashSet::new()));
         assert!(chars.characters[0].scene_ids.is_empty());
         assert!(chars.characters[0].plot_line_ids.is_empty());
+        assert!(chars.characters[0].fields.is_empty());
 
         w.tree.nodes.retain(|n| n.id != w.hero);
         assert!(chars.prune(&w.tree, &HashSet::new()));
@@ -481,6 +589,9 @@ mod tests {
             serde_json::from_str(r#"{"characters":[{"nodeId":"x","goal":"g"}]}"#).unwrap();
         assert_eq!(state.format_version, FORMAT_VERSION);
         assert_eq!(state.characters[0].role, CharacterRole::Secondary);
-        assert_eq!(state.characters[0].goal, "g");
+        assert_eq!(
+            state.characters[0].fields["goal"],
+            FieldValue::Text("g".into())
+        );
     }
 }

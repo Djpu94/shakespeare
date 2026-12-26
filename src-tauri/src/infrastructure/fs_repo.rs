@@ -17,6 +17,7 @@
 //! ├── snowflake.json             SnowflakeState (asistente Snowflake)
 //! ├── snapshots/<id>.json         SnapshotMeta (inmutable)
 //! ├── snapshots/blobs/<id>.md    texto de la instantánea (inmutable, solo lectura)
+//! ├── backups/<nombre>/          copia previa a una conversión de formato
 //! └── .cache/index.sqlite        índice derivado, desechable
 //! ```
 
@@ -63,11 +64,12 @@ pub const ESCALETA_FILE: &str = "escaleta.json";
 pub const ESCALETA_ACTS_FILE: &str = "acts.json";
 pub const SNAPSHOTS_DIR: &str = "snapshots";
 pub const BLOBS_DIR: &str = "blobs";
+pub const BACKUPS_DIR: &str = "backups";
 pub const CACHE_DIR: &str = ".cache";
 pub const INDEX_FILE: &str = "index.sqlite";
 
 /// Carpetas que nunca forman parte de la fuente de verdad.
-const IGNORED_DIRS: [&str; 2] = [CACHE_DIR, ".git"];
+const IGNORED_DIRS: [&str; 3] = [CACHE_DIR, BACKUPS_DIR, ".git"];
 
 pub fn index_path(root: &Path) -> PathBuf {
     root.join(CACHE_DIR).join(INDEX_FILE)
@@ -182,6 +184,19 @@ impl ProjectStore for FsProjectRepo {
 
     fn save_meta(&self, root: &Path, meta: &ProjectMeta) -> AppResult<()> {
         write_json(&root.join(PROJECT_FILE), meta)
+    }
+
+    fn backup(&self, root: &Path, name: &str) -> AppResult<PathBuf> {
+        let target = root.join(BACKUPS_DIR).join(name);
+        fs::create_dir_all(&target).map_err(|e| AppError::io(&target, e))?;
+        copy_file(&root.join(PROJECT_FILE), &target.join(PROJECT_FILE))?;
+        for dir in [BINDER_DIR, BIBLE_DIR] {
+            let source = root.join(dir);
+            if source.is_dir() {
+                copy_dir(&source, &target.join(dir))?;
+            }
+        }
+        Ok(target)
     }
 
     fn load_contents(&self, root: &Path) -> AppResult<ProjectContents> {
@@ -549,6 +564,28 @@ pub fn strip_frontmatter(raw: &str) -> &str {
         }
     }
     raw
+}
+
+fn copy_file(from: &Path, to: &Path) -> AppResult<()> {
+    fs::copy(from, to)
+        .map(|_| ())
+        .map_err(|e| AppError::io(from, e))
+}
+
+/// Copia recursiva de archivos y carpetas normales (sin seguir enlaces).
+fn copy_dir(from: &Path, to: &Path) -> AppResult<()> {
+    fs::create_dir_all(to).map_err(|e| AppError::io(to, e))?;
+    for entry in fs::read_dir(from).map_err(|e| AppError::io(from, e))? {
+        let entry = entry.map_err(|e| AppError::io(from, e))?;
+        let kind = entry.file_type().map_err(|e| AppError::io(from, e))?;
+        let target = to.join(entry.file_name());
+        if kind.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            copy_file(&entry.path(), &target)?;
+        }
+    }
+    Ok(())
 }
 
 fn write_json<T: Serialize>(path: &Path, value: &T) -> AppResult<()> {

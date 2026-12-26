@@ -5,18 +5,21 @@ import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
 import { childrenOf } from "../../binder/binderModel";
 import { characterIds, CHARACTER_ROLES, labelOf, titleOf } from "../storyModel";
 import { characterOf, plotLinesOf, useStory, useStoryStoreApi } from "../storyStore";
+import { CHARACTER_TEMPLATES, withField } from "../sheetTemplates";
+import { SheetFieldsForm } from "./SheetFieldsForm";
 import {
+  AliasesField,
   Avatar,
   EmptyState,
   FormCard,
   NodeNameInput,
+  OneLineField,
   OpenDocumentButton,
   PlotToggles,
   ScenePicker,
   SelectField,
   SideItem,
   SideList,
-  TextField,
   toneOf,
 } from "./storyFields";
 
@@ -111,51 +114,25 @@ export function CharacterSheetForm({ nodeId }: { nodeId: string }) {
       <FormCard title="Identidad">
         <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
           <SelectField label="Rol" value={sheet.role} options={CHARACTER_ROLES} onChange={(role) => update({ role })} />
-          <TextField
-            label="En una frase"
-            rows={1}
-            value={sheet.summary}
-            placeholder="Quién es y qué le pasa, en una frase"
-            onChange={(summary) => update({ summary })}
-          />
+          <AliasesField value={sheet.aliases} onChange={(aliases) => update({ aliases })} />
         </div>
+        <OneLineField nodeId={nodeId} placeholder="Quién es y qué le pasa, en una frase" />
       </FormCard>
-      <FormCard title="Motor dramático">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <TextField
-            label="Motivación"
-            value={sheet.motivation}
-            placeholder="Qué le mueve en el fondo"
-            onChange={(motivation) => update({ motivation })}
-          />
-          <TextField
-            label="Meta"
-            value={sheet.goal}
-            placeholder="Qué quiere conseguir"
-            onChange={(goal) => update({ goal })}
-          />
-          <TextField
-            label="Conflicto"
-            value={sheet.conflict}
-            placeholder="Qué se lo impide"
-            onChange={(conflict) => update({ conflict })}
-          />
-          <TextField
-            label="Arco"
-            value={sheet.arc}
-            placeholder="Cómo cambia (epifanía)"
-            onChange={(arc) => update({ arc })}
-          />
-        </div>
+      <FormCard title="Esencia">
+        <SheetFieldsForm
+          key={sheet.role}
+          nodeId={nodeId}
+          template={CHARACTER_TEMPLATES[sheet.role]}
+          fields={sheet.fields}
+          stashLabel="de otro rol"
+          onChange={(id, value) => update({ fields: withField(sheet.fields, id, value) })}
+        />
       </FormCard>
       <FormCard title="En la historia">
         <div className="grid gap-4 sm:grid-cols-2">
           <ScenePicker label="Escenas" value={sheet.sceneIds} onChange={(sceneIds) => update({ sceneIds })} />
           <PlotToggles lines={lines} value={sheet.plotLineIds} onChange={(plotLineIds) => update({ plotLineIds })} />
         </div>
-      </FormCard>
-      <FormCard title="Notas">
-        <TextField label="Notas" rows={5} value={sheet.notes} onChange={(notes) => update({ notes })} />
       </FormCard>
     </article>
   );

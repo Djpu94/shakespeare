@@ -3,16 +3,19 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import type { PlotLine } from "../../../types/backend";
 import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
+import { useSynopsisDraft } from "../../binder/useSynopsisDraft";
 import { useStoryStoreApi } from "../storyStore";
 import { manuscriptScenes, titleOf } from "../storyModel";
 
-const inputClass = "field bg-surface-0 text-[13.5px] leading-normal";
+export const inputClass = "field bg-surface-0 text-[13.5px] leading-normal";
 
 /** Campo de texto de varias líneas con su etiqueta. */
 export function TextField({
   label,
   value,
   onChange,
+  onFocus,
+  onBlur,
   placeholder,
   rows = 3,
   hint,
@@ -20,6 +23,8 @@ export function TextField({
   label: string;
   value: string;
   onChange(value: string): void;
+  onFocus?(): void;
+  onBlur?(): void;
   placeholder?: string;
   rows?: number;
   hint?: string;
@@ -38,9 +43,56 @@ export function TextField({
         lang="es"
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
+        onFocus={onFocus}
+        onBlur={onBlur}
         className={`${inputClass} resize-y py-2 leading-relaxed`}
       />
       {hint && <p className="text-xs text-ink-muted">{hint}</p>}
+    </div>
+  );
+}
+
+/** «En una frase»: es la sinopsis del nodo, la misma del Corkboard y el Outliner. */
+export function OneLineField({ nodeId, placeholder }: { nodeId: string; placeholder?: string }) {
+  const { draft, change, onFocus, onBlur } = useSynopsisDraft(nodeId);
+  return (
+    <TextField
+      label="En una frase"
+      rows={1}
+      value={draft}
+      placeholder={placeholder}
+      onChange={change}
+      onFocus={onFocus}
+      onBlur={onBlur}
+    />
+  );
+}
+
+/** Otros nombres, separados por comas. Se guardan al salir del campo. */
+export function AliasesField({ value, onChange }: { value: readonly string[]; onChange(aliases: string[]): void }) {
+  const id = useId();
+  const stored = value.join(", ");
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft !== null && draft !== stored) {
+      onChange([...new Set(draft.split(",").map((a) => a.trim()).filter(Boolean))]);
+    }
+    setDraft(null);
+  };
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="section-label block">
+        Alias
+      </label>
+      <input
+        id={id}
+        value={draft ?? stored}
+        placeholder="Otros nombres, separados por comas"
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === "Enter" && commit()}
+        className={inputClass}
+      />
     </div>
   );
 }

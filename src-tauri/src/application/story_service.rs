@@ -835,6 +835,7 @@ mod tests {
 
     use super::*;
     use crate::domain::plot::plot_rows;
+    use crate::domain::sheet_fields::FieldValue;
 
     fn cell_edit(line: &str, node: &str, role: PlotRole) -> PlotCellEdit {
         PlotCellEdit {
@@ -1015,7 +1016,7 @@ mod tests {
             &f.root,
             CharacterSheet {
                 node_id: ana.clone(),
-                goal: "Volver".into(),
+                fields: [("goal".to_string(), FieldValue::Text("Volver".into()))].into(),
                 scene_ids: vec![scene.clone()],
                 plot_line_ids: vec![line.clone()],
                 ..CharacterSheet::default()

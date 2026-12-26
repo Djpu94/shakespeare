@@ -2,7 +2,7 @@
 //! libres de detalles de disco y de SQLite (y testeables con dobles).
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
@@ -76,6 +76,9 @@ pub trait ProjectStore {
     fn load_meta(&self, root: &Path) -> AppResult<ProjectMeta>;
     /// Reescribe `project.json` (objetivos y registro de escritura).
     fn save_meta(&self, root: &Path, meta: &ProjectMeta) -> AppResult<()>;
+    /// Copia los archivos editables (proyecto, binder y biblia) en
+    /// `backups/<name>/`, para poder deshacer una conversión a mano.
+    fn backup(&self, root: &Path, name: &str) -> AppResult<PathBuf>;
     fn load_contents(&self, root: &Path) -> AppResult<ProjectContents>;
     /// Huella barata del estado en disco para detectar cambios hechos fuera de la app.
     fn fingerprint(&self, root: &Path) -> AppResult<String>;

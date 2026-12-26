@@ -24,7 +24,7 @@ import { ViewSwitcher } from "../shell/ViewSwitcher";
 import { StoryWorkspace } from "./components/StoryWorkspace";
 import { applyEscaletaUpdate } from "./escaletaModel";
 import { applyCellEdit, emptyCell } from "./plotGridModel";
-import { emptySnowflakeScene } from "./storyModel";
+import { emptyCharacter, emptySnowflakeScene } from "./storyModel";
 import { createStoryStore, StoryStoreContext, type StoryApi } from "./storyStore";
 
 const SNOWFLAKE: SnowflakeState = {
@@ -134,6 +134,10 @@ function fakeBackend() {
     renameNode: vi.fn(async (id: string, title: string) => {
       nodes = nodes.map((n) => (n.id === id ? { ...n, title } : n));
       return mutation(binderSnapshot(), [id]);
+    }),
+    updateMetadata: vi.fn(async (ids: string[], patch: Partial<BinderNodeMeta>) => {
+      nodes = nodes.map((n) => (ids.includes(n.id) ? { ...n, ...patch } : n));
+      return mutation(binderSnapshot(), ids);
     }),
     createNode: vi.fn(async (parentId: string | null, kind: BinderNodeMeta["kind"], title: string) => {
       const id = `nuevo${++created}`;
@@ -314,18 +318,18 @@ describe("storyStore", () => {
     );
     const store = createStoryStore(backend.storyApi, { delayMs: 10 });
     await store.getState().load();
-    store.getState().updateCharacter("aria", { goal: "V" });
-    store.getState().updateCharacter("aria", { goal: "Volver" });
+    store.getState().updateCharacter("aria", { fields: { goal: "V" } });
+    store.getState().updateCharacter("aria", { fields: { goal: "Volver" } });
     await waitFor(() => expect(backend.storyApi.saveCharacter).toHaveBeenCalledTimes(1));
-    expect(backend.storyApi.saveCharacter).toHaveBeenCalledWith(expect.objectContaining({ goal: "Volver" }));
+    expect(backend.storyApi.saveCharacter).toHaveBeenCalledWith(expect.objectContaining({ fields: { goal: "Volver" } }));
 
     // Mientras se guarda, se sigue escribiendo: la respuesta no lo pisa.
-    store.getState().updateCharacter("aria", { goal: "Volver a casa" });
+    store.getState().updateCharacter("aria", { fields: { goal: "Volver a casa" } });
     release();
     await waitFor(() => expect(backend.storyApi.saveCharacter).toHaveBeenCalledTimes(2));
     await store.getState().flush();
     expect(store.getState().characterDrafts).toEqual({});
-    expect(store.getState().story!.characters[0]!.goal).toBe("Volver a casa");
+    expect(store.getState().story!.characters[0]!.fields.goal).toBe("Volver a casa");
   });
 
   it("al cambiar de proyecto no envía nada pendiente al nuevo", async () => {
@@ -347,7 +351,7 @@ describe("vistas de la historia", () => {
     await user.type(within(sheet).getByLabelText("Meta"), "Encontrar el faro");
     await waitFor(() =>
       expect(storyApi.saveCharacter).toHaveBeenLastCalledWith(
-        expect.objectContaining({ nodeId: "aria", goal: "Encontrar el faro" }),
+        expect.objectContaining({ nodeId: "aria", fields: { goal: "Encontrar el faro" } }),
       ),
     );
 
@@ -459,6 +463,60 @@ describe("vistas de la historia", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Escaleta actualizada (5 beats)");
   });
 
+  it("cambiar de rol aparta los campos sobrantes y no borra nada", async () => {
+    const { open, user, storyApi } = await setup({
+      characters: [{ ...emptyCharacter("aria"), role: "protagonist", fields: { goal: "Volver", wound: "Huyó" } }],
+    });
+    await open("Personajes");
+    const sheet = screen.getByRole("article", { name: "Ficha de personaje" });
+    await user.selectOptions(within(sheet).getByLabelText("Rol"), "antagonist");
+    expect(within(sheet).getByText("1 campo guardado de otro rol")).toBeInTheDocument();
+    expect(within(sheet).getByLabelText("Ventaja")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(storyApi.saveCharacter).toHaveBeenLastCalledWith(
+        expect.objectContaining({ role: "antagonist", fields: { goal: "Volver", wound: "Huyó" } }),
+      ),
+    );
+    await user.selectOptions(within(sheet).getByLabelText("Rol"), "protagonist");
+    expect(within(sheet).getByLabelText("Herida o mentira")).toHaveValue("Huyó");
+  });
+
+  it("un campo añadido sigue a la vista al vaciarlo, y los atributos guardan inicio y final", async () => {
+    const { open, user, storyApi } = await setup();
+    await open("Personajes");
+    const sheet = screen.getByRole("article", { name: "Ficha de personaje" });
+    await user.selectOptions(within(sheet).getByLabelText("Añadir campo"), "secret");
+    const secret = within(sheet).getByLabelText("Secreto");
+    await user.type(secret, "a{Backspace}");
+    await waitFor(() => expect(storyApi.saveCharacter).toHaveBeenCalled());
+    expect(within(sheet).getByLabelText("Secreto")).toBeInTheDocument();
+
+    await user.selectOptions(within(sheet).getByLabelText("Añadir campo"), "stats");
+    await user.selectOptions(within(sheet).getByLabelText("Voluntad al empezar"), "2");
+    await user.selectOptions(within(sheet).getByLabelText("Voluntad al terminar"), "5");
+    await waitFor(() =>
+      expect(storyApi.saveCharacter).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          fields: expect.objectContaining({ stats: { Voluntad: { from: 2, to: 5, why: "" } } }),
+        }),
+      ),
+    );
+  });
+
+  it("la ficha de mundo cambia de campos con la categoría y enlaza personajes", async () => {
+    const { open, user, storyApi } = await setup();
+    await open("Mundo");
+    const sheet = screen.getByRole("article", { name: "Ficha de mundo" });
+    expect(within(sheet).getByLabelText("Lo que se percibe al llegar")).toBeInTheDocument();
+    await user.selectOptions(within(sheet).getByLabelText("Categoría"), "organization");
+    await user.selectOptions(within(sheet).getByLabelText("Quién la dirige"), "aria");
+    await waitFor(() =>
+      expect(storyApi.saveWorldEntry).toHaveBeenLastCalledWith(
+        expect.objectContaining({ category: "organization", fields: { leader: { nodeId: "aria" } } }),
+      ),
+    );
+  });
+
   it("Snowflake: añadir personajes desde el paso 3", async () => {
     const { open, user, storyApi, binderApi } = await setup({
       snowflake: { ...SNOWFLAKE, step: 3, scenes: [emptySnowflakeScene("a")] },
@@ -466,8 +524,11 @@ describe("vistas de la historia", () => {
     await open("Snowflake");
     const aria = screen.getByRole("group", { name: "Aria" });
     await user.type(within(aria).getByLabelText("En una frase"), "Farera que huye");
+    await user.tab();
+    expect(binderApi.updateMetadata).toHaveBeenCalledWith(["aria"], { synopsis: "Farera que huye" });
+    await user.type(within(aria).getByLabelText("Meta"), "Volver");
     await waitFor(() =>
-      expect(storyApi.saveCharacter).toHaveBeenLastCalledWith(expect.objectContaining({ summary: "Farera que huye" })),
+      expect(storyApi.saveCharacter).toHaveBeenLastCalledWith(expect.objectContaining({ fields: { goal: "Volver" } })),
     );
     await open("Añadir personaje");
     expect(binderApi.createNode).toHaveBeenCalledWith("characters", "character", "Nuevo personaje", 1);

@@ -9,7 +9,9 @@ use super::writing::{ProjectTargets, WritingDay};
 pub const PROJECT_EXTENSION: &str = "skakespeare";
 
 /// Versión del formato en disco. Se incrementa solo con cambios incompatibles.
-pub const FORMAT_VERSION: u32 = 1;
+///
+/// 2: fichas con campos por plantilla (`fields`); notas y frase pasan al nodo.
+pub const FORMAT_VERSION: u32 = 2;
 
 const MAX_FOLDER_NAME_CHARS: usize = 80;
 const FORBIDDEN_PATH_CHARS: [char; 9] = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];

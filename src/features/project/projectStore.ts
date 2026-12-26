@@ -3,6 +3,7 @@ import { create } from "zustand";
 
 import { call, toAppError } from "../../lib/tauri/call";
 import { autosaveRegistry } from "../editor/autosave";
+import { useShell } from "../shell/shellStore";
 import type { AppErrorPayload, EscaletaTemplate, ProjectSummary } from "../../types/backend";
 import {
   forgetProject,
@@ -66,6 +67,16 @@ export const useProjectStore = create<ProjectState>()((set, get) => {
       const project = await task();
       if (project) {
         set({ project, recents: rememberProject({ path: project.path, title: project.meta.title, kind }) });
+        if (project.migrationBackup) {
+          useShell.getState().notify(
+            {
+              tone: "info",
+              title: "Fichas convertidas al formato nuevo",
+              body: `Copia de los originales en ${project.migrationBackup}`,
+            },
+            15_000,
+          );
+        }
         return true;
       }
       return false;

@@ -60,19 +60,15 @@ export function emptyCharacter(nodeId: string): CharacterSheet {
   return {
     nodeId,
     role: "secondary",
-    motivation: "",
-    goal: "",
-    conflict: "",
-    arc: "",
-    summary: "",
-    notes: "",
+    aliases: [],
+    fields: {},
     sceneIds: [],
     plotLineIds: [],
   };
 }
 
 export function emptyWorldEntry(nodeId: string): WorldEntry {
-  return { nodeId, category: "place", description: "", rules: "", relations: [], sceneIds: [] };
+  return { nodeId, category: "place", aliases: [], fields: {}, rules: "", relations: [], sceneIds: [] };
 }
 
 export function emptySnowflakeScene(id: string, sentence: number | null = null): SnowflakeScene {

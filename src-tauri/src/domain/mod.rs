@@ -7,6 +7,7 @@ pub mod error;
 pub mod escaleta;
 pub mod plot;
 pub mod project;
+pub mod sheet_fields;
 pub mod snapshot;
 pub mod snowflake;
 pub mod taxonomy;

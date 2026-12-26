@@ -1,40 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
-import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
-import { AUTOSAVE_DELAY_MS } from "../autosave";
+import { useSynopsisDraft } from "../../binder/useSynopsisDraft";
 
-/**
- * Sinopsis del nodo, encima del texto. Es un metadato de `tree.json` (no del
- * `.md`), así que se guarda con `update_binder_metadata` y su propio debounce.
- */
+/** Sinopsis del nodo, encima del texto. */
 export function SynopsisField({ nodeId }: { nodeId: string }) {
-  const binder = useBinderStoreApi();
-  const stored = useBinder((s) => s.index.nodes[nodeId]?.synopsis ?? "");
-  const [draft, setDraft] = useState(stored);
-  const pending = useRef<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const editing = useRef(false);
+  const { draft, change, onFocus, onBlur } = useSynopsisDraft(nodeId);
   const area = useRef<HTMLTextAreaElement>(null);
-
-  // Cambios llegados de fuera (otro panel, el binder) mientras no se edita aquí.
-  useEffect(() => {
-    if (!editing.current && pending.current === null) setDraft(stored);
-  }, [stored]);
-
   useEffect(() => autoHeight(area.current), [draft]);
-
-  const flush = useRef(() => {});
-  flush.current = () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    const value = pending.current;
-    pending.current = null;
-    if (value !== null && value !== binder.getState().index.nodes[nodeId]?.synopsis) {
-      void binder.getState().updateNodeMetadata([nodeId], { synopsis: value });
-    }
-  };
-
-  useEffect(() => () => flush.current(), []);
 
   return (
     <div className="synopsis mb-7 rounded-xl border border-dashed border-line-strong bg-panel px-4 pt-2.5 pb-2 focus-within:border-accent focus-within:bg-surface-0">
@@ -49,18 +21,9 @@ export function SynopsisField({ nodeId }: { nodeId: string }) {
       placeholder="¿Qué pasa en esta escena? Una o dos frases."
       spellCheck
       lang="es"
-      onFocus={() => (editing.current = true)}
-      onBlur={() => {
-        editing.current = false;
-        flush.current();
-      }}
-      onChange={(event) => {
-        const value = event.target.value;
-        setDraft(value);
-        pending.current = value;
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => flush.current(), AUTOSAVE_DELAY_MS);
-      }}
+      onFocus={onFocus}
+      onBlur={onBlur}
+      onChange={(event) => change(event.target.value)}
       onKeyDown={(event) => {
         // Intro sale al texto; Mayús+Intro añade una línea a la sinopsis.
         if (event.key === "Enter" && !event.shiftKey) {

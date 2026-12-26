@@ -364,6 +364,8 @@ export interface ProjectSummary {
   meta: ProjectMeta;
   indexRebuilt: boolean;
   indexStats: IndexStats | null;
+  /** Carpeta con los originales si al abrir se convirtió desde un formato anterior. */
+  migrationBackup: string | null;
 }
 
 // ---------------------------------------------------------------- Documentos
@@ -655,17 +657,27 @@ export type CommandName = keyof BackendCommands;
 
 export type CharacterRole = "protagonist" | "antagonist" | "secondary" | "minor" | "other";
 
+/** Un atributo (1–5) al empezar y al terminar la historia. */
+export interface ScaleValue {
+  from: number;
+  to: number;
+  /** Qué provoca el cambio. */
+  why: string;
+}
+
+/** Texto, lista, referencia a un nodo de la biblia o escala: lo distingue la forma. */
+export type FieldValue = string | string[] | { nodeId: string } | Record<string, ScaleValue>;
+
+/** Valores por id de campo (ver `sheetTemplates.ts`). */
+export type SheetFields = Record<string, FieldValue>;
+
 /** `bible/characters.json`: una ficha por nodo `character` del binder. */
 export interface CharacterSheet {
   nodeId: string;
   role: CharacterRole;
-  motivation: string;
-  goal: string;
-  conflict: string;
-  arc: string;
-  /** Resumen en una frase (Snowflake, paso 3). */
-  summary: string;
-  notes: string;
+  /** Otros nombres por los que se le conoce. */
+  aliases: string[];
+  fields: SheetFields;
   sceneIds: string[];
   plotLineIds: string[];
 }
@@ -682,7 +694,8 @@ export interface WorldRelation {
 export interface WorldEntry {
   nodeId: string;
   category: WorldCategory;
-  description: string;
+  aliases: string[];
+  fields: SheetFields;
   rules: string;
   relations: WorldRelation[];
   sceneIds: string[];

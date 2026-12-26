@@ -5,10 +5,14 @@ import { childrenOf } from "../../binder/binderModel";
 import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
 import { characterIds, incomingRelations, labelOf, titleOf, WORLD_CATEGORIES, worldIds } from "../storyModel";
 import { useStory, useStoryStoreApi, worldEntriesOf, worldEntryOf } from "../storyStore";
+import { withField, WORLD_TEMPLATES } from "../sheetTemplates";
+import { SheetFieldsForm } from "./SheetFieldsForm";
 import {
+  AliasesField,
   EmptyState,
   FormCard,
   NodeNameInput,
+  OneLineField,
   OpenDocumentButton,
   ScenePicker,
   SelectField,
@@ -106,20 +110,26 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
         </div>
         <OpenDocumentButton nodeId={nodeId} />
       </header>
-      <FormCard title="Ficha">
-        <div className="max-w-xs">
+      <FormCard title="Identidad">
+        <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
           <SelectField
             label="Categoría"
             value={entry.category}
             options={WORLD_CATEGORIES}
             onChange={(category) => update({ category })}
           />
+          <AliasesField value={entry.aliases} onChange={(aliases) => update({ aliases })} />
         </div>
-        <TextField
-          label="Descripción"
-          rows={5}
-          value={entry.description}
-          onChange={(description) => update({ description })}
+        <OneLineField nodeId={nodeId} placeholder="Qué es, en una frase" />
+      </FormCard>
+      <FormCard title="Ficha">
+        <SheetFieldsForm
+          key={entry.category}
+          nodeId={nodeId}
+          template={WORLD_TEMPLATES[entry.category]}
+          fields={entry.fields}
+          stashLabel="de otra categoría"
+          onChange={(id, value) => update({ fields: withField(entry.fields, id, value) })}
         />
         <TextField
           label="Reglas"

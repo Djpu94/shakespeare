@@ -372,7 +372,9 @@ function SceneCast({ nodeId, detailed = false }: { nodeId: string; detailed?: bo
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">{index.nodes[c.nodeId]!.title}</span>
                 <span className="block text-ink-muted">{labelOf(CHARACTER_ROLES, c.role)}</span>
-                {detailed && c.summary && <span className="block text-xs text-ink-muted">{c.summary}</span>}
+                {detailed && index.nodes[c.nodeId]!.synopsis && (
+                  <span className="block text-xs text-ink-muted">{index.nodes[c.nodeId]!.synopsis}</span>
+                )}
               </span>
             </button>
           </li>

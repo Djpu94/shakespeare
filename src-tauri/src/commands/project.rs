@@ -10,7 +10,7 @@ use tauri::State;
 use super::state::{lock_project, AppState, OpenProject};
 use crate::application::error::{AppError, AppResult};
 use crate::application::ports::IndexStats;
-use crate::application::project_service;
+use crate::application::{migration_service, project_service};
 use crate::domain::project::ProjectMeta;
 use crate::infrastructure::fs_repo::{index_path, FsProjectRepo};
 use crate::infrastructure::search_index::SearchIndex;
@@ -24,6 +24,8 @@ pub struct ProjectSummary {
     /// `true` si se reconstruyó el índice al abrir (proyecto nuevo o cambiado fuera de la app).
     pub index_rebuilt: bool,
     pub index_stats: Option<IndexStats>,
+    /// Carpeta con los originales si al abrir se convirtió desde un formato anterior.
+    pub migration_backup: Option<String>,
 }
 
 /// Crea `<parentDir>/<title>.skakespeare/` y lo deja abierto.
@@ -48,7 +50,10 @@ pub async fn open_project(state: State<'_, AppState>, path: String) -> AppResult
     let slot = Arc::clone(&state.project);
     run_blocking(move || {
         let (root, meta) = project_service::open_project(&FsProjectRepo, Path::new(&path))?;
-        activate(&slot, root, meta)
+        let (meta, backup) = migration_service::migrate_project(&FsProjectRepo, &root, meta)?;
+        let mut summary = activate(&slot, root, meta)?;
+        summary.migration_backup = backup.map(|path| path.display().to_string());
+        Ok(summary)
     })
     .await
 }
@@ -80,6 +85,7 @@ fn activate(
         meta,
         index_rebuilt: index_stats.is_some(),
         index_stats,
+        migration_backup: None,
     };
     *lock_project(slot) = Some(OpenProject { root, index });
     Ok(summary)
