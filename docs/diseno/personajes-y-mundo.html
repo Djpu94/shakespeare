@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Personajes y mundo · diseño</title>
+<style>
+:root{--s0:#fffdf8;--s1:#ece4d4;--s2:#e4dac6;--canvas:#f7f3ea;--panel:#f3edde;--line:#ddd2bc;--line2:#c9bca2;--ink:#1b1813;--soft:#3d372d;--muted:#5a5246;--acc:#1f4d3a;--accs:#dce8df;--warn:#80500b;--warns:#fbe8c8;--dan:#953f1f;--dans:#fae3da;--info:#27567f;--infos:#dce8f3;--plum:#4d3f7a;--plums:#ece7f4;--rose:#8e3552;--roses:#f6e0e6;--sans:"Figtree Variable",Figtree,"Segoe UI",system-ui,sans-serif;--serif:"Newsreader Variable",Newsreader,Georgia,serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:60px}
+body{margin:0;background:var(--canvas);color:var(--ink);font:16px/1.6 var(--sans)}
+.doc{max-width:1160px;margin:auto;padding:0 24px 80px}.prose{max-width:74ch}
+nav.top{position:sticky;top:0;z-index:5;background:var(--canvas);border-bottom:1px solid var(--line)}
+nav.top div{max-width:1160px;margin:auto;padding:10px 24px;display:flex;gap:18px;flex-wrap:wrap;font-size:14px}
+nav.top a{color:var(--muted);text-decoration:none}nav.top a:hover{color:var(--acc);text-decoration:underline}
+h1,h2,h3{font-family:var(--serif);line-height:1.2;text-wrap:balance}h1{font-size:40px;margin:48px 0 12px}h2{font-size:29px;margin:64px 0 12px;padding-top:20px;border-top:1px solid var(--line)}h3{font-size:21px;margin:34px 0 8px}
+p,ul,ol{margin:0 0 14px}li{margin-bottom:5px}code{font:13.5px/1.5 Consolas,monospace;background:var(--s1);padding:1px 5px;border-radius:4px}
+pre{background:var(--s0);border:1px solid var(--line);border-radius:8px;padding:14px 16px;overflow:auto;font:13px/1.55 Consolas,monospace;margin:0 0 18px}pre code{background:none;padding:0;font:inherit}
+.tw{overflow-x:auto;margin:0 0 20px}table{border-collapse:collapse;width:100%;font-size:14.5px;line-height:1.45}th,td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}
+.lead{font-size:18px;color:var(--soft)}.note{color:var(--muted);font-size:14.5px}
+.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+/* marco de los mockups */
+.mock{border:1px solid var(--line2);border-radius:10px;overflow:auto;background:var(--s0);margin:16px 0 14px;font-size:13.5px;line-height:1.4;box-shadow:0 8px 24px rgb(60 45 20/.1)}
+.mock button,.mock input,.mock select{font:inherit;color:inherit}.mock button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #3e7cb1;outline-offset:1px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);background:var(--s0);border-radius:7px;padding:5px 10px}.btn.p{background:var(--acc);border-color:var(--acc);color:#fffdf8!important}
+.ghost{border:0;background:none;padding:4px;border-radius:6px;display:inline-grid;place-items:center;color:var(--muted)!important}.ghost:hover{background:var(--s2)}
+.lab{font-size:12px;font-weight:600;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--s0);border-radius:99px;padding:2px 9px;font-size:12.5px;white-space:nowrap}
+button.chip:hover{background:var(--s1)}button.chip[aria-pressed=true]{background:var(--accs);border-color:var(--acc);color:var(--acc);font-weight:600}
+.t-acc{color:var(--acc)}.t-dan{color:var(--dan)}.t-plum{color:var(--plum)}.t-warn{color:var(--warn)}.t-info{color:var(--info)}.t-rose{color:var(--rose)}.t-muted{color:var(--muted)}
+.ref{border:0;background:none;padding:0;color:var(--info)!important;text-decoration:underline;text-decoration-color:#9dbbd6;text-underline-offset:3px}
+.row{display:flex;align-items:center;gap:8px}.grow{flex:1;min-width:0}
+/* 1 binder */
+.m1{display:grid;grid-template-columns:320px minmax(360px,1fr) 250px;min-width:960px;min-height:590px}
+.side{background:var(--s1);border-right:1px solid var(--line);padding:12px 10px}.filters{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 10px}
+.search{display:flex;align-items:center;gap:7px;background:var(--s0);border:1px solid var(--line);border-radius:8px;padding:6px 9px;color:var(--muted)}.search input{border:0;background:none;outline:0;width:100%;color:var(--ink)}
+.tree{list-style:none;margin:0;padding:0}.tree li{margin:0}.nd{display:flex;align-items:center;gap:7px;width:100%;border:0;background:none;text-align:left;padding:5px 7px;border-radius:7px;min-height:30px}.nd:hover{background:var(--s2)}.nd[aria-current=true]{background:var(--s0);font-weight:600}.nd .c{margin-left:auto;color:var(--muted);font-size:12px;font-weight:400}.root{font-weight:600}
+.page{padding:30px 44px;font:17px/1.65 var(--serif);background:var(--s0)}.page h4{font-size:25px;margin:0 0 14px}
+.peek{font:13.5px/1.45 var(--sans);border:1px solid var(--line2);border-radius:10px;background:var(--s0);box-shadow:0 14px 36px rgb(60 45 20/.16);padding:12px;display:grid;grid-template-columns:72px 1fr;gap:12px;max-width:400px;margin:4px 0 14px}
+.insp{background:var(--panel);border-left:1px solid var(--line);padding:14px}.insp h5,.card h5{margin:0 0 8px;font:600 13px var(--sans)}
+.cast{display:flex;gap:8px;align-items:center;padding:5px 0}.av{width:30px;height:30px;border-radius:50%;overflow:hidden;flex:none;background:var(--s2);display:grid;place-items:center}
+/* 2 ficha */
+.m2{display:grid;grid-template-columns:236px 1fr;min-width:900px}.media{background:var(--panel);border-right:1px solid var(--line);padding:16px}.media figure{margin:0 0 14px}.media figcaption{font-size:12.5px;color:var(--muted);margin-top:5px}
+.media svg.pic{display:block;width:100%;border-radius:8px;border:1px solid var(--line)}
+.body{padding:20px 26px 26px}.name{font:600 33px/1.1 var(--serif);margin:0}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:16px 0 18px}.tabs button{border:0;background:none;padding:8px 12px;color:var(--muted);border-bottom:2px solid transparent}.tabs button[aria-selected=true]{color:var(--ink)!important;font-weight:600;border-color:var(--acc)}
+.fs{display:grid;grid-template-columns:1fr 1fr;gap:16px 24px}.f p{margin:3px 0 0;font:15.5px/1.5 var(--serif)}.f.w{grid-column:1/-1}.f .miss{color:var(--muted);font-style:italic}
+.dots{display:inline-flex;gap:8px}.dots b{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--acc)}.dots b.on{background:var(--acc)}.dots b.end{box-shadow:0 0 0 2px var(--s0),0 0 0 4px #b5532f}
+.stat{display:grid;grid-template-columns:90px 90px 1fr;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.stash{margin-top:18px;padding:10px 12px;background:var(--warns);color:var(--warn);border-radius:8px}
+/* 3 mundo */
+.m3{min-width:860px}.hero{position:relative;height:310px}.hero>svg{width:100%;height:100%;display:block}.hero:after{content:"";position:absolute;inset:45% 0 0;background:linear-gradient(transparent,rgb(20 17 12/.78));pointer-events:none}.ht,.pincap,.pin{z-index:1}.ht{position:absolute;left:26px;bottom:18px;color:#fffdf8}.ht .name{font-size:42px;text-shadow:0 1px 8px rgb(0 0 0/.5)}
+.pin{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;border:2px solid #fffdf8;background:var(--acc);color:#fffdf8!important;font-size:12px!important;font-weight:700;padding:0}.pin[aria-pressed=true]{background:#b5532f}
+.pincap{position:absolute;right:18px;bottom:18px;background:var(--s0);border-radius:8px;padding:9px 12px;max-width:270px}
+.gal{display:flex;gap:10px;padding:12px 26px;background:var(--panel);border-bottom:1px solid var(--line)}.gal figure{margin:0;width:140px}.gal figure svg{width:100%;height:74px;border-radius:6px;display:block}.gal figcaption{font-size:12px;color:var(--muted);margin-top:3px}.gal .on svg{outline:2px solid var(--acc);outline-offset:2px}
+.two{display:grid;grid-template-columns:1fr 270px;gap:30px;padding:20px 26px 26px}
+/* 4 editor */
+.m4{min-width:900px;display:grid;grid-template-columns:330px 1fr}.m4>div{padding:18px}.m4>div:first-child{background:var(--panel);border-right:1px solid var(--line)}
+.icons{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:8px 0 12px}.icons button{height:36px;border:1px solid transparent;background:none;border-radius:7px;display:grid;place-items:center}.icons button:hover{background:var(--s2)}.icons button[aria-pressed=true]{border-color:var(--acc);background:var(--s0)}
+.sw{display:flex;gap:7px;margin:6px 0 14px}.sw button{width:26px;height:26px;border-radius:50%;border:3px solid var(--panel);box-shadow:0 0 0 1px var(--line2);background:currentColor}.sw button[aria-pressed=true]{box-shadow:0 0 0 2px var(--ink)}
+.prev{border:1px solid var(--line);background:var(--s0);border-radius:8px;padding:10px}
+.fr{display:grid;grid-template-columns:20px 1fr 120px 118px 28px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}.fr select{border:1px solid var(--line);background:var(--s0);border-radius:6px;padding:3px 5px;width:100%}
+.flow{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px 28px}.flow li{border-top:2px solid var(--acc);padding-top:8px}.flow b{display:block}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(max-width:600px){h1{font-size:31px}h2{font-size:25px}.doc{padding:0 16px 60px}}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="i-anchor" viewBox="0 0 24 24"><path d="M12 6v16"/><path d="m19 13 2-1a9 9 0 0 1-18 0l2 1"/><path d="M9 11h6"/><circle cx="12" cy="4" r="2"/></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/></symbol>
+<symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></symbol>
+<symbol id="i-crown" viewBox="0 0 24 24"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14"/></symbol>
+<symbol id="i-drama" viewBox="0 0 24 24"><path d="M10 11h.01"/><path d="M14 6h.01"/><path d="M18 6h.01"/><path d="M6.5 13.1h.01"/><path d="M22 5c0 9-4 12-6 12s-6-3-6-12q0-3 6-3c6 0 6 1 6 3"/><path d="M17.4 9.9c-.8.8-2 .8-2.8 0"/><path d="M10.1 7.1C9 7.2 7.7 7.7 6 8.6c-3.5 2-4.7 3.9-3.7 5.6 4.5 7.8 9.5 8.4 11.2 7.4.9-.5 1.9-2.1 1.9-4.7"/><path d="M9.1 16.5c.3-1.1 1.4-1.7 2.4-1.4"/></symbol>
+<symbol id="i-earth" viewBox="0 0 24 24"><path d="M21.54 15H17a2 2 0 0 0-2 2v4.54"/><path d="M7 3.34V5a3 3 0 0 0 3 3 2 2 0 0 1 2 2c0 1.1.9 2 2 2a2 2 0 0 0 2-2c0-1.1.9-2 2-2h3.17"/><path d="M11 21.95V18a2 2 0 0 0-2-2 2 2 0 0 1-2-2v-1a2 2 0 0 0-2-2H2.05"/><circle cx="12" cy="12" r="10"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-feather" viewBox="0 0 24 24"><path d="M14.086 18.412A2 2 0 0 1 12.67 19H5v-7.672a2 2 0 0 1 .586-1.414L11.75 3.75a6 6 0 1 1 8.49 8.49z"/><path d="M16 8 2 22"/><path d="M17.488 15H9"/></symbol>
+<symbol id="i-file-text" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+<symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+<symbol id="i-footprints" viewBox="0 0 24 24"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0"/><path d="M16 17h4"/><path d="M4 13h4"/></symbol>
+<symbol id="i-funnel" viewBox="0 0 24 24"><path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z"/></symbol>
+<symbol id="i-grip-vertical" viewBox="0 0 24 24"><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></symbol>
+<symbol id="i-heart" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+<symbol id="i-hourglass" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></symbol>
+<symbol id="i-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+<symbol id="i-key-round" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
+<symbol id="i-lamp" viewBox="0 0 24 24"><path d="M12 12v6"/><path d="M4.077 10.615A1 1 0 0 0 5 12h14a1 1 0 0 0 .923-1.385l-3.077-7.384A2 2 0 0 0 15 2H9a2 2 0 0 0-1.846 1.23Z"/><path d="M8 20a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-landmark" viewBox="0 0 24 24"><path d="M10 18v-7"/><path d="M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M3 22h18"/><path d="M6 18v-7"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></symbol>
+<symbol id="i-lens" viewBox="0 0 24 24"><path d="M15.725 7.296h.01"/><path d="M6 12a6 6 0 0 1 6-6"/><circle cx="12" cy="12" r="10"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z"/><path d="M15 5.764v15"/><path d="M9 3.236v15"/></symbol>
+<symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol>
+<symbol id="i-panel-right" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></symbol>
+<symbol id="i-paw-print" viewBox="0 0 24 24"><circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045q-.64-2.065-2.7-2.705A3.5 3.5 0 0 1 5.5 10Z"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-rose" viewBox="0 0 24 24"><path d="M17 10h-1a4 4 0 1 1 4-4v.534"/><path d="M17 6h1a4 4 0 0 1 1.42 7.74l-2.29.87a6 6 0 0 1-5.339-10.68l2.069-1.31"/><path d="M4.5 17c2.8-.5 4.4 0 5.5.8s1.8 2.2 2.3 3.7c-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2"/><path d="M9.77 12C4 15 2 22 2 22"/><circle cx="17" cy="8" r="2"/></symbol>
+<symbol id="i-scroll-text" viewBox="0 0 24 24"><path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+<symbol id="i-settings-2" viewBox="0 0 24 24"><path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+<symbol id="i-ship" viewBox="0 0 24 24"><path d="M12 2v2"/><path d="M12 9.189V13"/><path d="M19 12V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/><path d="M19.38 19A11.6 11.6 0 0 0 21 13l-8.188-3.639a2 2 0 0 0-1.624 0L3 13.001a11.6 11.6 0 0 0 2.81 7.76"/><path d="M2 20c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1s1.2 1 2.5 1c2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></symbol>
+<symbol id="i-skull" viewBox="0 0 24 24"><path d="m12.5 17-.5-1-.5 1z"/><path d="M15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1z"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="12" r="1"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z"/></symbol>
+<symbol id="i-sword" viewBox="0 0 24 24"><path d="m11 19-6-6"/><path d="m5 21-2-2"/><path d="m8 16-4 4"/><path d="M9.5 17.5 20.414 6.586A2 2 0 0 0 21 5.172V3h-2.172a2 2 0 0 0-1.414.586L6.5 14.5"/></symbol>
+<symbol id="i-swords" viewBox="0 0 24 24"><path d="m13 19 6-6"/><path d="M14.5 17.5 3.586 6.586A2 2 0 0 1 3 5.172V3h2.172a2 2 0 0 1 1.414.586L17.5 14.5"/><path d="m14.828 6.172 2.586-2.586A2 2 0 0 1 18.828 3H21v2.172a2 2 0 0 1-.586 1.414l-2.586 2.586"/><path d="m16 16 4 4"/><path d="m19 21 2-2"/><path d="m5 14 4 4"/><path d="m5 21-2-2"/><path d="M7.5 16.5 4 20"/></symbol>
+<symbol id="i-tent-tree" viewBox="0 0 24 24"><circle cx="4" cy="4" r="2"/><path d="m14 5 3-3 3 3"/><path d="m14 10 3-3 3 3"/><path d="M17 14V2"/><path d="M17 14H7l-5 8h20Z"/><path d="M8 14v8"/><path d="m9 14 5 8"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></symbol>
+<symbol id="i-wand-sparkles" viewBox="0 0 24 24"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/></symbol>
+<symbol id="i-waves" viewBox="0 0 24 24"><path d="M2 12q2.5 2 5 0t5 0 5 0 5 0"/><path d="M2 19q2.5 2 5 0t5 0 5 0 5 0"/><path d="M2 5q2.5 2 5 0t5 0 5 0 5 0"/></symbol>
+<symbol id="face" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><rect width="100" height="100" fill="#b8c6bd"/><path d="M8 100c3-24 20-31 42-31s39 7 42 31z" fill="#26463a"/><path d="M40 60h20v16q-10 8-20 0z" fill="#c99b78"/><ellipse cx="50" cy="44" rx="18" ry="22" fill="#ddb18e"/><path d="M30 44c-3-24 8-31 21-31 14 0 22 9 19 31-3-10-7-15-12-16-9 3-20 1-28 16z" fill="#3b2b20"/><path d="M34 72l16 12 16-12 5 6-21 18-21-18z" fill="#d9cdb5"/></symbol>
+<symbol id="old" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice"><rect width="100" height="100" fill="#d8c7b6"/><path d="M8 100c3-24 20-31 42-31s39 7 42 31z" fill="#4b4a52"/><ellipse cx="50" cy="44" rx="18" ry="22" fill="#d3a686"/><path d="M32 48c0 30 9 36 18 36s18-6 18-36c-6 10-30 10-36 0z" fill="#efeae0"/><path d="M29 33q21-26 42 0v5H29z" fill="#26313d"/></symbol>
+<symbol id="body" viewBox="0 0 200 380" preserveAspectRatio="xMidYMid slice"><rect width="200" height="380" fill="#cbd5cd"/><path d="M0 330q100-22 200 0v50H0z" fill="#a99c82"/><path d="M78 215h18l3 128H76zM104 215h18l3 128h-22z" fill="#38342f"/><path d="M70 342h30v12H66zM102 342h28l5 12h-33z" fill="#211d19"/><path d="M68 98q32-16 64 0l14 128q-46 16-92 0z" fill="#26463a"/><path d="M68 98l-22 88 12 5 22-66zM132 98l22 88-12 5-22-66z" fill="#1f3a30"/><path d="M82 92q18 16 36 0l5 11q-23 20-46 0z" fill="#d9cdb5"/><ellipse cx="100" cy="66" rx="18" ry="23" fill="#ddb18e"/><path d="M80 66c-3-25 8-32 21-32s22 9 19 32c-5-13-9-16-14-16-9 2-19 2-26 16z" fill="#3b2b20"/><path d="M150 188v62" stroke="#6b4d2c" stroke-width="4"/><rect x="140" y="246" width="20" height="26" rx="3" fill="#d99a3e"/></symbol>
+<symbol id="cliff" viewBox="0 0 1100 310" preserveAspectRatio="xMidYMid slice"><rect width="1100" height="310" fill="#d9b98a"/><rect width="1100" height="120" fill="#8ea6ab"/><path d="M0 95q300 55 1100-10v80H0z" fill="#b9b7a0"/><circle cx="240" cy="120" r="30" fill="#f6dfb4"/><rect y="168" width="1100" height="142" fill="#345a62"/><path d="M0 190q90-9 180 0t180 0 180 0 180 0 180 0 200 0M0 232q90-9 180 0t180 0 180 0 180 0" stroke="#6d929a" stroke-width="3" fill="none"/><path d="M560 310l45-88 60-22 30-48 90-22 120 16 195-20v184z" fill="#2d2a26"/><path d="M695 152l90-22 120 16 195-20v26q-200 20-405 0z" fill="#5c6a44"/><path d="M800 134l9-92h30l9 92z" fill="#efe6d4"/><path d="M804 96h40l3 22h-46z" fill="#a34a2b"/><rect x="805" y="24" width="38" height="18" fill="#f3c667"/><path d="M801 24l23-16 23 16z" fill="#2d2a26"/><path d="M805 32L420 0v62z" fill="#f8e6b4" opacity=".28"/><path d="M880 142v-28l26-16 26 16v28z" fill="#d9cdb5"/><path d="M0 310V205h1100v105z" fill="#000" opacity=".22"/></symbol>
+<symbol id="map" viewBox="0 0 280 148" preserveAspectRatio="xMidYMid slice"><rect width="280" height="148" fill="#c5d5d5"/><path d="M110 0q-20 40 14 62t-8 86h164V0z" fill="#e4d6b4" stroke="#80693f" stroke-width="2"/><path d="M150 20q30 30 70 18t60 30M140 120q50-20 140-6" stroke="#a48f63" fill="none"/><path d="M40 40l8 12M52 34l8 12M64 60l8 12" stroke="#345a62" stroke-width="3"/><circle cx="126" cy="66" r="5" fill="#a34a2b"/></symbol>
+<symbol id="lens" viewBox="0 0 280 148" preserveAspectRatio="xMidYMid slice"><rect width="280" height="148" fill="#332c23"/><ellipse cx="140" cy="74" rx="48" ry="62" fill="#e8c978"/><ellipse cx="140" cy="74" rx="34" ry="46" fill="none" stroke="#fff6d8" stroke-width="5"/><ellipse cx="140" cy="74" rx="16" ry="24" fill="#fff6d8"/><path d="M140 12v124M92 74h96" stroke="#7a5a22" stroke-width="3"/></symbol>
+</defs></svg>
+<nav class="top" aria-label="Secciones"><div><a href="#decisiones">Decisiones</a><a href="#datos">Modelo de datos</a><a href="#campos">Campos</a><a href="#menciones">Menciones</a><a href="#flujo">Flujo del binder</a><a href="#m1">Binder</a><a href="#m2">Personaje</a><a href="#m3">Mundo</a><a href="#m4">Iconos y campos</a><a href="#plan">Plan</a></div></nav>
+<main class="doc">
+<h1>Personajes y mundo</h1>
+<p class="lead prose">Diseño del sistema de fichas de skakespeare, sobre el código actual. La ficha sirve a la escena que se está escribiendo: lo que no ayude a escribirla o a no contradecirse queda fuera de la vista.</p>
+
+<section id="decisiones"><h2>Decisiones</h2>
+<div class="tw"><table><thead><tr><th>Decisión</th><th>Motivo</th></tr></thead><tbody>
+<tr><td><b>JSON en disco; SQLite solo como índice</b></td><td>Ya funciona así: el proyecto se puede copiar, comparar y versionar, y el índice se reconstruye. Pasar las fichas a una base relacional rompería eso sin ganar nada a este tamaño.</td></tr>
+<tr><td><b>Los campos los define una plantilla, no el código</b></td><td>Un rol o categoría es una lista de campos. Añadir «Deuda» a tus antagonistas no exige una versión nueva de la app.</td></tr>
+<tr><td><b>Cambiar de rol nunca borra</b></td><td>En una saga, el secundario acaba siendo antagonista. Lo que no encaja en el rol nuevo se aparta y se recupera.</td></tr>
+<tr><td><b>Rol y categoría son filtros, no carpetas</b></td><td>Las carpetas quedan libres para lo tuyo («Familia Rivas», «Libro 2»). Obligar a carpetas por rol haría mover fichas cada vez que un personaje cambia.</td></tr>
+<tr><td><b>Un dato vive en un solo sitio</b></td><td>El resto de pantallas lo enlaza. Es la defensa principal contra las fichas infladas.</td></tr>
+</tbody></table></div>
+<h3>De dónde partimos</h3>
+<p class="prose">Ya existen los cinco roles, las siete categorías, las fichas colgadas de un nodo del binder y las colecciones inteligentes. Faltan los campos por tipo, las imágenes, los iconos propios y las menciones. Además hay tres duplicidades que conviene resolver antes de crecer:</p>
+<ul class="prose"><li><b>Notas:</b> cada personaje tiene un campo «Notas» y también su documento <code>.md</code>. Queda solo el documento, que ya tiene el editor completo y versiones. Lo escrito en el campo se añade al final.</li>
+<li><b>«En una frase» y sinopsis:</b> son lo mismo. Queda la sinopsis del nodo, que ya se ve en el Corkboard y el Outliner.</li>
+<li><b>Relaciones:</b> hoy solo las guarda Mundo, y en un sentido. Pasan a un archivo común que las dos fichas leen.</li></ul></section>
+
+<section id="datos"><h2>Modelo de datos</h2>
+<pre><code>mi-novela.skakespeare/
+├── binder/tree.json          nodo: id, título, sinopsis, etiquetas  <b>+ icon</b>
+├── binder/docs/&lt;id&gt;.md       notas largas de la ficha (editor completo)
+├── bible/characters.json     rol, valores de campos, imágenes       (ampliado)
+├── bible/world.json          categoría, valores, galería            (ampliado)
+├── <b>bible/templates.json</b>      campos, secciones e icono de cada rol y categoría
+├── <b>bible/relations.json</b>      un vínculo = un registro, visible desde ambos lados
+├── <b>media/media.json</b>          pie de foto, crédito, tamaño y texto alternativo
+├── <b>media/&lt;hash&gt;.webp</b>        la imagen, copiada dentro del proyecto
+└── .cache/                   índice SQLite y miniaturas (se regeneran)</code></pre>
+<p class="prose">Los identificadores no cambian nunca y el nombre es siempre el título del nodo, como ahora. Así, renombrar a un personaje no obliga a reescribir ninguna ficha.</p>
+<h3>Plantilla y ficha</h3>
+<pre><code>// bible/templates.json
+{ "formatVersion": 2,
+  "fields": [
+    { "id": "want",  "label": "Meta",   "type": "text",  "max": 280,
+      "hint": "Qué quiere conseguir, en concreto" },
+    { "id": "limits", "label": "Límites", "type": "list",
+      "hint": "Lo que nunca haría… hasta que lo hace" },
+    { "id": "mentor", "label": "Mentor", "type": "ref", "to": ["character"] },
+    { "id": "stats",  "label": "Atributos", "type": "scale", "max": 5,
+      "axes": ["Cuerpo", "Mente", "Voluntad", "Encanto"], "arc": true } ],
+  "templates": [
+    { "id": "character.protagonist", "icon": { "name": "star", "tone": "accent" },
+      "sections": [
+        { "tab": "essence", "fields": [ { "id": "want", "show": "always" },
+                                         { "id": "limits", "show": "suggested" } ] } ] } ] }
+
+// bible/characters.json: solo se guardan los campos con valor
+{ "nodeId": "c-mateo", "role": "protagonist", "aliases": ["Mateo", "el nuevo"],
+  "fields": { "want": "Encender el faro antes del temporal",
+              "limits": ["Mentir a su hermana"],
+              "stats": { "Voluntad": { "from": 2, "to": 5, "why": "Se queda" } } },
+  "media": { "portrait": { "asset": "9f3a…", "crop": [0.2, 0.05, 0.6] },
+             "fullBody": { "asset": "c71e…" } } }
+
+// bible/relations.json
+{ "id": "r-1", "from": "c-mateo", "to": "c-isidro",
+  "label": "aprende de", "inverse": "enseña a", "tension": "Le oculta el naufragio" }</code></pre>
+<p class="prose"><b>Seis tipos de campo:</b> texto, lista, opción, escala, referencia y fecha de la historia. Con más tipos, crear un campo pasaría a ser una tarea en sí misma.</p>
+<p class="prose"><b>Compatibilidad:</b> el formato pasa de la versión 1 a la 2. Una versión antigua de la app debe rechazar el proyecto en vez de abrirlo y perder los campos nuevos, y esa comprobación ya existe. Motivación, meta, conflicto y arco se convierten en campos con el mismo contenido.</p>
+<h3>Imágenes</h3>
+<ul class="prose"><li>Se copian al proyecto. Un enlace a <code>Descargas</code> se rompe en meses, y una saga dura años.</li>
+<li>El nombre es el hash del contenido: usar la misma imagen en tres fichas ocupa una vez.</li>
+<li>Se aceptan JPG, PNG y WebP. Se reduce el lado mayor a 2400 px y se quitan los metadatos, que pueden incluir la ubicación. No se admite SVG, porque puede llevar código.</li>
+<li>En las listas se cargan solo miniaturas. En Tauri hay que activar <code>protocol-asset</code>, con acceso limitado a la carpeta <code>media/</code> del proyecto abierto.</li></ul></section>
+
+<section id="campos"><h2>Campos por rol y categoría</h2>
+<p class="prose"><b>Base, igual para todos los personajes:</b> nombre, alias, una frase, rol, imágenes, relaciones y escenas. Cada rol añade solo lo que cambia cómo se escribe:</p>
+<div class="tw"><table><thead><tr><th>Rol</th><th>Siempre visibles</th><th>Sugeridos (con «Añadir campo»)</th></tr></thead><tbody>
+<tr><td><b>Protagonista</b></td><td>Meta · Necesidad · Herida o mentira · Arco · Voz</td><td>Límites · Atributos · Contradicción · Secreto · Ganchos de escena</td></tr>
+<tr><td><b>Antagonista</b></td><td>Meta · Por qué cree tener razón · Ventaja · Qué línea cruza · Voz</td><td>Debilidad · Espejo del protagonista · Límites · Atributos · Ganchos</td></tr>
+<tr><td><b>Secundario</b></td><td>Función en la trama · Qué quiere · Voz</td><td>Arco · Lealtad · Secreto · Ganchos</td></tr>
+<tr><td><b>Episódico</b></td><td>Rasgo que se recuerda · Qué aporta a la escena</td><td>Voz · Aspecto</td></tr>
+<tr><td><b>Otros</b></td><td>Qué es · Función</td><td>Cualquiera (animales, voces, dioses, narradores)</td></tr></tbody></table></div>
+<p class="prose"><b>Base de mundo:</b> nombre, alias, una frase, categoría, imágenes, relaciones, escenas y <b>reglas</b>, lo que la historia no puede romper.</p>
+<div class="tw"><table><thead><tr><th>Categoría</th><th>Siempre visibles</th><th>Sugeridos</th></tr></thead><tbody>
+<tr><td><b>Lugar</b></td><td>Lo que se percibe al llegar · Qué ocurre aquí · Dentro de (lugar)</td><td>Quién manda · Peligros · Cómo cambia</td></tr>
+<tr><td><b>Cultura</b></td><td>Qué valoran · Qué castigan · Costumbre visible en escena</td><td>Habla y nombres · Creencias · Conflicto interno</td></tr>
+<tr><td><b>Organización</b></td><td>Qué dice querer · Qué quiere de verdad · Quién la dirige</td><td>Medios · Rangos · Enemigos</td></tr>
+<tr><td><b>Magia / tecnología</b></td><td>Qué permite · Qué cuesta · Qué no puede hacer</td><td>Quién la usa · Fallos · Origen</td></tr>
+<tr><td><b>Historia</b></td><td>Cuándo · Qué pasó · Qué se cree que pasó</td><td>Consecuencias hoy · Testigos</td></tr>
+<tr><td><b>Objeto</b></td><td>Qué es · Quién lo tiene · Por qué importa</td><td>Aspecto · Recorrido por la trama · Límites</td></tr>
+<tr><td><b>Otros</b></td><td>Descripción</td><td>Cualquiera</td></tr></tbody></table></div>
+<h3>Atributos sin convertirlo en un juego</h3>
+<p class="prose">Un «14 en Carisma» no ayuda a escribir una frase. La escala va de 1 a 5, guarda un <b>inicio y un final</b> y pide el motivo del cambio. Así el atributo resume el arco. Está apagada salvo que la añadas.</p>
+<h3>Cómo se evita la ficha inflada</h3>
+<ol class="prose"><li><b>Como mucho cinco campos visibles al empezar.</b> El resto espera en «Añadir campo».</li>
+<li><b>Lo vacío no ocupa sitio</b> al leer, y no hay porcentaje de ficha completa: premiaría rellenar en vez de escribir.</li>
+<li><b>Límite suave de 280 caracteres</b> por campo. Al pasarlo, se ofrece llevar el texto al documento de notas.</li>
+<li><b>Se enlaza, no se copia.</b> El líder de una organización es una referencia a su ficha.</li>
+<li><b>La ficha crece cuando la historia lo pide.</b> Si un episódico aparece en tres escenas, se propone pasarlo a secundario. Una vez, y se puede descartar.</li></ol></section>
+
+<section id="menciones"><h2>Menciones y referencias cruzadas</h2>
+<p class="prose">Al escribir <code>@</code> salen los personajes y con <code>#</code> el mundo. El selector busca por nombre y alias, y permite crear la ficha al vuelo. En el manuscrito queda texto normal, sin signos:</p>
+<pre><code>Escribes   @mat ↵                  Se lee     Mateo subió el último tramo.
+En el .md  [Mateo](sk:c-mateo) subió el último tramo.
+Al compilar se quita el enlace y queda solo el texto.</code></pre>
+<ul class="prose"><li><b>El texto visible es tuyo:</b> puede ser «el farero» y apuntar a Isidro.</li>
+<li><b>Nadie tiene que usar <code>@</code>.</b> La app también encuentra nombres y alias escritos a mano y los presenta como <i>detectados</i>. Un gesto los confirma o los ignora. Es importante con nombres que también son palabras, como «Mar» o «Rosa».</li>
+<li><b>Renombrar</b> actualiza las fichas al instante. En la prosa se muestra la lista de apariciones y tú decides, porque un cambio automático rompería apodos y diálogos.</li>
+<li><b><code>#</code> al inicio de línea</b> seguido de espacio sigue siendo un título. La mención exige una letra pegada.</li></ul>
+<p class="prose">Las apariciones de cada ficha se calculan sumando menciones, punto de vista, celdas del Plot Grid y escenas añadidas a mano. El índice guarda una tabla <code>mentions(node_id, target_id, source, count)</code>, que se puede regenerar siempre.</p></section>
+
+<section id="flujo"><h2>Flujo en el binder</h2>
+<ol class="flow"><li><b>1. Aparece en el borrador</b>Escribes «Isidro» o seleccionas el nombre y eliges «Crear personaje». Nace con rol Episódico y sin salir de la escena.</li>
+<li><b>2. Se consulta sin irse</b>Barra espaciadora en el binder, o clic en la mención, abre la vista rápida: retrato, frase, voz y límites. <kbd>Esc</kbd> vuelve al texto.</li>
+<li><b>3. Se trabaja al lado</b>Ctrl+clic abre la ficha en el panel dividido, con el borrador a la vista.</li>
+<li><b>4. Vuelve a la escena</b>El inspector enseña el reparto de la escena abierta. Los ganchos de cada ficha se pueden soltar en la escaleta.</li></ol>
+<h3>Organización</h3>
+<ul class="prose"><li><b>Carpetas libres y filtros arriba.</b> El filtro mantiene las carpetas que contienen resultados, para no perder el sitio. Varios roles se suman; rol y etiqueta se cruzan.</li>
+<li><b>Filtros que se guardan:</b> «Antagonistas vivos» pasa a ser una colección inteligente. Ya existen; hay que añadirles las reglas de rol y categoría.</li>
+<li><b>Icono por orden de prioridad:</b> el propio de la ficha, después el de su rol o categoría y, por último, el de su tipo. Cambiar el del rol actualiza todas las fichas que no tengan uno propio.</li>
+<li><b>El icono viaja:</b> es el mismo en árbol, pestañas, menciones, Corkboard y buscador. Forma y color van juntos, para no depender solo del color.</li></ul>
+<h3>Qué se sincroniza</h3>
+<div class="tw"><table><thead><tr><th>Si cambias…</th><th>Ocurre</th></tr></thead><tbody>
+<tr><td>El nombre en el binder o la ficha</td><td>Cambia en todas las vistas. En la prosa se ofrece revisar.</td></tr>
+<tr><td>El rol</td><td>Cambian icono, filtros y campos. Los valores sobrantes se apartan.</td></tr>
+<tr><td>Una relación</td><td>Se ve en las dos fichas.</td></tr>
+<tr><td>Una ficha a la papelera</td><td>Las menciones quedan como texto. Al restaurarla, vuelven a enlazar.</td></tr></tbody></table></div></section>
+
+<section><h2>Mockups</h2><p class="note prose">Funcionan: prueba los filtros, el rol, las pestañas, los puntos de la imagen y el selector de iconos. Los nombres e imágenes son de ejemplo.</p>
+<h3 id="m1">1. Binder con iconos y filtros</h3>
+<div class="mock"><div class="m1">
+<aside class="side" aria-label="Binder"><div class="row"><b class="grow">Binder</b><button class="ghost" aria-label="Nuevo"><svg class="i " aria-hidden="true"><use href="#i-plus"/></svg></button><button class="ghost" aria-label="Iconos y campos"><svg class="i " aria-hidden="true"><use href="#i-settings-2"/></svg></button></div>
+<label class="search" style="margin-top:8px"><svg class="i " aria-hidden="true"><use href="#i-search"/></svg><input id="q" placeholder="Nombre o alias" aria-label="Filtrar por nombre o alias"></label>
+<div class="filters" id="filters"></div><ul class="tree" id="tree"></ul>
+<button class="chip" id="save" hidden><svg class="i " aria-hidden="true"><use href="#i-funnel"/></svg> Guardar como colección</button></aside>
+<div class="page"><h4>Escena 1: La llegada al faro</h4><p>El vapor de la tarde se había condensado sobre el vidrio de la linterna. <button class="ref" style="font:inherit">Mateo</button> ajustó el cuello de su abrigo de lana.</p>
+<p style="margin-bottom:6px"><button class="ref" style="font:inherit" id="peekbtn" aria-expanded="true">El farero viejo</button> lo esperaba arriba, inmóvil junto al ventanal.</p>
+<div class="peek" id="peek"><svg style="width:72px;height:84px;border-radius:8px"><use href="#old"/></svg><div><div class="row"><svg class="i t-plum" aria-hidden="true"><use href="#i-user"/></svg><b>Isidro</b><span class="t-muted">Secundario</span></div><p style="margin:3px 0 6px">Guarda el faro y un naufragio que no declaró.</p><div><span class="lab">Voz</span> Frases cortas. Nunca pregunta.</div><div><span class="lab">Límite</span> No habla del Santa Olalla.</div><div class="row" style="margin-top:8px"><button class="btn"><svg class="i " aria-hidden="true"><use href="#i-panel-right"/></svg> Abrir al lado</button></div></div></div>
+<p>—Llegas tarde —dijo el anciano, sin apartar los ojos de la espuma.</p></div>
+<aside class="insp" aria-label="Inspector"><h5>En esta escena</h5>
+<div class="cast"><span class="av"><svg width="30" height="30"><use href="#face"/></svg></span><div class="grow"><b>Mateo</b><div class="t-muted">Punto de vista</div></div><svg class="i t-acc" aria-hidden="true"><use href="#i-star"/></svg></div>
+<div class="cast"><span class="av"><svg width="30" height="30"><use href="#old"/></svg></span><div class="grow"><b>Isidro</b><div class="t-muted">2 menciones</div></div><svg class="i t-plum" aria-hidden="true"><use href="#i-user"/></svg></div>
+<div class="cast"><span class="av t-info"><svg class="i " aria-hidden="true"><use href="#i-house"/></svg></span><div class="grow"><b>El faro</b><div class="t-muted">Lugar</div></div></div>
+<h5 style="margin-top:18px">Detectado en el texto</h5><p>¿«Santa Olalla» es el barco?</p><div class="row"><button class="btn">Enlazar</button><button class="btn">Ignorar</button></div>
+<h5 style="margin-top:20px">Ganchos sin usar</h5><p>Isidro reconoce el apellido de Mateo.</p></aside></div></div>
+<p class="prose">Los filtros enseñan icono y número para caber en una columna estrecha; el nombre sale al pasar el ratón y se queda escrito al activarlos. La vista rápida muestra <b>voz y límites</b>, lo que se consulta a mitad de un diálogo, y no la biografía.</p>
+
+<h3 id="m2">2. Ficha de personaje</h3>
+<div class="mock"><div class="m2"><div class="media">
+<figure><svg class="pic" style="height:204px"><use href="#face"/></svg><figcaption class="row"><span class="grow">Retrato</span><button class="ghost" aria-label="Encuadrar retrato"><svg class="i " aria-hidden="true"><use href="#i-crop"/></svg></button></figcaption></figure>
+<figure><svg class="pic" style="height:330px"><use href="#body"/></svg><figcaption>Cuerpo completo. Abrigo de su padre, dos tallas grande.</figcaption></figure>
+<button class="btn"><svg class="i " aria-hidden="true"><use href="#i-upload"/></svg> Añadir imagen</button></div>
+<div class="body"><div class="row"><span id="ricon"></span><h4 class="name grow">Mateo Rivas</h4><label class="row"><span class="lab">Rol</span><select id="role" class="btn"></select></label></div>
+<p style="font:17px/1.45 var(--serif);margin:8px 0">Un aprendiz que acepta el faro para no volver a casa.</p>
+<div class="row" style="flex-wrap:wrap"><span class="t-muted">Alias</span><span class="chip">Mateo</span><span class="chip">el nuevo</span><span class="chip"><svg class="i " aria-hidden="true"><use href="#i-file-text"/></svg> 14 escenas</span></div>
+<div class="tabs" role="tablist" id="tabs"></div><div id="panel" role="tabpanel"></div></div></div></div>
+<p class="prose">Las imágenes están siempre a la vista porque los detalles físicos son la contradicción más común en una novela larga. El retrato es un encuadre y puede salir de la misma imagen que el cuerpo entero. Las pestañas siguen las preguntas del autor: <b>quién es, cómo suena, con quién choca y dónde sale</b>. «Notas» abre su documento de siempre.</p>
+
+<h3 id="m3">3. Entrada de la biblia de mundo</h3>
+<div class="mock"><div class="m3"><div class="hero" id="hero"><svg role="img" aria-label="Un faro sobre un acantilado al atardecer"><use href="#cliff" id="heroimg"/></svg><div class="ht"><div class="row"><svg class="i " aria-hidden="true"><use href="#i-house"/></svg> Lugar · dentro de Costa de San Juan</div><div class="name">El faro</div></div><span id="pins"></span><div class="pincap" id="cap" aria-live="polite"></div></div>
+<div class="gal" id="gal"></div>
+<div class="two"><div class="fs"><div class="f w"><span class="lab">Lo que se percibe al llegar</span><p>Salitre, queroseno y un zumbido grave que se nota en los dientes antes de oírse.</p></div><div class="f"><span class="lab">Qué ocurre aquí</span><p>La lámpara debe encenderse antes de las seis.</p></div><div class="f"><span class="lab">Cómo cambia</span><p>En el acto III, la luz queda apagada por decisión propia.</p></div>
+<div class="f w" style="background:var(--dans);color:var(--dan);border-radius:8px;padding:10px 13px"><b class="row"><svg class="i " aria-hidden="true"><use href="#i-lock"/></svg> Reglas</b><p>Solo hay una escalera. Con temporal, nadie puede llegar ni salir.</p></div></div>
+<aside><b>Relaciones</b><p style="margin:6px 0 16px"><button class="ref">Isidro</button> lo guarda<br><button class="ref">Cofradía de San Juan</button> lo paga<br><button class="ref">Lente de Fresnel</button> está aquí</p><b>Aparece en</b><p style="margin:6px 0 0"><button class="ref">Escena 1: La llegada</button><br><button class="ref">Escena 3: El cuaderno</button><br><span class="t-muted">y 9 escenas más</span></p></aside></div></div></div>
+<p class="prose">La imagen principal cumple tres usos: <b>paisaje</b> para recordar el tono, <b>mapa</b> con puntos que llevan a otras fichas y <b>objeto</b> con partes señaladas. Los puntos se guardan en porcentaje, así no se mueven al cambiar de tamaño. Un degradado bajo el título lo mantiene legible con cualquier imagen. Si no hay ninguna, no queda un hueco: la cabecera se reduce al icono y al título.</p>
+
+<h3 id="m4">4. Iconos y campos</h3>
+<div class="mock"><div class="m4"><div><b>Icono</b><div class="row" style="margin-top:8px" id="scope"></div>
+<label class="search" style="margin-top:10px"><svg class="i " aria-hidden="true"><use href="#i-search"/></svg><input id="iq" placeholder="barco, corona, luna…" aria-label="Buscar icono"></label><div class="icons" id="icons"></div>
+<span class="lab">Color</span><div class="sw" id="sw"></div>
+<button class="btn"><svg class="i " aria-hidden="true"><use href="#i-upload"/></svg> Subir imagen</button><p class="note" style="margin:6px 0 14px">PNG, JPG o WebP. Se recorta en cuadrado.</p>
+<span class="lab">Así se verá</span><div class="prev" id="prev"></div></div>
+<div><div class="row"><b class="grow">Campos del Antagonista</b><button class="btn" id="addf"><svg class="i " aria-hidden="true"><use href="#i-plus"/></svg> Nuevo campo</button></div><p class="note" style="margin:4px 0 10px">Afecta a 3 fichas. Quitar un campo lo oculta; no borra lo escrito.</p>
+<div class="fr lab"><span></span><span>Campo</span><span>Tipo</span><span>Se muestra</span><span></span></div><div id="fl"></div>
+<div class="row" style="justify-content:flex-end;margin-top:18px"><button class="btn">Cancelar</button><button class="btn p">Guardar cambios</button></div></div></div></div>
+<p class="prose">Icono y campos comparten ventana porque se deciden a la vez, al definir un tipo de ficha. El primer control elige el <b>alcance</b>: así nadie cambia veinte iconos cuando quería cambiar uno. Los colores son siete tonos de la app y no un selector libre, para que se lean también en los temas sepia y noche.</p></section>
+
+<section id="plan"><h2>Plan de construcción</h2>
+<div class="tw"><table><thead><tr><th>Fase</th><th>Qué entrega</th><th>Por qué en este orden</th></tr></thead><tbody>
+<tr><td><b>1. Plantillas y campos</b></td><td>Formato 2, conversión de fichas, campos por rol y categoría, valores apartados</td><td>Todo lo demás se apoya aquí. Lleva copia de seguridad previa.</td></tr>
+<tr><td><b>2. Iconos y filtros</b></td><td>Icono por rol, categoría o ficha; filtros; reglas en colecciones</td><td>Poco riesgo y se nota desde el primer día.</td></tr>
+<tr><td><b>3. Imágenes</b></td><td>Retrato, cuerpo completo, cabecera, galería y puntos</td><td>Necesita permisos nuevos en Tauri y limpieza de archivos sin uso.</td></tr>
+<tr><td><b>4. Relaciones y menciones</b></td><td><code>@</code>, <code>#</code>, vista rápida, reparto de la escena y detección</td><td>Es lo más valioso y lo más delicado, porque toca el editor y el compilador.</td></tr>
+<tr><td><b>5. Editor de plantillas</b></td><td>Campos propios y copia de fichas entre libros de una saga</td><td>Conviene diseñarlo después de usar las plantillas incluidas.</td></tr></tbody></table></div>
+<h3>Riesgos que vigilar</h3>
+<ul class="prose"><li><b>Versiones:</b> las instantáneas cubren hoy los documentos, no las fichas. Antes de convertir hay que guardar copia de <code>bible/</code>.</li>
+<li><b>Peso:</b> cada guardado reescribe el archivo de fichas completo. Bien para cientos de fichas; si una saga lo nota, se separa en un archivo por ficha sin cambiar el modelo.</li>
+<li><b>Detección de nombres:</b> demasiados avisos falsos harían que se ignorase entera. Empieza apagada para nombres de menos de cuatro letras.</li></ul>
+<h3>Lo que queda fuera a propósito</h3><p class="prose">Grafo de relaciones, tiradas de dados, generación automática de fichas y edición de mapas. Lucen en una demostración, pero ninguno ayuda a escribir la escena siguiente.</p></section>
+</main>
+<script>
+const $=s=>document.querySelector(s),ic=(n,c='')=>`<svg class="i ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const T={accent:'t-acc',danger:'t-dan',plum:'t-plum',warn:'t-warn',info:'t-info',rose:'t-rose',neutral:'t-muted'};
+const K={protagonist:['Protagonista','star','accent'],antagonist:['Antagonista','swords','danger'],secondary:['Secundario','user','plum'],minor:['Episódico','footprints','warn'],other:['Otros','paw-print','neutral'],
+place:['Lugar','map-pin','info'],culture:['Cultura','drama','rose'],organization:['Organización','landmark','plum'],system:['Magia / tecnología','wand-sparkles','accent'],history:['Historia','hourglass','warn'],object:['Objeto','key-round','danger']};
+// 1. binder
+const tree=[['Personajes','users','plum',[['Mateo Rivas','protagonist'],['Capitana Oria','antagonist','anchor'],['El armador','antagonist'],['Voz del temporal','antagonist'],['Familia Rivas',null,null,[['Lucía','secondary'],['El padre','minor']]],['Isidro','secondary',null,null,'farero viejo'],['Cartero','minor'],['Perro del muelle','other']]],
+['Mundo','earth','info',[['Costa de San Juan',null,null,[['El faro','place','house'],['Los bajíos','place','waves']]],['Cofradía de San Juan','organization'],['Fiesta de las redes','culture'],['Luz de Fresnel','system'],['Naufragio del Santa Olalla','history','ship'],['Llave de la linterna','object']]]];
+const on=new Set();let q='';
+const leaves=l=>l.flatMap(n=>n[3]?leaves(n[3]):[n]);
+const ok=n=>(!on.size||on.has(n[1]))&&(n[0]+' '+(n[4]||'')).toLowerCase().includes(q);
+function rows(l,d){return l.map(n=>{if(n[3]){const k=leaves(n[3]).filter(ok);return k.length?`<li><button class="nd" style="padding-left:${d*15+7}px">${ic('chevron-down','t-muted')}${ic('folder','t-warn')}${n[0]}<span class="c">${k.length}</span></button><ul class="tree">${rows(n[3],d+1)}</ul></li>`:''}
+if(!ok(n))return'';const k=K[n[1]];return`<li><button class="nd" style="padding-left:${d*15+27}px" title="${k[0]}"${n[0]=='Isidro'?' aria-current="true"':''}>${ic(n[2]||k[1],T[k[2]])}${n[0]}</button></li>`}).join('')}
+function draw(){$('#tree').innerHTML=tree.map(r=>{const k=leaves(r[3]).filter(ok);return k.length?`<li><button class="nd root">${ic('chevron-down','t-muted')}${ic(r[1],T[r[2]])}${r[0]}<span class="c">${k.length}</span></button><ul class="tree">${rows(r[3],1)}</ul></li>`:''}).join('')||'<li style="padding:8px">Nada coincide. Quita algún filtro.</li>';
+const all=tree.flatMap(r=>leaves(r[3]));const G=[['Personajes',0,5],['Mundo',5,11]];$('#filters').innerHTML=G.map(([g,a,b])=>`<span class="lab" style="flex-basis:100%">${g}</span>`+Object.entries(K).slice(a,b).map(([id,k])=>`<button class="chip" data-k="${id}" aria-pressed="${on.has(id)}" title="${k[0]}" aria-label="${k[0]}">${ic(k[1],T[k[2]])}${on.has(id)?k[0]+' ':''}${all.filter(n=>n[1]==id).length}</button>`).join('')).join('');$('#save').hidden=!on.size&&!q}
+$('#filters').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=b.dataset.k;on.has(k)?on.delete(k):on.add(k);draw();$(`#filters [data-k=${k}]`).focus()};
+$('#q').oninput=e=>{q=e.target.value.toLowerCase();draw()};draw();
+$('#peekbtn').onclick=e=>{const p=$('#peek');const h=p.style.display=='none';p.style.display=h?'':'none';e.target.setAttribute('aria-expanded',h)};
+// 2. ficha
+const F={want:['Meta','Encender el faro antes del temporal del día 20.'],need:['Necesidad','Dejar de huir y pedir ayuda.'],wound:['Herida o mentira','«Si me quedo en un sitio, alguien muere.»'],arc:['Arco','De obedecer el reglamento a romperlo por los demás.',1],why:['Por qué cree tener razón',''],edge:['Ventaja',''],line:['Qué línea cruza',''],func:['Función en la trama','Aprendiz: aprende las reglas a la vez que el lector.'],trait:['Rasgo que se recuerda','Cuenta los escalones en voz baja.'],adds:['Qué aporta a la escena',''],what:['Qué es',''],voice:['Voz','Pregunta para ganar tiempo. Nunca dice «miedo», dice «frío».',1]};
+const R={protagonist:['want','need','wound','arc','voice'],antagonist:['want','why','edge','line','voice'],secondary:['func','want','voice'],minor:['trait','adds'],other:['what','func']};
+const TABS={ess:'Esencia',voice:'Voz y límites',stats:'Atributos',rel:'Relaciones',scenes:'Escenas y ganchos',notes:'Notas'};let role='protagonist',tab='ess';
+$('#role').innerHTML=Object.keys(R).map(k=>`<option value="${k}">${K[k][0]}</option>`).join('');
+const dots=(a,b)=>`<span class="dots" role="img" aria-label="Empieza en ${a} y termina en ${b}, de 5">${[1,2,3,4,5].map(i=>`<b class="${i<=a?'on':''} ${i==b?'end':''}"></b>`).join('')}</span>`;
+const f=(l,v,w)=>`<div class="f ${w?'w':''}"><span class="lab">${l}</span><p class="${v?'':'miss'}">${v||'Sin escribir'}</p></div>`;
+const add=`<div style="margin-top:18px"><button class="btn">${ic('plus')} Añadir campo</button></div>`;
+const P={ess(){const out=['want','need','wound','arc'].filter(k=>!R[role].includes(k));return`<div class="fs">${R[role].map(k=>f(...F[k])).join('')}</div>${add}${out.length?`<div class="stash">${ic('layers')} <b>${out.length} ${out.length==1?'campo guardado':'campos guardados'} de otro rol:</b> ${out.map(k=>F[k][0]).join(', ')}. No se ha borrado nada.</div>`:''}`},
+voice:()=>`<div class="fs">${f(...F.voice)}${f('Frase que solo diría él','«¿Eso cuenta como temporal o solo como viento?»',1)}${f('Nunca haría','Mentir a su hermana. Tocar la lámpara sin guantes.')}${f('Hasta que…','Capítulo 11: le escribe que todo va bien.')}</div>`,
+stats:()=>`<p class="t-muted">Relleno: cómo empieza. Con aro: cómo termina.</p>${[['Cuerpo',2,3,'El trabajo lo endurece'],['Mente',4,4,'Observa bien; no cambia'],['Voluntad',2,5,'Se queda cuando todos se van'],['Encanto',3,2,'Deja de caer bien a todos']].map(s=>`<div class="stat"><b>${s[0]}</b>${dots(s[1],s[2])}<span>${s[3]}</span></div>`).join('')}`,
+rel:()=>[['old','Isidro','aprende de','Le oculta el naufragio'],['','Capitana Oria','le debe dinero a','Ella sabe por qué huyó'],['','Lucía','hermano de','Le escribe cartas que él no contesta']].map(r=>`<div class="stat" style="grid-template-columns:34px 210px 1fr"><span class="av">${r[0]?'<svg width="30" height="30"><use href="#old"/></svg>':ic(r[1]=='Lucía'?'user':'anchor',r[1]=='Lucía'?'t-plum':'t-dan')}</span><span>${r[2]} <button class="ref">${r[1]}</button></span><span>${r[3]}</span></div>`).join(''),
+scenes:()=>`<div class="fs"><div class="f"><span class="lab">Aparece en 14 escenas</span><p><button class="ref" style="font:inherit">1. La llegada al faro</button><br><button class="ref" style="font:inherit">2. El primer encuentro</button><br><button class="ref" style="font:inherit">3. El cuaderno de bitácora</button></p></div><div class="f"><span class="lab">Ganchos sin usar</span><p>Encuentra su apellido en el cuaderno.<br>Tiene que elegir entre la luz y el bote.</p></div></div>`,
+notes:()=>`<p style="font:16px/1.6 var(--serif);max-width:60ch">Aquí se abre el documento del personaje con el editor completo: biografía, pruebas de voz, descartes. Tiene sus propias versiones.</p>`};
+function sheet(){$('#ricon').innerHTML=ic(K[role][1],T[K[role][2]]);$('#tabs').innerHTML=Object.entries(TABS).map(([k,v])=>`<button role="tab" data-t="${k}" aria-selected="${k==tab}" tabindex="${k==tab?0:-1}">${v}</button>`).join('');$('#panel').innerHTML=P[tab]()}
+$('#role').onchange=e=>{role=e.target.value;sheet()};$('#tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b){tab=b.dataset.t;sheet();$('#tabs [aria-selected=true]').focus()}};
+$('#tabs').onkeydown=e=>{const k=Object.keys(TABS),d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){tab=k[(k.indexOf(tab)+d+k.length)%k.length];sheet();$('#tabs [aria-selected=true]').focus()}};sheet();
+// 3. mundo
+const V=[['cliff','Paisaje','Vista desde el bote',[[75,18,'La linterna','Aquí se enciende la lámpara. Solo Isidro tiene llave.'],[82.5,41,'Casa del farero','Una cama, dos platos. Mateo duerme en el suelo.'],[57,76,'Los bajíos','Donde encalló el Santa Olalla. Abre su ficha.']]],['map','Mapa','Costa de San Juan',[[45,45,'El faro','Estás aquí.'],[19,33,'Los bajíos','A media milla. Invisibles con marea alta.']]],['lens','Objeto','La lente de Fresnel',[[50,50,'Quemador','Debe arder toda la noche.'],[62,30,'Prisma roto','El defecto que nadie ha anotado.']]]];let v=0,p=0;
+function world(){const x=V[v];$('#heroimg').setAttribute('href','#'+x[0]);$('#pins').innerHTML=x[3].map((n,i)=>`<button class="pin" data-p="${i}" aria-pressed="${i==p}" aria-label="${n[2]}" style="left:${n[0]}%;top:${n[1]}%">${i+1}</button>`).join('');$('#cap').innerHTML=`<b>${x[3][p][2]}</b><br>${x[3][p][3]}`;
+$('#gal').innerHTML=V.map((g,i)=>`<figure class="${i==v?'on':''}"><button data-v="${i}" aria-label="Ver ${g[1]}" style="border:0;background:none;padding:0;width:100%"><svg><use href="#${g[0]}"/></svg></button><figcaption><b>${g[1]}.</b> ${g[2]}</figcaption></figure>`).join('')+`<div style="align-self:center"><button class="btn">${ic('image')} Añadir</button></div>`}
+$('#pins').onclick=e=>{const b=e.target.closest('[data-p]');if(b){p=+b.dataset.p;world();$('#pins [aria-pressed=true]').focus()}};$('#gal').onclick=e=>{const b=e.target.closest('[data-v]');if(b){v=+b.dataset.v;p=0;world();$(`#gal [data-v="${v}"]`).focus()}};world();
+// 4. iconos
+const I={swords:'espadas duelo',sword:'espada',skull:'calavera muerte',crown:'corona rey',anchor:'ancla mar',ship:'barco',flame:'fuego',moon:'luna noche',shield:'escudo',heart:'corazón amor',eye:'ojo',feather:'pluma',star:'estrella',user:'persona','paw-print':'animal huella',landmark:'edificio templo',house:'casa',compass:'brújula','scroll-text':'pergamino','key-round':'llave',lamp:'lámpara',waves:'olas mar',drama:'máscara teatro',hourglass:'tiempo reloj','wand-sparkles':'magia varita','map-pin':'lugar mapa',footprints:'pasos','tent-tree':'campamento'};
+const SC=['Solo Capitana Oria','Todos los antagonistas'];let sc=0,pi='anchor',pt='danger',iq='';
+function icons(){$('#scope').innerHTML=SC.map((s,i)=>`<button class="chip" data-s="${i}" aria-pressed="${i==sc}">${s}</button>`).join('');$('#icons').innerHTML=Object.entries(I).filter(([n,w])=>w.includes(iq)).map(([n,w])=>`<button data-i="${n}" aria-pressed="${n==pi}" title="${w}" aria-label="${w}">${ic(n,T[pt])}</button>`).join('')||'<span style="grid-column:1/-1">Sin resultados. Prueba otra palabra.</span>';
+const N={accent:'Verde',danger:'Terracota',plum:'Ciruela',warn:'Ámbar',info:'Azul',rose:'Rosa',neutral:'Gris'};$('#sw').innerHTML=Object.keys(T).map(t=>`<button class="${T[t]}" data-c="${t}" aria-pressed="${t==pt}" aria-label="${N[t]}" title="${N[t]}" style="color:var(--${{accent:'acc',danger:'dan',neutral:'muted'}[t]||t})!important"></button>`).join('');
+const x=ic(pi,T[pt]),o=sc?x:ic('swords','t-dan');$('#prev').innerHTML=`<div class="row">${x} Capitana Oria</div><div class="row" style="margin-top:7px">${o} El armador</div><div class="row" style="margin-top:7px">${o} Voz del temporal</div>`}
+$('#scope').onclick=e=>{const b=e.target.closest('[data-s]');if(b){sc=+b.dataset.s;icons()}};$('#icons').onclick=e=>{const b=e.target.closest('[data-i]');if(b){pi=b.dataset.i;icons()}};$('#sw').onclick=e=>{const b=e.target.closest('[data-c]');if(b){pt=b.dataset.c;icons()}};$('#iq').oninput=e=>{iq=e.target.value.toLowerCase();icons()};icons();
+const TY=['Texto','Lista','Opción','Escala','Referencia','Fecha'],SH=['Siempre','Sugerido','Oculto'];let fl=[['Meta',0,0],['Por qué cree tener razón',0,0],['Ventaja',0,0],['Qué línea cruza',0,0],['Voz',0,0],['Debilidad',0,1],['Espejo del protagonista',4,1],['Atributos',3,1]];
+const sel=(o,i,l)=>`<select aria-label="${l}">${o.map((x,k)=>`<option${k==i?' selected':''}>${x}</option>`).join('')}</select>`;
+function fields(){$('#fl').innerHTML=fl.map(r=>`<div class="fr"><span class="t-muted">${ic('grip-vertical')}</span><span${r[3]?' style="font-weight:600"':''}>${r[0]}</span>${sel(TY,r[1],'Tipo de '+r[0])}${sel(SH,r[2],'Visibilidad de '+r[0])}<button class="ghost" aria-label="Editar ${r[0]}">${ic('pencil')}</button></div>`).join('')}
+$('#addf').onclick=()=>{fl.push(['Deuda con el protagonista',0,1,1]);fields();$('#addf').disabled=true};fields();
+</script></body></html>
