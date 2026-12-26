@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { IconTone, NodeIcon } from "../../../types/backend";
 import { Modal } from "../../shell/Modal";
+import { ImageLibrary } from "../../media/components/ImageLibrary";
 import { sheetTypeInfo, sheetTypeOf, toSheetType, typeIcon } from "../../story/sheetTypes";
 import { useStory, useStoryStoreApi } from "../../story/storyStore";
 import { fold, isInTrash } from "../binderModel";
@@ -32,6 +33,7 @@ function IconPicker({ targets }: { targets: string[] }) {
     () => first?.icon ?? (type ? typeIcon(type, custom) : { name: "star", tone: "neutral" }),
   );
   const [wholeType, setWholeType] = useState(false);
+  const [fromImage, setFromImage] = useState(Boolean(draft.image));
   const [query, setQuery] = useState("");
 
   const close = () => binder.getState().chooseIcon([]);
@@ -102,6 +104,26 @@ function IconPicker({ targets }: { targets: string[] }) {
             ))}
           </div>
         )}
+        <div role="group" aria-label="Clase de icono" className="flex gap-1">
+          {[false, true].map((image) => (
+            <button
+              key={String(image)}
+              type="button"
+              aria-pressed={fromImage === image}
+              onClick={() => setFromImage(image)}
+              className="rounded-md px-2.5 py-1 text-[13px] text-ink-muted hover:text-ink aria-pressed:bg-surface-2 aria-pressed:font-medium aria-pressed:text-ink"
+            >
+              {image ? "Imagen" : "Dibujo"}
+            </button>
+          ))}
+        </div>
+        {fromImage ? (
+          <ImageLibrary
+            selected={draft.image ?? ""}
+            onPick={(assets) => setDraft((d) => ({ ...d, image: assets[0] }))}
+          />
+        ) : (
+          <>
         <div className="field flex h-9 items-center gap-2 px-2.5">
           <Search aria-hidden className="size-4 text-ink-muted" />
           <input
@@ -119,10 +141,10 @@ function IconPicker({ targets }: { targets: string[] }) {
               type="button"
               aria-label={option.label}
               title={option.label}
-              aria-pressed={draft.name === name}
-              onClick={() => setDraft((d) => ({ ...d, name }))}
+              aria-pressed={!draft.image && draft.name === name}
+              onClick={() => setDraft((d) => ({ name, tone: d.tone }))}
               className={`grid h-10 place-items-center rounded-lg border ${
-                draft.name === name ? "border-accent bg-accent-soft" : "border-transparent hover:bg-surface-2"
+                !draft.image && draft.name === name ? "border-accent bg-accent-soft" : "border-transparent hover:bg-surface-2"
               }`}
             >
               <IconGlyph icon={{ name, tone: draft.tone }} className="size-[18px]" />
@@ -138,7 +160,7 @@ function IconPicker({ targets }: { targets: string[] }) {
               aria-label={TONES[tone].label}
               title={TONES[tone].label}
               aria-pressed={draft.tone === tone}
-              onClick={() => setDraft((d) => ({ ...d, tone }))}
+              onClick={() => setDraft((d) => ({ name: d.name, tone }))}
               className={`grid size-8 place-items-center rounded-full border-2 ${TONES[tone].className} ${
                 draft.tone === tone ? "border-ink" : "border-transparent hover:border-line-strong"
               }`}
@@ -147,6 +169,8 @@ function IconPicker({ targets }: { targets: string[] }) {
             </button>
           ))}
         </div>
+          </>
+        )}
         <div>
           <p className="section-label mb-1.5">Así se verá</p>
           <ul className="space-y-1.5 rounded-lg border border-line bg-surface-1 px-3 py-2.5 text-[13px]">

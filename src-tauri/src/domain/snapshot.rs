@@ -79,8 +79,8 @@ pub fn normalize_label(label: Option<&str>) -> Result<Option<String>, DomainErro
     Ok(Some(label))
 }
 
-pub fn content_hash(body: &str) -> String {
-    let digest = Sha256::digest(body.as_bytes());
+pub fn content_hash(body: impl AsRef<[u8]>) -> String {
+    let digest = Sha256::digest(body.as_ref());
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 

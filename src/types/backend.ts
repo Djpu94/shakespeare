@@ -87,6 +87,8 @@ export interface NodeIcon {
   /** Nombre en `iconSet.tsx`. */
   name: string;
   tone: IconTone;
+  /** Imagen propia de `media/`; si falta el archivo se dibuja `name`. */
+  image?: string;
 }
 
 export interface BinderNodeMeta {
@@ -540,6 +542,7 @@ export type AppErrorKind =
   | "invalidName"
   | "notADocument"
   | "invalidReference"
+  | "invalidImage"
   | "snapshotCorrupted"
   | "io"
   | "json"
@@ -642,6 +645,9 @@ export interface BackendCommands {
   get_story_bible: [Record<string, never>, StoryBible];
   save_character_sheet: [{ sheet: CharacterSheet }, StoryBible];
   save_world_entry: [{ entry: WorldEntry }, StoryBible];
+  import_images: [{ paths: string[] }, ImagesImported];
+  update_image_notes: [{ asset: string; notes: ImageNotes }, StoryBible];
+  remove_unused_images: [Record<string, never>, StoryBible];
   set_type_icon: [{ sheetType: SheetType; icon: NodeIcon | null }, StoryBible];
   upsert_plot_line: [{ input: PlotLineInput }, PlotLineSaved];
   delete_plot_line: [{ lineId: string }, StoryBible];
@@ -688,6 +694,55 @@ export type FieldValue = string | string[] | { nodeId: string } | Record<string,
 export type SheetFields = Record<string, FieldValue>;
 
 /** `bible/characters.json`: una ficha por nodo `character` del binder. */
+/** Encuadre cuadrado (domain/media.rs): posición en milésimas, aumento en %. */
+export interface Framing {
+  asset: string;
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface ImagePin {
+  asset: string;
+  x: number;
+  y: number;
+  label: string;
+  /** Ficha a la que lleva. */
+  nodeId: string | null;
+}
+
+export interface SheetMedia {
+  /** Nombres en `media/`; la primera es la principal. */
+  images: string[];
+  /** Sin encuadre propio, el retrato es la imagen principal. */
+  portrait: Framing | null;
+  pins: ImagePin[];
+}
+
+export interface ImageNotes {
+  caption: string;
+  credit: string;
+  /** Texto alternativo. */
+  alt: string;
+}
+
+export interface ImageInfo extends ImageNotes {
+  width: number;
+  height: number;
+  bytes: number;
+}
+
+export interface ImageFailure {
+  fileName: string;
+  message: string;
+}
+
+export interface ImagesImported {
+  story: StoryBible;
+  assets: string[];
+  failed: ImageFailure[];
+}
+
 export interface CharacterSheet {
   nodeId: string;
   role: CharacterRole;
@@ -696,6 +751,7 @@ export interface CharacterSheet {
   fields: SheetFields;
   sceneIds: string[];
   plotLineIds: string[];
+  media: SheetMedia;
 }
 
 export type WorldCategory = "place" | "culture" | "organization" | "system" | "history" | "object" | "other";
@@ -724,6 +780,7 @@ export interface WorldEntry {
   rules: string;
   relations: WorldRelation[];
   sceneIds: string[];
+  media: SheetMedia;
 }
 
 export type PlotCategory = "main" | "subplot" | "characterArc" | "theme";
@@ -799,6 +856,8 @@ export interface StoryBible {
   characters: CharacterSheet[];
   world: WorldEntry[];
   typeIcons: TypeIcons;
+  /** Imágenes del proyecto por nombre de archivo. */
+  media: Record<string, ImageInfo>;
   plotLines: PlotLine[];
   plotCells: PlotCell[];
   snowflake: SnowflakeState;

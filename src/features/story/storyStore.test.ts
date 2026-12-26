@@ -70,6 +70,7 @@ function bible(extra: Partial<StoryBible> = {}): StoryBible {
     characters: [],
     world: [],
     typeIcons: { characters: {}, world: {} },
+    media: {},
     plotLines: [line("t1", 0), line("t2", 1), line("t3", 2)],
     plotCells: [],
     snowflake: {
@@ -111,6 +112,10 @@ function fakeApi(base: StoryBible = bible()) {
     saveCharacter: notExpected("saveCharacter"),
     saveWorldEntry: notExpected("saveWorldEntry"),
     setTypeIcon: notExpected("setTypeIcon"),
+    pickImages: notExpected("pickImages"),
+    importImages: notExpected("importImages"),
+    updateImageNotes: notExpected("updateImageNotes"),
+    removeUnusedImages: notExpected("removeUnusedImages"),
     upsertPlotLine: notExpected("upsertPlotLine"),
     deletePlotLine: notExpected("deletePlotLine"),
     reorderPlotLines: notExpected("reorderPlotLines"),

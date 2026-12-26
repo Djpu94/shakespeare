@@ -11,6 +11,7 @@ import type {
   PlotCategory,
   PlotLine,
   PlotLineInput,
+  SheetMedia,
   SnowflakeScene,
   WorldCategory,
   WorldEntry,
@@ -56,6 +57,8 @@ export const SNOWFLAKE_STEPS = [
   { step: 5, title: "Escenas", hint: "Lista de escenas; con un clic se crean en el binder y en la escaleta." },
 ] as const;
 
+export const emptyMedia = (): SheetMedia => ({ images: [], portrait: null, pins: [] });
+
 export function emptyCharacter(nodeId: string): CharacterSheet {
   return {
     nodeId,
@@ -64,11 +67,12 @@ export function emptyCharacter(nodeId: string): CharacterSheet {
     fields: {},
     sceneIds: [],
     plotLineIds: [],
+    media: emptyMedia(),
   };
 }
 
 export function emptyWorldEntry(nodeId: string): WorldEntry {
-  return { nodeId, category: "place", aliases: [], fields: {}, rules: "", relations: [], sceneIds: [] };
+  return { nodeId, category: "place", aliases: [], fields: {}, rules: "", relations: [], sceneIds: [], media: emptyMedia() };
 }
 
 export function emptySnowflakeScene(id: string, sentence: number | null = null): SnowflakeScene {

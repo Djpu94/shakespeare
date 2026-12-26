@@ -4,13 +4,14 @@ import { useEffect } from "react";
 import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
 import { childrenOf } from "../../binder/binderModel";
 import { NodeIcon } from "../../binder/components/NodeIcon";
+import { ImagesCard } from "../../media/components/ImagesCard";
+import { SheetPortrait } from "../../media/components/SheetPortrait";
 import { characterIds, CHARACTER_ROLES, labelOf, titleOf } from "../storyModel";
 import { characterOf, plotLinesOf, useStory, useStoryStoreApi } from "../storyStore";
 import { CHARACTER_TEMPLATES, withField } from "../sheetTemplates";
 import { SheetFieldsForm } from "./SheetFieldsForm";
 import {
   AliasesField,
-  Avatar,
   EmptyState,
   FormCard,
   NodeIconButton,
@@ -82,7 +83,7 @@ function CharacterItem({ nodeId, selected }: { nodeId: string; selected: boolean
   const role = useStory((s) => characterOf(s, nodeId).role);
   return (
     <SideItem selected={selected} onSelect={() => story.getState().selectCharacter(nodeId)}>
-      <Avatar name={title} className="size-[30px] text-xs" />
+      <SheetPortrait nodeId={nodeId} name={title} className="size-[30px] text-xs" />
       <span className="min-w-0 flex-1">
         <span className="block truncate">{title}</span>
         <span className="block truncate text-xs font-normal text-ink-muted">{labelOf(CHARACTER_ROLES, role)}</span>
@@ -103,7 +104,7 @@ export function CharacterSheetForm({ nodeId }: { nodeId: string }) {
   return (
     <article aria-label="Ficha de personaje" className="mx-auto max-w-4xl space-y-3.5 px-7 py-6">
       <header className="flex flex-wrap items-center gap-4">
-        <Avatar name={name} className="size-[76px] rounded-[18px] text-2xl" />
+        <SheetPortrait nodeId={nodeId} name={name} large className="size-[76px] rounded-[18px] text-2xl" />
         <div className="min-w-0 flex-1">
           <NodeNameInput nodeId={nodeId} label="Nombre del personaje" />
           <div className="mt-1.5 flex items-center gap-1.5 px-1.5">
@@ -125,6 +126,7 @@ export function CharacterSheetForm({ nodeId }: { nodeId: string }) {
         </div>
         <OneLineField nodeId={nodeId} placeholder="Quién es y qué le pasa, en una frase" />
       </FormCard>
+      <ImagesCard nodeId={nodeId} media={sheet.media} portrait onChange={(media) => update({ media })} />
       <FormCard title="Esencia">
         <SheetFieldsForm
           key={sheet.role}

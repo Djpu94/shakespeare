@@ -27,6 +27,8 @@ similar = { version = "2.7.0", features = ["inline"] }
 sha2 = "0.10.9"
 # Compilación/exportación (src/exporter). Markdown → HTML y bloques.
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+# Imágenes de las fichas: leer, reducir y quitar metadatos.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 # DOCX: solo el empaquetado ZIP con deflate (el XML se escribe a mano).
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 # PDF: escritor de bajo nivel + métricas de las fuentes incrustadas (assets/fonts).
@@ -35,3 +37,11 @@ ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 tempfile = "3"
+
+# Sin optimizar, convertir una foto tarda decenas de segundos en desarrollo.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.image-webp]
+opt-level = 3

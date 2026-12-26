@@ -4,6 +4,8 @@ import { useEffect } from "react";
 import { childrenOf } from "../../binder/binderModel";
 import { useBinder, useBinderStoreApi } from "../../binder/binderStore";
 import { NodeIcon } from "../../binder/components/NodeIcon";
+import { ImagesCard } from "../../media/components/ImagesCard";
+import { mediaUrl } from "../../media/mediaModel";
 import { characterIds, incomingRelations, labelOf, titleOf, WORLD_CATEGORIES, worldIds } from "../storyModel";
 import { useStory, useStoryStoreApi, worldEntriesOf, worldEntryOf } from "../storyStore";
 import { withField, WORLD_TEMPLATES } from "../sheetTemplates";
@@ -106,15 +108,33 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
     (id) => id !== nodeId && !entry.relations.some((r) => r.targetId === id),
   );
   const incoming = incomingRelations(world, nodeId);
+  const cover = entry.media.images[0];
 
   return (
     <article aria-label="Ficha de mundo" className="mx-auto max-w-4xl space-y-3.5 px-7 py-6">
-      <header className="flex flex-wrap items-center gap-2">
-        <NodeIconButton nodeId={nodeId} />
-        <div className="min-w-0 flex-1">
+      <header
+        className={
+          cover
+            ? "relative flex h-60 flex-wrap content-end items-end gap-2 overflow-hidden rounded-xl bg-surface-2 p-4 [&_input:not(:focus):not(:hover)]:text-white"
+            : "flex flex-wrap items-center gap-2"
+        }
+      >
+        {cover && (
+          <>
+            <img alt="" src={mediaUrl(cover)} className="absolute inset-0 size-full object-cover" />
+            {/* Oscurece solo el pie: el título se lee con cualquier imagen. */}
+            <span aria-hidden className="absolute inset-0 bg-linear-to-t from-black/75 via-black/20 to-transparent" />
+          </>
+        )}
+        <span className="relative">
+          <NodeIconButton nodeId={nodeId} />
+        </span>
+        <div className="relative min-w-0 flex-1 basis-60">
           <NodeNameInput nodeId={nodeId} label="Nombre del elemento" />
         </div>
-        <OpenDocumentButton nodeId={nodeId} />
+        <span className="relative">
+          <OpenDocumentButton nodeId={nodeId} />
+        </span>
       </header>
       <FormCard title="Identidad">
         <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
@@ -128,6 +148,7 @@ export function WorldEntryForm({ nodeId }: { nodeId: string }) {
         </div>
         <OneLineField nodeId={nodeId} placeholder="Qué es, en una frase" />
       </FormCard>
+      <ImagesCard nodeId={nodeId} media={entry.media} onChange={(media) => update({ media })} />
       <FormCard title="Ficha">
         <SheetFieldsForm
           key={entry.category}

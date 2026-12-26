@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::binder::{BinderNodeKind, BinderRole, BinderTreeState};
 use super::error::DomainError;
+use super::media::SheetMedia;
 use super::project::{current_format_version, FORMAT_VERSION};
 use super::sheet_fields::{absorb_legacy, clean_fields, prune_refs, SheetFields};
 
@@ -50,6 +51,7 @@ pub struct CharacterSheet {
     pub scene_ids: Vec<String>,
     /// Tramas (`PlotLine.id`) en las que participa.
     pub plot_line_ids: Vec<String>,
+    pub media: SheetMedia,
 }
 
 /// La ficha tal como puede estar en disco: también entiende el formato 1, con
@@ -63,6 +65,7 @@ struct CharacterSheetFile {
     fields: SheetFields,
     scene_ids: Vec<String>,
     plot_line_ids: Vec<String>,
+    media: SheetMedia,
     motivation: Option<String>,
     goal: Option<String>,
     conflict: Option<String>,
@@ -92,6 +95,7 @@ impl From<CharacterSheetFile> for CharacterSheet {
             fields,
             scene_ids: file.scene_ids,
             plot_line_ids: file.plot_line_ids,
+            media: file.media,
         }
     }
 }
@@ -143,6 +147,7 @@ pub struct WorldEntry {
     pub rules: String,
     pub relations: Vec<WorldRelation>,
     pub scene_ids: Vec<String>,
+    pub media: SheetMedia,
 }
 
 /// Como `CharacterSheetFile`: entiende también el formato 1.
@@ -156,6 +161,7 @@ struct WorldEntryFile {
     rules: String,
     relations: Vec<WorldRelation>,
     scene_ids: Vec<String>,
+    media: SheetMedia,
     description: Option<String>,
 }
 
@@ -171,6 +177,7 @@ impl From<WorldEntryFile> for WorldEntry {
             rules: file.rules,
             relations: file.relations,
             scene_ids: file.scene_ids,
+            media: file.media,
         }
     }
 }
@@ -222,6 +229,7 @@ impl CharactersState {
                 id != sheet.node_id && is_bible_node(tree, id)
             }),
             scene_ids: scene_refs(tree, sheet.scene_ids),
+            media: sheet.media.cleaned(|id| is_bible_node(tree, id)),
             plot_line_ids: dedupe(sheet.plot_line_ids, |id| plot_line_ids.contains(id)),
             ..sheet
         };
@@ -241,6 +249,7 @@ impl CharactersState {
                 .plot_line_ids
                 .retain(|id| plot_line_ids.contains(id.as_str()));
             prune_refs(&mut sheet.fields, |id| is_bible_node(tree, id));
+            sheet.media.prune(|id| is_bible_node(tree, id));
         }
         *self != before
     }
@@ -292,6 +301,7 @@ impl WorldState {
             rules: clamp_text(entry.rules),
             relations,
             scene_ids: scene_refs(tree, entry.scene_ids),
+            media: entry.media.cleaned(|id| is_bible_node(tree, id)),
             ..entry
         };
         match self.entries.iter_mut().find(|e| e.node_id == entry.node_id) {
@@ -326,6 +336,7 @@ impl WorldState {
                 .relations
                 .retain(|r| is_bible_node(tree, &r.target_id));
             prune_refs(&mut entry.fields, |id| is_bible_node(tree, id));
+            entry.media.prune(|id| is_bible_node(tree, id));
         }
         *self != before
     }

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::bible::{CharacterRole, SheetType, WorldCategory};
 use super::error::DomainError;
+use super::media::is_asset_name;
 use super::project::{current_format_version, FORMAT_VERSION};
 
 const MAX_NAME_CHARS: usize = 40;
@@ -32,6 +33,9 @@ pub enum IconTone {
 pub struct NodeIcon {
     pub name: String,
     pub tone: IconTone,
+    /// Imagen propia (`media/`); si falta el archivo se dibuja `name`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
 }
 
 impl NodeIcon {
@@ -40,7 +44,8 @@ impl NodeIcon {
             .name
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-        if plain && !self.name.is_empty() && self.name.len() <= MAX_NAME_CHARS {
+        let image_ok = self.image.as_deref().map_or(true, is_asset_name);
+        if plain && image_ok && !self.name.is_empty() && self.name.len() <= MAX_NAME_CHARS {
             Ok(())
         } else {
             Err(DomainError::InvalidName(
@@ -113,6 +118,7 @@ mod tests {
         NodeIcon {
             name: name.into(),
             tone: IconTone::Danger,
+            image: None,
         }
     }
 
@@ -122,6 +128,14 @@ mod tests {
         for bad in ["", "../x", "<svg>", "Skull", &"a".repeat(41)] {
             assert!(icon(bad).validate().is_err(), "{bad}");
         }
+        let with_image = |image: &str| NodeIcon {
+            image: Some(image.into()),
+            ..icon("star")
+        };
+        assert!(with_image(&format!("{}.jpg", "a".repeat(64)))
+            .validate()
+            .is_ok());
+        assert!(with_image("../project.json").validate().is_err());
     }
 
     #[test]

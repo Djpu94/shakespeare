@@ -12,6 +12,7 @@ use crate::domain::binder::{BinderDocument, BinderNodeMeta, BinderTreeState};
 use crate::domain::collections::CollectionsState;
 use crate::domain::escaleta::EscaletaState;
 use crate::domain::icons::SheetTemplatesState;
+use crate::domain::media::MediaState;
 use crate::domain::plot::{PlotGridState, PlotLinesState};
 use crate::domain::project::ProjectMeta;
 use crate::domain::snapshot::SnapshotMeta;
@@ -106,6 +107,14 @@ pub trait ProjectStore {
     fn save_world(&self, root: &Path, world: &WorldState) -> AppResult<()>;
     fn load_templates(&self, root: &Path) -> AppResult<SheetTemplatesState>;
     fn save_templates(&self, root: &Path, templates: &SheetTemplatesState) -> AppResult<()>;
+    fn load_media(&self, root: &Path) -> AppResult<MediaState>;
+    fn save_media(&self, root: &Path, media: &MediaState) -> AppResult<()>;
+    /// Guarda `media/<asset>`; si ya está, no hace nada (el nombre es su huella).
+    fn write_image(&self, root: &Path, asset: &str, bytes: &[u8]) -> AppResult<()>;
+    /// La imagen, o su miniatura (que se genera la primera vez).
+    fn read_image(&self, root: &Path, asset: &str, thumbnail: bool) -> AppResult<Vec<u8>>;
+    /// Borra la imagen y su miniatura; no falla si ya no existen.
+    fn delete_image(&self, root: &Path, asset: &str) -> AppResult<()>;
     fn load_snowflake(&self, root: &Path) -> AppResult<SnowflakeState>;
     fn save_snowflake(&self, root: &Path, snowflake: &SnowflakeState) -> AppResult<()>;
 

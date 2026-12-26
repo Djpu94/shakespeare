@@ -6,6 +6,7 @@ pub mod collections;
 pub mod error;
 pub mod escaleta;
 pub mod icons;
+pub mod media;
 pub mod plot;
 pub mod project;
 pub mod sheet_fields;

@@ -2,6 +2,7 @@ pub mod binder;
 pub mod browse;
 pub mod compile;
 pub mod document;
+pub mod media;
 pub mod project;
 pub mod snapshot;
 pub mod state;

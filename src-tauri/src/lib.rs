@@ -24,6 +24,10 @@ pub fn run() {
         // Selector nativo de carpetas y confirmaciones; sin acceso a fs desde JS.
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
+        .register_asynchronous_uri_scheme_protocol(
+            commands::media::MEDIA_SCHEME,
+            commands::media::serve_image,
+        )
         .invoke_handler(tauri::generate_handler![
             commands::project::create_project,
             commands::project::open_project,
@@ -59,6 +63,9 @@ pub fn run() {
             commands::story::save_character_sheet,
             commands::story::save_world_entry,
             commands::story::set_type_icon,
+            commands::media::import_images,
+            commands::media::update_image_notes,
+            commands::media::remove_unused_images,
             commands::story::upsert_plot_line,
             commands::story::delete_plot_line,
             commands::story::reorder_plot_lines,

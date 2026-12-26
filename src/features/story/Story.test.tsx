@@ -120,6 +120,7 @@ function fakeBackend() {
     characters: [],
     world: [],
     typeIcons: { characters: {}, world: {} },
+    media: {},
     plotLines: [],
     plotCells: [],
     snowflake: SNOWFLAKE,
@@ -158,6 +159,10 @@ function fakeBackend() {
       return copy();
     }),
     setTypeIcon: vi.fn(async () => copy()),
+    pickImages: vi.fn(async () => []),
+    importImages: vi.fn(async () => ({ story: copy(), assets: [], failed: [] })),
+    updateImageNotes: vi.fn(async () => copy()),
+    removeUnusedImages: vi.fn(async () => copy()),
     upsertPlotLine: vi.fn(async (input: PlotLineInput) => {
       const id = input.id ?? `t${story.plotLines.length + 1}`;
       const order = story.plotLines.findIndex((l) => l.id === id);
@@ -312,6 +317,7 @@ describe("storyStore", () => {
               characters: [sheet],
               world: [],
               typeIcons: { characters: {}, world: {} },
+              media: {},
               plotLines: [],
               plotCells: [],
               snowflake: SNOWFLAKE,

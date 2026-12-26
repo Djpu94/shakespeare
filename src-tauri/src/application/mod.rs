@@ -3,6 +3,7 @@ pub mod browse_service;
 pub mod compile_service;
 pub mod document_service;
 pub mod error;
+pub mod media_service;
 pub mod migration_service;
 pub mod ports;
 pub mod project_service;

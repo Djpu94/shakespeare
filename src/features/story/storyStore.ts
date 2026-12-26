@@ -1,3 +1,4 @@
+import { open } from "@tauri-apps/plugin-dialog";
 import { createContext, useContext } from "react";
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
@@ -13,6 +14,8 @@ import type {
   EscaletaState,
   EscaletaTemplate,
   EscaletaUpdate,
+  ImageNotes,
+  ImagesImported,
   NodeIcon,
   PlotCell,
   PlotLine,
@@ -37,6 +40,11 @@ export interface StoryApi {
   saveCharacter(sheet: CharacterSheet): Promise<StoryBible>;
   saveWorldEntry(entry: WorldEntry): Promise<StoryBible>;
   setTypeIcon(sheetType: SheetType, icon: NodeIcon | null): Promise<StoryBible>;
+  /** Diálogo nativo para elegir imágenes; vacío si se cancela. */
+  pickImages(): Promise<string[]>;
+  importImages(paths: string[]): Promise<ImagesImported>;
+  updateImageNotes(asset: string, notes: ImageNotes): Promise<StoryBible>;
+  removeUnusedImages(): Promise<StoryBible>;
   upsertPlotLine(input: PlotLineInput): Promise<PlotLineSaved>;
   deletePlotLine(lineId: string): Promise<StoryBible>;
   reorderPlotLines(lineIds: string[]): Promise<StoryBible>;
@@ -65,6 +73,15 @@ export const tauriStoryApi: StoryApi = {
   saveCharacter: (sheet) => call("save_character_sheet", { sheet }),
   saveWorldEntry: (entry) => call("save_world_entry", { entry }),
   setTypeIcon: (sheetType, icon) => call("set_type_icon", { sheetType, icon }),
+  pickImages: async () =>
+    (await open({
+      multiple: true,
+      title: "Elegir imágenes",
+      filters: [{ name: "Imágenes", extensions: ["jpg", "jpeg", "png", "webp"] }],
+    })) ?? [],
+  importImages: (paths) => call("import_images", { paths }),
+  updateImageNotes: (asset, notes) => call("update_image_notes", { asset, notes }),
+  removeUnusedImages: () => call("remove_unused_images", {}),
   upsertPlotLine: (input) => call("upsert_plot_line", { input }),
   deletePlotLine: (lineId) => call("delete_plot_line", { lineId }),
   reorderPlotLines: (lineIds) => call("reorder_plot_lines", { lineIds }),
@@ -125,6 +142,10 @@ export interface StoryActions {
   updateWorld(nodeId: string, patch: Partial<WorldEntry>): void;
   /** Icono de un rol o categoría; `null` vuelve al de serie. */
   setTypeIcon(sheetType: SheetType, icon: NodeIcon | null): Promise<void>;
+  /** Elige imágenes del ordenador y las copia al proyecto; `null` si se cancela o falla. */
+  importImages(): Promise<Pick<ImagesImported, "assets" | "failed"> | null>;
+  updateImageNotes(asset: string, notes: ImageNotes): Promise<void>;
+  removeUnusedImages(): Promise<void>;
   updateSnowflake(patch: Partial<SnowflakeState>): void;
   /** Edita un acto, secuencia o beat (se ve al instante y se guarda tras una pausa). */
   updateEscaletaItem(update: EscaletaUpdate): void;
@@ -410,6 +431,35 @@ export function createStoryStore(api: StoryApi = tauriStoryApi, options: StorySt
       async setTypeIcon(sheetType, icon) {
         await structural(
           () => api.setTypeIcon(sheetType, icon),
+          (story) => story,
+        );
+      },
+
+      async importImages() {
+        let paths: string[];
+        try {
+          paths = await api.pickImages();
+        } catch (error) {
+          set({ error: toAppError(error) });
+          return null;
+        }
+        if (paths.length === 0) return null;
+        return structural(
+          () => api.importImages(paths),
+          (r) => r.story,
+        );
+      },
+
+      async updateImageNotes(asset, notes) {
+        await structural(
+          () => api.updateImageNotes(asset, notes),
+          (story) => story,
+        );
+      },
+
+      async removeUnusedImages() {
+        await structural(
+          () => api.removeUnusedImages(),
           (story) => story,
         );
       },

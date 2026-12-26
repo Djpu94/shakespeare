@@ -44,7 +44,7 @@ export function useNodeIcon(node: BinderNodeMeta): NodeIconData | null {
   const index = useBinder((s) => s.index);
   const type = useStory((s) => (node.role ? null : sheetTypeOf(index, s, node.id)));
   const custom = useStory((s) => s.story?.typeIcons);
-  if (node.icon && node.icon.name in ICONS) return node.icon;
+  if (node.icon && (node.icon.image || node.icon.name in ICONS)) return node.icon;
   return type ? typeIcon(type, custom) : null;
 }
 

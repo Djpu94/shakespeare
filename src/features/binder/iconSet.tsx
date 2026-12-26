@@ -7,7 +7,9 @@ import {
   ScrollText, Shapes, Shield, Ship, Skull, Snowflake, Star, Sun, Sword, Swords, TentTree, Trees, User, Users,
   WandSparkles, Waves, Wine, Zap, type LucideIcon,
 } from "lucide-react";
+import { useState } from "react";
 
+import { mediaUrl } from "../media/mediaModel";
 import type { IconTone, NodeIcon } from "../../types/backend";
 
 interface IconOption {
@@ -79,6 +81,19 @@ export const TONES: Readonly<Record<IconTone, { label: string; className: string
 };
 
 export function IconGlyph({ icon, className = "size-4" }: { icon: NodeIcon; className?: string }) {
+  const [broken, setBroken] = useState<string>();
+  if (icon.image && icon.image !== broken) {
+    return (
+      <img
+        alt=""
+        src={mediaUrl(icon.image, true)}
+        data-icon-image={icon.image}
+        draggable={false}
+        onError={() => setBroken(icon.image)}
+        className={`shrink-0 rounded-[4px] object-cover ${className}`}
+      />
+    );
+  }
   const Icon = ICONS[icon.name]?.icon ?? Shapes;
   return (
     <Icon

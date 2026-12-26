@@ -12,6 +12,8 @@
 //! ├── bible/characters.json      CharactersState (fichas por nodo del binder)
 //! ├── bible/world.json           WorldState
 //! ├── bible/templates.json       SheetTemplatesState (iconos por rol y categoría)
+//! ├── media/media.json           MediaState (medidas, pie de foto, crédito)
+//! ├── media/<sha256>.jpg|webp    imágenes importadas
 //! ├── plots/plot_lines.json      PlotLinesState (tramas)
 //! ├── plots/plot_cells.json      celdas trama × escena (clave `nodeId::lineId`)
 //! ├── escaleta/acts.json         EscaletaState
@@ -19,7 +21,7 @@
 //! ├── snapshots/<id>.json         SnapshotMeta (inmutable)
 //! ├── snapshots/blobs/<id>.md    texto de la instantánea (inmutable, solo lectura)
 //! ├── backups/<nombre>/          copia previa a una conversión de formato
-//! └── .cache/index.sqlite        índice derivado, desechable
+//! └── .cache/index.sqlite        índice derivado, desechable (y thumbs/, miniaturas)
 //! ```
 
 use std::collections::HashMap;
@@ -32,6 +34,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 
 use super::atomic_write::{write_atomic, write_immutable, TMP_SUFFIX};
+use super::image_store::make_thumbnail;
 use crate::application::error::{AppError, AppResult};
 use crate::application::ports::{ProjectContents, ProjectStore};
 use crate::domain::bible::{CharactersState, WorldState};
@@ -40,6 +43,7 @@ use crate::domain::collections::CollectionsState;
 use crate::domain::error::DomainError;
 use crate::domain::escaleta::EscaletaState;
 use crate::domain::icons::SheetTemplatesState;
+use crate::domain::media::{is_asset_name, MediaState};
 use crate::domain::plot::{PlotCellsFile, PlotGridState, PlotLinesState};
 use crate::domain::project::{ensure_format_version, ProjectMeta};
 use crate::domain::snapshot::{content_hash, SnapshotMeta};
@@ -61,6 +65,9 @@ pub const BIBLE_DIR: &str = "bible";
 pub const CHARACTERS_FILE: &str = "characters.json";
 pub const WORLD_FILE: &str = "world.json";
 pub const TEMPLATES_FILE: &str = "templates.json";
+pub const MEDIA_DIR: &str = "media";
+pub const MEDIA_FILE: &str = "media.json";
+const THUMBS_DIR: &str = "thumbs";
 pub const SNOWFLAKE_FILE: &str = "snowflake.json";
 pub const ESCALETA_DIR: &str = "escaleta";
 pub const ESCALETA_FILE: &str = "escaleta.json";
@@ -128,6 +135,19 @@ fn world_path(root: &Path) -> PathBuf {
 
 fn templates_path(root: &Path) -> PathBuf {
     root.join(BIBLE_DIR).join(TEMPLATES_FILE)
+}
+
+/// Ruta de una imagen; rechaza cualquier nombre que no sea una huella.
+fn checked_image_path(root: &Path, asset: &str) -> AppResult<PathBuf> {
+    if is_asset_name(asset) {
+        Ok(root.join(MEDIA_DIR).join(asset))
+    } else {
+        Err(DomainError::ItemNotFound("la imagen".into()).into())
+    }
+}
+
+fn thumbnail_path(root: &Path, asset: &str) -> PathBuf {
+    root.join(CACHE_DIR).join(THUMBS_DIR).join(asset)
 }
 
 fn escaleta_path(root: &Path) -> PathBuf {
@@ -341,6 +361,56 @@ impl ProjectStore for FsProjectRepo {
 
     fn save_templates(&self, root: &Path, templates: &SheetTemplatesState) -> AppResult<()> {
         write_json_creating_dir(&templates_path(root), templates)
+    }
+
+    fn load_media(&self, root: &Path) -> AppResult<MediaState> {
+        let path = root.join(MEDIA_DIR).join(MEDIA_FILE);
+        let state = read_json_or(&path, MediaState::empty)?;
+        ensure_format_version(state.format_version)?;
+        Ok(state)
+    }
+
+    fn save_media(&self, root: &Path, media: &MediaState) -> AppResult<()> {
+        write_json_creating_dir(&root.join(MEDIA_DIR).join(MEDIA_FILE), media)
+    }
+
+    fn write_image(&self, root: &Path, asset: &str, bytes: &[u8]) -> AppResult<()> {
+        let path = checked_image_path(root, asset)?;
+        if path.is_file() {
+            return Ok(());
+        }
+        write_creating_dir(&path, bytes)
+    }
+
+    fn read_image(&self, root: &Path, asset: &str, thumbnail: bool) -> AppResult<Vec<u8>> {
+        let path = checked_image_path(root, asset)?;
+        let read = |path: &Path| fs::read(path).map_err(|e| AppError::io(path, e));
+        if !thumbnail {
+            return read(&path);
+        }
+        let cached = thumbnail_path(root, asset);
+        if let Ok(bytes) = fs::read(&cached) {
+            return Ok(bytes);
+        }
+        let bytes = make_thumbnail(&read(&path)?)?;
+        // Es caché: si no se puede guardar, se volverá a generar.
+        let _ = write_creating_dir(&cached, &bytes);
+        Ok(bytes)
+    }
+
+    fn delete_image(&self, root: &Path, asset: &str) -> AppResult<()> {
+        for path in [
+            checked_image_path(root, asset)?,
+            thumbnail_path(root, asset),
+        ] {
+            match fs::remove_file(&path) {
+                Err(err) if err.kind() != io::ErrorKind::NotFound => {
+                    return Err(AppError::io(&path, err));
+                }
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     fn load_snowflake(&self, root: &Path) -> AppResult<SnowflakeState> {
@@ -609,6 +679,13 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> AppResult<()> {
     let mut bytes = serde_json::to_vec_pretty(value).map_err(|e| AppError::json(path, e))?;
     bytes.push(b'\n');
     write_atomic(path, &bytes).map_err(|e| AppError::io(path, e))
+}
+
+fn write_creating_dir(path: &Path, bytes: &[u8]) -> AppResult<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| AppError::io(dir, e))?;
+    }
+    write_atomic(path, bytes).map_err(|e| AppError::io(path, e))
 }
 
 /// `write_json` en una carpeta que quizá aún no existe (proyectos antiguos).

@@ -3,6 +3,7 @@
 //! del dominio, se escribe y se actualiza la huella (y las tablas del índice
 //! que derivan de tramas y escaleta).
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use chrono::Utc;
@@ -21,6 +22,7 @@ use crate::domain::escaleta::{
     BeatItem, EscaletaKind, EscaletaState, EscaletaTemplate, EscaletaUpdate, References,
 };
 use crate::domain::icons::{NodeIcon, TypeIcons};
+use crate::domain::media::ImageInfo;
 use crate::domain::plot::{
     is_scene, reorder_rows, PlotCategory, PlotCell, PlotCellEdit, PlotLine, PlotLineInput, PlotRole,
 };
@@ -39,6 +41,8 @@ pub struct StoryBible {
     pub world: Vec<WorldEntry>,
     /// Iconos por rol y categoría cambiados por el usuario.
     pub type_icons: TypeIcons,
+    /// Imágenes del proyecto por nombre de archivo.
+    pub media: BTreeMap<String, ImageInfo>,
     /// Ordenadas por `order`.
     pub plot_lines: Vec<PlotLine>,
     pub plot_cells: Vec<PlotCell>,
@@ -104,6 +108,7 @@ pub fn load_story(store: &impl ProjectStore, root: &Path) -> AppResult<StoryBibl
     Ok(StoryBible {
         characters: characters.characters,
         world: world.entries,
+        media: store.load_media(root)?.images,
         type_icons: store.load_templates(root)?.icons,
         plot_lines: lines.lines,
         plot_cells: grid.cells,
@@ -1506,6 +1511,7 @@ mod tests {
         let skull = NodeIcon {
             name: "skull".into(),
             tone: IconTone::Danger,
+            image: None,
         };
         let story = set_type_icon(&REPO, &mut f.index, &f.root, role, Some(skull.clone())).unwrap();
         assert_eq!(

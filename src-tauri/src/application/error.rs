@@ -61,6 +61,9 @@ pub enum AppError {
     #[error("ruta de salida no válida: {0}")]
     InvalidOutputPath(String),
 
+    #[error("no se puede usar la imagen: {0}")]
+    InvalidImage(String),
+
     #[error("error interno: {0}")]
     Internal(String),
 }
@@ -107,6 +110,7 @@ impl AppError {
             Self::Compile(CompileError::InvalidConfig(_)) => "invalidCompileConfig",
             Self::Compile(CompileError::Render(_)) => "compileFailed",
             Self::InvalidOutputPath(_) => "invalidOutputPath",
+            Self::InvalidImage(_) => "invalidImage",
             Self::Internal(_) => "internal",
         }
     }
